@@ -1795,6 +1795,66 @@ export type Database = {
         }
         Relationships: []
       }
+      privacy_erasure_requests: {
+        Row: {
+          error_code: string | null
+          id: string
+          processed_at: string | null
+          reason: string | null
+          requested_at: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          error_code?: string | null
+          id?: string
+          processed_at?: string | null
+          reason?: string | null
+          requested_at?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          error_code?: string | null
+          id?: string
+          processed_at?: string | null
+          reason?: string | null
+          requested_at?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "privacy_erasure_requests_user_id_fkey"
+            columns: ["user_id"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      resume_pdf_erasure: {
+        Row: {
+          completed_at: string | null
+          queued_at: string
+          seeker_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          queued_at?: string
+          seeker_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          queued_at?: string
+          seeker_id?: string
+        }
+        Relationships: []
+      }
       search_logs: {
         Row: {
           created_at: string
