@@ -36,3 +36,28 @@ Because these four keys have different key prefixes and parameters (`phone` vs `
 - When downstream delivery fails (e.g., SMS provider outage), `releaseOtpLimits` is invoked with the exact `zsetMember` returned by `checkAndIncrementOtpLimits`.
 - The script checks that counter values are greater than 0 before decrementing (`math.max(0, ...)`), preventing negative counters.
 - Double-release calls or calls after key TTL expiration are safely idempotent.
+
+## Role Isolation & Migration (INFRA-01 / INFRA-02)
+
+### Role Allocation
+All Redis consumers resolve connections exclusively via `resolveRedisConfig(env, role)` (`packages/validation/src/redis-config.ts`):
+
+| Role | Env URL | Resource ID Tag | Consumer(s) | Topology & Policy |
+| :--- | :--- | :--- | :--- | :--- |
+| `bullmq` | `REDIS_URL_BULLMQ` | `REDIS_RESOURCE_ID_BULLMQ` | `apps/api` `QueueService`, `apps/worker` (`main.ts`, `InviteProcessor`, `BroadcastProcessor`) | Dedicated Redis; `noeviction`; worker uses `maxRetriesPerRequest: null` |
+| `auth` | `REDIS_URL_AUTH` | `REDIS_RESOURCE_ID_AUTH` | `apps/api` `OtpRedisService` | Single-primary required (multi-key Lua `EVAL`); fail-closed (`enableOfflineQueue: false`, `commandTimeout: 2000`, `maxRetriesPerRequest: 1`) |
+| `cache` | `REDIS_URL_CACHE` | `REDIS_RESOURCE_ID_CACHE` | Reserved (unused until M3) | Optional until M3 |
+
+Generic `REDIS_URL` fallback is permitted **only** in `development` / `test` (`!isStrictEnv()`). In `staging` and `production`, `REDIS_URL_BULLMQ` and `REDIS_URL_AUTH` are both required, must use `rediss://`, must have distinct host/DBs, and must carry distinct `REDIS_RESOURCE_ID_<ROLE>` tags prefixed with `staging-` or `prod-`.
+
+### Cutover Migration & Rollback (Single Shared `REDIS_URL` -> Isolated `bullmq` + `auth`)
+1. **What lives where:**
+   - **BullMQ Redis (`REDIS_URL_BULLMQ`):** `bull:<queue>:*` keys, `lock:invite-batch:*`, `lock:invite-job-delays:*`, `broadcast:sent:*`, `broadcast:skips:*`, `worker:scheduler-sync:lock`, and interim `qstash:done:*` / `qstash:lock:*` (moving to Postgres in INFRA-06).
+   - **Auth Redis (`REDIS_URL_AUTH`):** `auth:cooldown:*`, `auth:daily:*`, `auth:ip_rate:*`, `auth:ip_phone:*`, `otp:*`, `auth:verify_ip:*`, `user:state:*`.
+2. **Cutover procedure:**
+   - Provision two separate Upstash Redis databases (`noeviction` enabled on both; `auth` must be single-primary).
+   - Schedule a short maintenance window or drain active BullMQ queues (`bulk-import`, `invite-wave`) before switching `REDIS_URL_BULLMQ` so in-flight jobs complete on the old instance.
+   - OTP and rate-limit counters have short TTLs (60s–24h) and are safe to let expire naturally on the old instance (or run a brief maintenance window during cutover).
+   - Set `REDIS_URL_BULLMQ`, `REDIS_URL_AUTH`, `REDIS_RESOURCE_ID_BULLMQ`, `REDIS_RESOURCE_ID_AUTH` in Railway for `api` and `worker` and redeploy.
+3. **Rollback:**
+   - Point `REDIS_URL_BULLMQ` and `REDIS_URL_AUTH` back to the previous Redis URLs (and revert the PR if `REDIS_RESOURCE_ID_*` validation must be bypassed) and redeploy.

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Injectable, Inject, Optional, OnModuleInit, OnModuleDestroy, Logger, ServiceUnavailableException } from '@nestjs/common';
 import IORedis from 'ioredis';
+import { resolveRedisConfig, formatRedisStartupLog } from '@indian-job-portal/validation';
 import { maskPhone } from '../common/mask.js';
 import { normalizeIp } from '../common/ip-normalizer.js';
 
@@ -193,7 +194,6 @@ export class OtpRedisService implements OnModuleInit, OnModuleDestroy {
       throw new Error('OTP_PEPPER environment variable must be set (min 32 chars)');
     }
     this.pepper = pepper.trim();
-    const redisUrl = process.env['REDIS_URL_AUTH'] || process.env['REDIS_URL'] || 'redis://127.0.0.1:6379';
 
     const commandTimeout = process.env['REDIS_COMMAND_TIMEOUT_MS']
       ? parseInt(process.env['REDIS_COMMAND_TIMEOUT_MS'], 10)
@@ -202,13 +202,14 @@ export class OtpRedisService implements OnModuleInit, OnModuleDestroy {
     if (customClient) {
       this.client = customClient;
     } else {
-      const isTls = redisUrl.startsWith('rediss://');
-      this.client = new IORedis(redisUrl, {
+      const resolved = resolveRedisConfig(process.env, 'auth');
+      this.logger.log(formatRedisStartupLog(resolved));
+      this.client = new IORedis(resolved.url, {
         enableOfflineQueue: false,
         commandTimeout,
         maxRetriesPerRequest: 1,
         enableReadyCheck: true,
-        tls: isTls ? {} : undefined,
+        tls: resolved.tls ? {} : undefined,
         retryStrategy(times) {
           return Math.min(times * 200, 5000);
         },

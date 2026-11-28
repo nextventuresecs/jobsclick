@@ -38,6 +38,7 @@ export * from './safe-url';
 export * from './public-slug';
 export * from './public-discovery';
 export * from './runtime-env';
+export * from './redis-config';
 export * from './staging-tripwire';
 export * from './contact-visibility';
 export * from './verhoeff';

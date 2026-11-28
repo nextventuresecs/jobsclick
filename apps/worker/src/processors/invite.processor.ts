@@ -2,7 +2,7 @@ import { Job, DelayedError } from 'bullmq';
 import { randomUUID } from 'node:crypto';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import IORedis from 'ioredis';
-import { isStrictEnv, isTestEnv } from '@indian-job-portal/validation';
+import { isStrictEnv, resolveRedisConfig, formatRedisStartupLog } from '@indian-job-portal/validation';
 import { WorkerSmsService } from '../sms/sms.service.js';
 
 export interface InviteWaveJobData {
@@ -44,24 +44,22 @@ export class InviteProcessor {
     if (customRedis) {
       this.redis = customRedis;
     } else {
-      const redisUrl = process.env['REDIS_URL'];
-      const isTest = !isStrictEnv() && (isTestEnv() || Boolean(process.env['VITEST']) || process.env['USE_MOCK_REDIS'] === 'true');
-
-      if (isTest) {
-        const IORedisMock = require('ioredis-mock') as typeof IORedis;
-        this.redis = new IORedisMock() as IORedis;
-      } else if (redisUrl) {
-        try {
-          const isTls = redisUrl.startsWith('rediss://');
-          this.redis = new IORedis(redisUrl, {
+      try {
+        const resolved = resolveRedisConfig(process.env, 'bullmq');
+        console.log(`[InviteProcessor] ${formatRedisStartupLog(resolved)}`);
+        if (resolved.isMock) {
+          const IORedisMock = require('ioredis-mock') as typeof IORedis;
+          this.redis = new IORedisMock() as IORedis;
+        } else {
+          this.redis = new IORedis(resolved.url, {
             maxRetriesPerRequest: null,
             enableReadyCheck: false,
             lazyConnect: true,
-            tls: isTls ? {} : undefined,
+            tls: resolved.tls ? {} : undefined,
           });
-        } catch (err) {
-          console.warn('[InviteProcessor] Failed initializing Redis connection:', err);
         }
+      } catch (err) {
+        console.warn('[InviteProcessor] Failed initializing Redis connection:', err instanceof Error ? err.message : String(err));
       }
     }
   }

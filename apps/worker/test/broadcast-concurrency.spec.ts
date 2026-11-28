@@ -575,7 +575,7 @@ describe('Mixed Cluster (N vs N-1) Dual-Worker Rolling Deployment Invariance', (
     } as Job<BroadcastBatchJobData>;
 
     const { broadcastProcessor } = await import('../src/processors/broadcast.processor.js');
-    await expect(broadcastProcessor(job)).rejects.toThrow(/failed with 1 failures/);
+    await expect(broadcastProcessor(job, new IORedisMock() as unknown as IORedis)).rejects.toThrow(/failed with 1 failures/);
   });
 
   it('campaign completion marks campaign completed when terminal deliveries (including skips) reach recipient_count', async () => {
