@@ -17,6 +17,7 @@ import {
 import { createWorkerReadiness } from './health.js';
 import { validateEnv, EnvConfig } from './config/env.js';
 import { getWorkerOptions } from './config/worker-options.js';
+import { CANONICAL_SCHEDULERS } from './config/scheduler-matrix.js';
 import {
   initSentry,
   captureException,
@@ -410,12 +411,18 @@ export async function scheduleRepeatableJobs(
     WorkerInstanceRegistry, 'reconcileQueue' | 'expireQueue' | 'invoiceOutboxQueue' | 'broadcastQueue' | 'connection'
   >>,
 ): Promise<void> {
-  const schedules = [
-    { queue: reconcileQueue, name: 'reconcile-periodic', every: 10 * 60_000, data: {} },
-    { queue: expireQueue, name: 'expire-periodic', every: 60 * 60_000, data: { olderThanHours: 48 } },
-    { queue: invoiceOutboxQueue, name: 'outbox-periodic', every: 60_000, data: { batchLimit: 20 } },
-    { queue: broadcastQueue, name: 'broadcast-watchdog', every: 15 * 60_000, data: { staleHours: 6 } },
-  ];
+  const queueByName = new Map<string, typeof reconcileQueue>([
+    [QUEUE_NAMES.PAYMENTS_RECONCILE, reconcileQueue],
+    [QUEUE_NAMES.PAYMENTS_EXPIRE, expireQueue],
+    [QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, invoiceOutboxQueue],
+    [QUEUE_NAMES.BROADCAST, broadcastQueue],
+  ]);
+  const schedules = CANONICAL_SCHEDULERS.map((spec) => ({
+    queue: queueByName.get(spec.queueName),
+    name: spec.id,
+    every: spec.everyMs,
+    data: spec.data,
+  }));
 
   const lockKey = 'worker:scheduler-sync:lock';
   const lockToken = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
