@@ -33,6 +33,7 @@ describe('Payment & Reverse Proxy Environment Hardening (Task 0)', () => {
     SUPABASE_SERVICE_ROLE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.real-service-role-payload-long-string',
     QSTASH_TOKEN: 'qst_real_token',
     QSTASH_CURRENT_SIGNING_KEY: 'sig_real_key',
+    QSTASH_NEXT_SIGNING_KEY: 'sig_real_next_key',
     API_URL: 'https://api.example.com',
     WEB_URL: 'https://jobsclick.live',
     APP_URL: 'https://jobsclick.live',

@@ -174,6 +174,7 @@ describe('Redis, BullMQ & Health Readiness Production Hardening', () => {
         ...baseProd,
         QSTASH_TOKEN: 'qst_live_token_abc',
         QSTASH_CURRENT_SIGNING_KEY: 'sig_live_curr_abc',
+        QSTASH_NEXT_SIGNING_KEY: 'sig_live_next_abc',
         API_URL: 'https://api.jobsclick.live',
       }),
     ).not.toThrow();
