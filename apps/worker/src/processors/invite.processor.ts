@@ -448,6 +448,19 @@ export class InviteProcessor {
         recipient = fallbackRecipients[i]!;
       }
 
+      if (lockLost) {
+        console.warn(`[InviteProcessor] Lock lost before send for batch ${batchId}, wave ${waveId}. Aborting.`);
+        return {
+          waveId,
+          batchId,
+          waveSize,
+          sentCount,
+          failedCount,
+          totalCostInr: Number((sentCount * costPerSmsInr).toFixed(2)),
+          status: 'failed',
+        };
+      }
+
       const smsResult = await this.smsService.sendInviteSms({
         phone: recipient.phone,
         language: recipient.language,
@@ -563,5 +576,18 @@ export class InviteProcessor {
   }
 }
 
-export const inviteProcessor = new InviteProcessor();
-export const inviteWaveProcessor = (job: Job<InviteWaveJobData>) => inviteProcessor.process(job);
+export function createInviteWaveProcessor(
+  sharedRedis: IORedis,
+  customSupabase?: SupabaseClient | null,
+): (job: Job<InviteWaveJobData>) => Promise<InviteWaveJobResult> {
+  const processor = new InviteProcessor(sharedRedis, customSupabase);
+  return (job: Job<InviteWaveJobData>) => processor.process(job);
+}
+
+let lazyInviteProcessor: InviteProcessor | null = null;
+export const inviteWaveProcessor = (job: Job<InviteWaveJobData>) => {
+  if (!lazyInviteProcessor) {
+    lazyInviteProcessor = new InviteProcessor();
+  }
+  return lazyInviteProcessor.process(job);
+};
