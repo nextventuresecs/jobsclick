@@ -50,7 +50,9 @@ export default async function InstitutionsDirectoryPage({
   const typeFilter = resolvedSearchParams?.type?.trim() || '';
   const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
 
-  let institutions: InstitutionProfileData[] = [...SAMPLE_INSTITUTIONS];
+  // Sample institutions are a dev/test fixture only; production renders API data or the empty state.
+  let institutions: InstitutionProfileData[] =
+    process.env.NODE_ENV !== 'production' ? [...SAMPLE_INSTITUTIONS] : [];
 
   try {
     const res = await fetch(`${apiUrl}/profiles/institution`, {
@@ -59,12 +61,11 @@ export default async function InstitutionsDirectoryPage({
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
-        // Merge API data with sample fallbacks if needed
         institutions = data as InstitutionProfileData[];
       }
     }
   } catch {
-    // Graceful fallback to SAMPLE_INSTITUTIONS
+    // API unavailable: keep the list above (empty in production).
   }
 
   const filteredInstitutions = institutions.filter((inst) => {

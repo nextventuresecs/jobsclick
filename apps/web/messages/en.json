@@ -391,6 +391,7 @@
     "perMonth": "k/mo",
     "msmeDirectoryTitle": "MSME Enterprise Directory",
     "msmeDirectoryDesc": "Verified enterprises with Government Udyam registration certificates.",
+    "msmeDirectoryEmpty": "No businesses to show yet.",
     "badgeUdyamVerified": "Udyam Verified",
     "udyamLabel": "Udyam:",
     "enterprise": "Enterprise",

@@ -10,12 +10,12 @@
 - **Current Status**:
   - `MSG91_AUTH_KEY`: Acquired and valid.
   - `MSG91_SENDER_ID`: Acquired and approved.
-  - **DLT Content Templates**: Pending carrier verification.
-  - **Operational Requirement**: The entire auth, rate limiting, and verification system must be functional in staging/dev and resilient in production before DLT templates complete carrier propagation.
+  - **DLT Content Templates**: Approved on Jio DLT. The OTP and invite template IDs (EN + HI) are listed in `.env.example` (`MSG91_OTP_TEMPLATE_ID`, `MSG91_OTP_TEMPLATE_ID_HI`, `MSG91_INVITE_TEMPLATE_ID`, `MSG91_INVITE_TEMPLATE_ID_HI`) and are the built-in defaults.
+  - **Operational Requirement**: The entire auth, rate limiting, and verification system must stay functional in staging/dev with `SMS_GATEWAY_MODE=sandbox`; production uses `SMS_GATEWAY_MODE=live` now that the templates are approved.
 
 ### Architecture & Engine Decisions (Settled via `/loop-me` & `/grilling`)
 - **State & Rate-Limit Store**: `ioredis` (installed in `apps/api`), compatible with local Redis and Upstash Redis. Remediates security finding **STF-03** (volatile in-memory `Map`).
-- **DLT Pending Sandbox Mode**:
+- **Sandbox Mode (staging/dev, or any environment without approved templates)**:
   - Reserved QA/test phone range (`+919876543210` through `+919876543219`) always uses static test OTP `123456`.
   - In non-production or when templates are unverified (`SMS_GATEWAY_MODE=sandbox`), live calls log the generated OTP to secure server logs without rejecting the request.
   - Live mode (`SMS_GATEWAY_MODE=live`) dispatches to MSG91 HTTP API only when template IDs are approved.

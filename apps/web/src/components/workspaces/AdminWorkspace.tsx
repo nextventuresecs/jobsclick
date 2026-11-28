@@ -24,6 +24,8 @@ import {
 
 export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: boolean }) {
   const t = useTranslations('AdminWorkspace');
+  // Sample companies are a dev/test fixture only and must never render in production.
+  const directoryCompanies = process.env.NODE_ENV !== 'production' ? SAMPLE_COMPANIES : [];
   const { user, accessToken } = useApp();
   const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
   const [auditLogs, setAuditLogs] = useState<readonly AuditLogEntryData[]>([]);
@@ -139,7 +141,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           { id: 'broadcast', label: t('tabBroadcast'), icon: Radio },
           { id: 'reports', label: t('tabReports'), icon: BarChart2 },
           { id: 'jobs', label: `${t('tabJobs')} (${jobs.length})`, icon: Briefcase },
-          { id: 'businesses', label: `${t('tabBusinesses')} (${SAMPLE_COMPANIES.length})`, icon: Building },
+          { id: 'businesses', label: `${t('tabBusinesses')} (${directoryCompanies.length})`, icon: Building },
           { id: 'audit', label: `${t('tabAudit')} (${auditLogs.length})`, icon: History },
         ] as const).map((tab) => {
           const Icon = tab.icon;
@@ -168,7 +170,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
               <span className="text-xs font-semibold text-gray-500">{t('statVerifiedMsmes')}</span>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{analytics?.signups.employerCount ?? SAMPLE_COMPANIES.length}</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">{analytics?.signups.employerCount ?? directoryCompanies.length}</p>
               <p className="text-[11px] text-gray-500 mt-1">{t('statUdyamValidated')}</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
@@ -267,7 +269,10 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           </div>
 
           <div className="space-y-3">
-            {SAMPLE_COMPANIES.map((c) => (
+            {directoryCompanies.length === 0 && (
+              <p className="text-xs text-gray-500">{t('msmeDirectoryEmpty')}</p>
+            )}
+            {directoryCompanies.map((c) => (
               <div
                 key={c.id}
                 className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"

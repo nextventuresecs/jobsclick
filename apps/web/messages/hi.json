@@ -391,6 +391,7 @@
     "perMonth": "हज़ार/माह",
     "msmeDirectoryTitle": "एमएसएमई उद्यम निर्देशिका",
     "msmeDirectoryDesc": "सरकारी उद्यम पंजीकरण प्रमाण पत्र वाले सत्यापित उद्यम।",
+    "msmeDirectoryEmpty": "अभी दिखाने के लिए कोई व्यवसाय नहीं है।",
     "badgeUdyamVerified": "उद्यम सत्यापित",
     "udyamLabel": "उद्यम:",
     "enterprise": "उद्यम",
