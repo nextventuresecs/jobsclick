@@ -31,6 +31,17 @@ export interface JobFilterParams {
   offset?: number;
 }
 
+/**
+ * T2: strips PostgREST filter grammar (`,()*\\{}"`) and ILIKE wildcards (`%_`) so user
+ * input is matched literally and cannot add filters to `.or()` / `.ilike()`.
+ */
+export function toLiteralSearchTerm(input: string): string {
+  return input.replace(/[,()*\\%_{}"]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+}
+/** Escapes ILIKE wildcards so the value matches literally. */
+export function escapeLikeLiteral(input: string): string {
+  return input.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
 @Injectable()
 export class JobRepository {
   private readonly logger = new Logger(JobRepository.name);
@@ -133,7 +144,13 @@ export class JobRepository {
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }
 
-  async findMany(filters: JobFilterParams): Promise<{ jobs: JobRow[]; total: number }> {
+  async findMany(rawFilters: JobFilterParams): Promise<{ jobs: JobRow[]; total: number }> {
+    const filters: JobFilterParams = {
+      ...rawFilters,
+      keyword: rawFilters.keyword ? toLiteralSearchTerm(rawFilters.keyword) || undefined : undefined,
+      city: rawFilters.city ? rawFilters.city.trim().slice(0, 100) || undefined : undefined,
+    };
+    
     const offset = filters.offset ?? 0;
     const limit = filters.limit ?? 20;
 
@@ -194,7 +211,7 @@ export class JobRepository {
         // 2. PostgREST fallback: Enforce ORDER BY before range slicing (eliminates inverted pagination)
         let query = this.supabase.from('jobs').select('*', { count: 'exact' }).eq('is_active', true);
         if (filters.city) {
-          query = query.ilike('city', filters.city);
+          query = query.ilike('city', escapeLikeLiteral(filters.city));
         }
         if (filters.category) {
           query = query.eq('category', filters.category);
