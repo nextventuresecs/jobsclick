@@ -15,6 +15,7 @@ import {
 } from '@indian-job-portal/validation';
 import { createWorkerReadiness } from './health.js';
 import { validateEnv, EnvConfig } from './config/env.js';
+import { getWorkerOptions } from './config/worker-options.js';
 import {
   initSentry,
   captureException,
@@ -200,6 +201,9 @@ export function startWorkerCluster(
     defaultJobOptions: PAYMENTS_JOB_OPTIONS,
   }) : undefined;
 
+  const envRecord = env as unknown as Record<string, string | undefined>;
+  const baseWorkerOpts = { connection: connOptions, prefix: queuePrefix, autorun };
+
   // 1. Bulk Import Processor Worker (Streaming CSV & User Creation)
   const importWorker = new Worker<BulkImportJobData, BulkImportJobResult>(
     QUEUE_NAMES.BULK_IMPORT,
@@ -207,12 +211,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.BULK_IMPORT}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
       return bulkImportProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 5,
-    },
+    getWorkerOptions(QUEUE_NAMES.BULK_IMPORT, envRecord, baseWorkerOpts),
   );
 
   // 2. Invite Wave Processor Worker (SMS Dispatch with Cost Preview)
@@ -222,12 +221,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.INVITE_WAVE}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
       return inviteWaveProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 5,
-    },
+    getWorkerOptions(QUEUE_NAMES.INVITE_WAVE, envRecord, baseWorkerOpts),
   );
 
   // 3. PDF Generator Processor Worker (Resume Vector Rendering)
@@ -237,12 +231,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.PDF_GENERATOR}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
       return pdfGeneratorProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 10,
-    },
+    getWorkerOptions(QUEUE_NAMES.PDF_GENERATOR, envRecord, baseWorkerOpts),
   );
 
   // 4. Broadcast Processor Worker (MSME Department Bulk SMS Dispatch)
@@ -252,12 +241,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.BROADCAST}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
       return broadcastProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 5,
-    },
+    getWorkerOptions(QUEUE_NAMES.BROADCAST, envRecord, baseWorkerOpts),
   ) : undefined;
 
   // 5. Alerts Processor Worker (Saved Job Alerts & Daily Digest Email)
@@ -267,12 +251,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.ALERTS}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
       return alertsProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 5,
-    },
+    getWorkerOptions(QUEUE_NAMES.ALERTS, envRecord, baseWorkerOpts),
   ) : undefined;
 
   // 6. Payments Reconcile Processor Worker
@@ -282,12 +261,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.PAYMENTS_RECONCILE}] Starting Job ${job.id}...`);
       return reconcileProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 2,
-    },
+    getWorkerOptions(QUEUE_NAMES.PAYMENTS_RECONCILE, envRecord, baseWorkerOpts),
   ) : undefined;
 
   // 7. Payments Expire Orders Processor Worker
@@ -297,12 +271,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.PAYMENTS_EXPIRE}] Starting Job ${job.id}...`);
       return expireOrdersProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 2,
-    },
+    getWorkerOptions(QUEUE_NAMES.PAYMENTS_EXPIRE, envRecord, baseWorkerOpts),
   ) : undefined;
 
   // 8. Payments Refund Processor Worker
@@ -312,12 +281,7 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.PAYMENTS_REFUND}] Starting Job ${job.id}...`);
       return refundProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 5,
-    },
+    getWorkerOptions(QUEUE_NAMES.PAYMENTS_REFUND, envRecord, baseWorkerOpts),
   ) : undefined;
 
   // 9. Payments Invoice Outbox Processor Worker
@@ -327,24 +291,14 @@ export function startWorkerCluster(
       console.log(`[Worker - ${QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX}] Starting Job ${job.id}...`);
       return invoiceOutboxProcessor(job);
     }),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 1,
-    },
+    getWorkerOptions(QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, envRecord, baseWorkerOpts),
   ) : undefined;
 
   // DPDP erasure: anonymise user + delete resume PDFs (always on; not a P2 feature)
   const erasureWorker = new Worker<PrivacyErasureJobData, PrivacyErasureJobResult>(
     QUEUE_NAMES.PRIVACY_ERASURE,
     wrapBullMQProcessor(QUEUE_NAMES.PRIVACY_ERASURE, async (job) => privacyErasureProcessor(job)),
-    {
-      connection: connOptions,
-      ...prefixOpt,
-      autorun,
-      concurrency: 2,
-    },
+    getWorkerOptions(QUEUE_NAMES.PRIVACY_ERASURE, envRecord, baseWorkerOpts),
   );
 
   const workers = [

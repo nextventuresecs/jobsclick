@@ -13,6 +13,13 @@
   - On **Pay-As-You-Go**, every idle poll command is billed per request, causing avoidable cost spikes.
   - **Recommendation:** Use an Upstash **Fixed** plan for `bullmq` (flat-rate command ceiling) and tune `drainDelay` / `stalledInterval` via `INFRA-05`. Keep `auth` on an isolated single-primary instance so queue spikes never consume OTP quota.
 
+### 2.1 Worker Polling & Lock Tuning (`WORKER_TUNED_POLLING`, INFRA-05)
+Centralized in `apps/worker/src/config/worker-options.ts` (gated by `WORKER_TUNED_POLLING=true`, default `false` = BullMQ defaults):
+- **Staging:** `drainDelay: 60s`, `stalledInterval: 120s`, `lockDuration: 60s` (`120s` for `bulk-import`, `pdf-generator`, `invite-wave`).
+- **Production:** `drainDelay: 20s`, `stalledInterval: 30s`, `lockDuration: 30s` (`120s` for `bulk-import`, `pdf-generator`, `invite-wave`).
+- **Constraints:** `lockDuration` must exceed the longest event-loop/heartbeat gap (`pdf-generator` cold renders can take ~12s), and `stalledInterval >= lockDuration`. PDF concurrency remains `10` until production memory profiling justifies lowering it.
+- **Rollback:** Set `WORKER_TUNED_POLLING=false` (or unset) to revert immediately to BullMQ defaults.
+
 ## 3. Railway Restart & Healthcheck Policy
 
 - **API (`apps/api`):** HTTP readiness/liveness via `/health` and `/health/ready`; Railway should use `ON_FAILURE` restart policy with bounded retries.
