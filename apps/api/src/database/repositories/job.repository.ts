@@ -150,9 +150,7 @@ export class JobRepository {
       keyword: rawFilters.keyword ? toLiteralSearchTerm(rawFilters.keyword) || undefined : undefined,
       city: rawFilters.city ? rawFilters.city.trim().slice(0, 100) || undefined : undefined,
     };
-    if (filters.city) {
-      query = query.ilike('city', escapeLikeLiteral(filters.city));
-    }
+    
     const offset = filters.offset ?? 0;
     const limit = filters.limit ?? 20;
 
@@ -213,7 +211,7 @@ export class JobRepository {
         // 2. PostgREST fallback: Enforce ORDER BY before range slicing (eliminates inverted pagination)
         let query = this.supabase.from('jobs').select('*', { count: 'exact' }).eq('is_active', true);
         if (filters.city) {
-          query = query.ilike('city', filters.city);
+          query = query.ilike('city', escapeLikeLiteral(filters.city));
         }
         if (filters.category) {
           query = query.eq('category', filters.category);
