@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { getAppEnv, isStrictEnv, type AppEnv } from './runtime-env';
 
 export type RedisRole = 'bullmq' | 'auth' | 'cache';
@@ -35,11 +34,17 @@ const ROLE_DEFAULT_LOCAL_URL: Record<RedisRole, string> = {
 };
 
 /**
- * Returns an 8-character SHA-256 hash of the Redis hostname so logs and errors
- * can correlate endpoints without ever exposing raw hosts or credentials.
+ * Returns an 8-character deterministic hex hash of the Redis hostname (browser-safe,
+ * no Node built-ins) so logs and errors can correlate endpoints without exposing raw hosts.
  */
 export function hashRedisHost(host: string): string {
-  return createHash('sha256').update(host.trim().toLowerCase()).digest('hex').slice(0, 8);
+  const norm = host.trim().toLowerCase();
+  let h1 = 0x811c9dc5;
+  for (let i = 0; i < norm.length; i += 1) {
+    h1 ^= norm.charCodeAt(i);
+    h1 = Math.imul(h1, 0x01000193);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0');
 }
 
 function getExpectedResourcePrefix(appEnv: AppEnv): string | null {

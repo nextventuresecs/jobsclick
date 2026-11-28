@@ -397,6 +397,7 @@ export class BroadcastProcessor {
 
 export const broadcastProcessor = async (
   job: Job<BroadcastBatchJobData>,
+  customRedis?: IORedis | null,
 ): Promise<BroadcastBatchJobResult> => {
   if (job.name === 'broadcast-watchdog') {
     const supabaseUrl = process.env['SUPABASE_URL'];
@@ -421,7 +422,7 @@ export const broadcastProcessor = async (
     };
   }
 
-  const processor = new BroadcastProcessor();
+  const processor = new BroadcastProcessor(customRedis);
   const result = await processor.process(job);
   if (result.status === 'failed') {
     throw new Error(`Broadcast batch ${result.batchIndex} for campaign ${result.campaignId} failed with ${result.failedCount} failures`);
