@@ -13,7 +13,7 @@ export interface PdfJobResult {
   fromCache: boolean;
   generationTimeMs: number;
   storagePath?: string;
-  status: 'completed' | 'failed';
+  status: 'completed' | 'failed' | 'skipped';
 }
 
 export class PdfProcessor {
@@ -33,6 +33,30 @@ export class PdfProcessor {
     }
   }
 
+  /** True when the seeker's account was erased (DPDP): its resume PDF must never be (re)created. */
+  private async isOwnerErased(seekerId: string): Promise<boolean> {
+    if (!this.supabase) return false;
+    const { data: profile, error: profileError } = await this.supabase
+      .from('job_seeker_profiles')
+      .select('user_id')
+      .eq('id', seekerId)
+      .maybeSingle();
+    if (profileError) throw new Error('Resume PDF owner lookup failed');
+    const userId = (profile as { user_id?: string } | null)?.user_id;
+    if (!userId) return false;
+    const { data: user, error: userError } = await this.supabase
+      .from('users')
+      .select('status')
+      .eq('id', userId)
+      .maybeSingle();
+    if (userError) throw new Error('Resume PDF owner lookup failed');
+    return (user as { status?: string } | null)?.status === 'disabled';
+  }
+
+  private skipped(seekerId: string): PdfJobResult {
+    return { seekerId, bufferLength: 0, fromCache: false, generationTimeMs: 0, status: 'skipped' };
+  }
+
   async process(job: Job<PdfJobData>): Promise<PdfJobResult> {
     const data = job.data;
     if (!this.supabase && isStrictEnv()) throw new Error('Resume PDF storage is unavailable');
@@ -41,6 +65,8 @@ export class PdfProcessor {
     if (data.shouldSimulateFailure && job.attemptsMade < 2) {
       throw new Error(`Simulated transient PDF rendering error for retry check (attempt ${job.attemptsMade + 1})`);
     }
+
+    if (await this.isOwnerErased(data.seekerId)) return this.skipped(data.seekerId);
 
     const { buffer, fromCache, generationTimeMs } = await this.pdfService.generateSeekerPdf({
       seekerId: data.seekerId,
@@ -68,6 +94,14 @@ export class PdfProcessor {
 
       if (uploadError) {
         throw new Error('Resume PDF storage upload failed');
+      }
+
+      // The account may have been erased while the PDF was rendering; never leave the object behind.
+      if (await this.isOwnerErased(data.seekerId)) {
+        const { error: removeError } = await this.supabase.storage.from('private').remove([storagePath]);
+        if (removeError) throw new Error('Resume PDF erasure cleanup failed');
+        this.pdfService.clearCache(data.seekerId);
+        return this.skipped(data.seekerId);
       }
     }
 
