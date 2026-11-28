@@ -14,6 +14,21 @@ This runbook defines the architecture, environment variables, security tripwires
 | **Forbidden Old Ref** | `aspahsnclunutwiqliau` (Strictly Blocked by Tripwire) | N/A |
 | **Search Indexing** | Disabled (`noindex, nofollow`, empty sitemap). Crawling is allowed so search engines can read the header. | Enabled |
 
+### 1.1 Resource-to-Environment Map (INFRA-07)
+
+| Resource | Staging | Production | Isolation Mechanism |
+| :--- | :--- | :--- | :--- |
+| **Web (Railway)** | `https://staging.jobsclick.live` | `https://jobsclick.live` | `validateStagingTripwire` domain gate + separate Railway service |
+| **API (Railway)** | `https://api-staging.jobsclick.live` | `https://api.jobsclick.live` | `validateStagingTripwire` domain gate + separate Railway service |
+| **Worker (Railway)** | Private worker service (`APP_ENV=staging`) | Private worker service (`APP_ENV=production`) | Separate Railway service; P2 queues gated by `!staging \|\| ENABLE_P2_*` |
+| **Supabase / Postgres** | Ref `afxgvtfaofpnlhdsexnp` | Separate Production Ref (`aspahsnclunutwiqliau` forbidden in staging) | `validateStagingTripwire` ref check |
+| **Redis — BullMQ** | `REDIS_URL_BULLMQ` (`REDIS_RESOURCE_ID_BULLMQ=staging-bullmq-*`) | Separate Upstash DB (`prod-bullmq-*`) | `resolveRedisConfig` + `validateStagingTripwire` prefix check; **Human verify Upstash console** |
+| **Redis — Auth/OTP** | `REDIS_URL_AUTH` (`REDIS_RESOURCE_ID_AUTH=staging-auth-*`) | Separate Upstash DB (`prod-auth-*`) | `resolveRedisConfig` (distinct host/DB from BullMQ, single-primary); **Human verify Upstash console** |
+| **Upstash QStash** | Staging token/signing keys; target `API_URL=https://api-staging.jobsclick.live` | Prod token/signing keys; target `API_URL=https://api.jobsclick.live` | `API_URL` staging domain tripwire; **Human verify QStash console** |
+| **Razorpay** | Test mode (`rzp_test_*`) | Live mode (`rzp_live_*`) | `validateStagingTripwire` rejects `rzp_live_*` in staging |
+| **Sentry** | `SENTRY_ENVIRONMENT=staging` | `SENTRY_ENVIRONMENT=production` | `SENTRY_DSN` mandatory in strict envs |
+| **GitHub Actions Deploy** | `environment: staging` (`.github/workflows/ci.yml:299`) | `environment: production` (`.github/workflows/ci.yml:365`, `rollback-production.yml:29`) | Workflow `environment:` gates; **Human verify required reviewers & branch protection in GitHub Settings** |
+
 ---
 
 ## 2. Supported Environment Variable Modes
@@ -58,7 +73,10 @@ Railway staging and server runners support **both** runtime environment configur
 | `STAGING_PROJECT_REF` | `afxgvtfaofpnlhdsexnp` (defaults automatically) | Railway env |
 | `JWT_SECRET` | Secure random string (min 32 chars) | Generated via `openssl rand -hex 32` |
 | `OTP_PEPPER` | Secure random string (min 32 chars) | Generated via `openssl rand -hex 32` |
-| `REDIS_URL` | Upstash / Redis connection string | Railway Redis service or Upstash console |
+| `REDIS_URL_BULLMQ` | Dedicated Upstash Redis (`rediss://`) for BullMQ queues | Upstash Console (BullMQ DB) |
+| `REDIS_URL_AUTH` | Dedicated single-primary Upstash Redis (`rediss://`) for OTP/Auth | Upstash Console (Auth DB) |
+| `REDIS_RESOURCE_ID_BULLMQ` | Must start with `staging-` (e.g. `staging-bullmq-1`) | Declared operator tag |
+| `REDIS_RESOURCE_ID_AUTH` | Must start with `staging-` and differ from BullMQ tag (e.g. `staging-auth-1`) | Declared operator tag |
 | `RAZORPAY_KEY_ID` | Must start with `rzp_test_` (Tripwire strictly blocks `rzp_live_*`) | Razorpay Dashboard (Test Mode) > API Keys |
 | `RAZORPAY_KEY_SECRET` | Staging test key secret | Razorpay Dashboard (Test Mode) > API Keys |
 | `RAZORPAY_WEBHOOK_SECRET` | Staging webhook signature secret | Razorpay Dashboard (Test Mode) > Webhooks |
@@ -97,7 +115,8 @@ Railway staging and server runners support **both** runtime environment configur
 | `DIRECT_URL` | Direct connection string containing staging ref | Supabase Dashboard |
 | `SUPABASE_URL` | `https://afxgvtfaofpnlhdsexnp.supabase.co` | Supabase Dashboard |
 | `SUPABASE_SERVICE_ROLE_KEY` | Staging service role secret | Supabase Dashboard |
-| `REDIS_URL` | BullMQ Redis connection string | Railway / Upstash |
+| `REDIS_URL_BULLMQ` | Dedicated BullMQ Redis (`rediss://`) | Upstash Console (BullMQ DB) |
+| `REDIS_RESOURCE_ID_BULLMQ` | Must start with `staging-` (e.g. `staging-bullmq-1`) | Declared operator tag |
 | `SENTRY_DSN` | Mandatory (Tripwire fails boot if empty) | Sentry.io |
 | `APP_URL` | `https://staging.jobsclick.live` | Monorepo config |
 | `EMAIL_FROM` | Sender address for invoices and notifications | Resend verified sender |
