@@ -55,6 +55,29 @@ describe('T1 privacy erasure processor', () => {
     expect(statuses).toEqual(['processing', 'done']);
   });
 
+  it('nulls the free-text reason only when the request is done', async () => {
+    const updates = (c: Call[]) =>
+      c
+        .filter((x) => x.table === 'privacy_erasure_requests' && x.op === 'update')
+        .map((x) => x.payload as { status: string; reason?: null });
+
+    const ok = fakeDb({ id: 'r1', user_id: 'u1', status: 'pending' });
+    await privacyErasureProcessor(job({ requestId: 'r1', userId: 'u1' }), ok.db);
+    const done = updates(ok.calls).find((u) => u.status === 'done');
+    expect(done).toHaveProperty('reason', null);
+
+    const early = fakeDb({ id: 'r1', user_id: 'u1', status: 'pending' }, { rpcError: true });
+    await expect(privacyErasureProcessor(job({ requestId: 'r1', userId: 'u1' }, 0), early.db)).rejects.toThrow();
+    const last = fakeDb({ id: 'r1', user_id: 'u1', status: 'pending' }, { rpcError: true });
+    await expect(privacyErasureProcessor(job({ requestId: 'r1', userId: 'u1' }, 2), last.db)).rejects.toThrow();
+
+    const notDone = [...updates(ok.calls), ...updates(early.calls), ...updates(last.calls)].filter(
+      (u) => u.status !== 'done',
+    );
+    expect(notDone.map((u) => u.status).sort()).toEqual(['failed', 'processing', 'processing', 'processing', 'processing']);
+    for (const update of notDone) expect(update).not.toHaveProperty('reason');
+  });
+
   it('refuses a job whose userId does not own the request', async () => {
     const { db, rpcCalls } = fakeDb({ id: 'r1', user_id: 'owner', status: 'pending' });
     await expect(privacyErasureProcessor(job({ requestId: 'r1', userId: 'attacker' }), db)).rejects.toThrow(

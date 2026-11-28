@@ -1048,7 +1048,11 @@ describe('Worker Processors (Ticket T-07)', () => {
       const upload = vi.fn()
         .mockResolvedValueOnce({ error: { message: 'fixture upload failed' } })
         .mockResolvedValueOnce({ error: null });
-      const processor = new PdfProcessor({ storage: { from: () => ({ upload }) } } as unknown as SupabaseClient);
+      const ownerLookup = { select: () => ownerLookup, eq: () => ownerLookup, maybeSingle: async () => ({ data: null, error: null }) };
+      const processor = new PdfProcessor({
+        from: () => ownerLookup,
+        storage: { from: () => ({ upload }) },
+      } as unknown as SupabaseClient);
       const updateProgress = vi.fn();
       const job = {
         data: {

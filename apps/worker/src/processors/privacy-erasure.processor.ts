@@ -23,7 +23,12 @@ function createServiceClient(): SupabaseClient | null {
 async function setStatus(
   db: SupabaseClient,
   requestId: string,
-  patch: { status: 'processing' | 'done' | 'failed'; error_code?: string | null; processed_at?: string },
+  patch: {
+    status: 'processing' | 'done' | 'failed';
+    error_code?: string | null;
+    processed_at?: string;
+    reason?: null;
+  },
 ): Promise<void> {
   const { error } = await db
     .from('privacy_erasure_requests')
@@ -78,7 +83,13 @@ export async function privacyErasureProcessor(
     const { error: rpcError } = await db.rpc('anonymise_user', { p_user_id: userId });
     if (rpcError) throw new Error('ANONYMISE_FAILED');
     const resumePdfsDeleted = await deleteResumePdfs(db, userId);
-    await setStatus(db, requestId, { status: 'done', error_code: null, processed_at: new Date().toISOString() });
+    // The free-text reason can itself contain PII, so it is erased with the account.
+    await setStatus(db, requestId, {
+      status: 'done',
+      error_code: null,
+      processed_at: new Date().toISOString(),
+      reason: null,
+    });
     return { requestId, status: 'done', resumePdfsDeleted };
   } catch (err) {
     const code = err instanceof Error ? err.message : 'ERASURE_FAILED';
