@@ -43,6 +43,7 @@ export const envSchema = z.object({
   STAGING_EMAIL_ALLOWLIST: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   USE_MOCK_REDIS: z.string().optional(),
+  WORKER_TUNED_POLLING: z.string().optional(),
   VITEST: z.string().optional(),
   TEST_ALLOWED_HOSTS: z.string().optional(),
 }).passthrough();
