@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Job, DelayedError } from 'bullmq';
-import { bulkImportProcessor, BulkImportJobData } from '../src/processors/import.processor.js';
-import { inviteWaveProcessor, InviteProcessor, InviteWaveJobData } from '../src/processors/invite.processor.js';
+import { bulkImportProcessor, importProcessor, BulkImportJobData } from '../src/processors/import.processor.js';
+import { InviteProcessor, InviteWaveJobData } from '../src/processors/invite.processor.js';
 import { pdfGeneratorProcessor, PdfProcessor, PdfJobData } from '../src/processors/pdf.processor.js';
 
 describe('Worker Processors (Ticket T-07)', () => {
@@ -63,6 +63,11 @@ describe('Worker Processors (Ticket T-07)', () => {
       const retryPhone = '9' + Math.floor(100000000 + Math.random() * 900000000);
       const csv = `name,phone\nAnita,${retryPhone}`;
 
+      const processImport = vi
+        .spyOn(importProcessor as unknown as { processImport: () => Promise<unknown> }, 'processImport')
+        .mockRejectedValueOnce(new Error('transient import dependency failure'))
+        .mockRejectedValueOnce(new Error('transient import dependency failure'));
+
       const failingJob1 = {
         id: 'job_fail_1',
         attemptsMade: 0,
@@ -70,12 +75,11 @@ describe('Worker Processors (Ticket T-07)', () => {
           batchId: 'batch_retry_001',
           source: 'MSME',
           csvContent: csv,
-          shouldSimulateFailure: true,
         } as BulkImportJobData,
       } as unknown as Job<BulkImportJobData>;
 
       await expect(bulkImportProcessor(failingJob1)).rejects.toThrow(
-        'Simulated transient import processing error for retry check (attempt 1)',
+        'BULK_IMPORT_PROCESSING_FAILED',
       );
 
       const failingJob2 = {
@@ -85,12 +89,11 @@ describe('Worker Processors (Ticket T-07)', () => {
           batchId: 'batch_retry_001',
           source: 'MSME',
           csvContent: csv,
-          shouldSimulateFailure: true,
         } as BulkImportJobData,
       } as unknown as Job<BulkImportJobData>;
 
       await expect(bulkImportProcessor(failingJob2)).rejects.toThrow(
-        'Simulated transient import processing error for retry check (attempt 2)',
+        'BULK_IMPORT_PROCESSING_FAILED',
       );
 
       const succeedingJob3 = {
@@ -100,12 +103,12 @@ describe('Worker Processors (Ticket T-07)', () => {
           batchId: 'batch_retry_001',
           source: 'MSME',
           csvContent: csv,
-          shouldSimulateFailure: true,
         } as BulkImportJobData,
         updateProgress: async () => {},
       } as unknown as Job<BulkImportJobData>;
 
-      const result = await bulkImportProcessor(succeedingJob3);
+      const result = await bulkImportProcessor(succeedingJob3).finally(() => processImport.mockRestore());
+      expect(processImport).toHaveBeenCalledTimes(3);
       expect(result.validRows).toBe(1);
       expect(result.status).toBe('completed');
     });
@@ -1007,21 +1010,26 @@ describe('Worker Processors (Ticket T-07)', () => {
       expect(Number(delayCount)).toBe(1);
     });
 
-    it('simulates retry backoff on transient SMS dispatch failures', async () => {
-      const mockFailingJob = {
-        id: 'job_invite_fail',
-        attemptsMade: 0,
-        data: {
-          waveId: 'wave_fail_001',
-          batchId: 'batch_1',
-          waveSize: 1000,
-          shouldSimulateFailure: true,
-        } as InviteWaveJobData,
-      } as unknown as Job<InviteWaveJobData>;
+    it('surfaces a transient dependency failure so BullMQ retries, then succeeds on the retry', async () => {
+      const single = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('transient invite dispatch failure'))
+        .mockResolvedValue({
+          data: { id: 'wave_fail_001', batch_id: 'batch_1', status: 'completed', sent_count: 1000, failed_count: 0 },
+          error: null,
+        });
+      const waveLookup = { select: () => waveLookup, eq: () => waveLookup, single };
+      const processor = new InviteProcessor(null, { from: () => waveLookup } as unknown as SupabaseClient);
+      const retryJob = (attemptsMade: number) =>
+        ({
+          id: 'job_invite_fail',
+          attemptsMade,
+          data: { waveId: 'wave_fail_001', batchId: 'batch_1', waveSize: 1000 } as InviteWaveJobData,
+        }) as unknown as Job<InviteWaveJobData>;
 
-      await expect(inviteWaveProcessor(mockFailingJob)).rejects.toThrow(
-        'Simulated transient invite dispatch failure for retry check (attempt 1)',
-      );
+      await expect(processor.process(retryJob(0))).rejects.toThrow('transient invite dispatch failure');
+      await expect(processor.process(retryJob(1))).resolves.toMatchObject({ status: 'completed', sentCount: 1000 });
+      expect(single).toHaveBeenCalledTimes(2);
     });
   });
 

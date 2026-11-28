@@ -10,7 +10,6 @@ export interface InviteWaveJobData {
   batchId: string;
   waveSize: number;
   costPerSmsInr?: number;
-  shouldSimulateFailure?: boolean;
 }
 
 export interface InviteWaveJobResult {
@@ -86,12 +85,7 @@ export class InviteProcessor {
   }
 
   async process(job: Job<InviteWaveJobData>): Promise<InviteWaveJobResult> {
-    const { waveId, batchId, waveSize, costPerSmsInr = 0.2, shouldSimulateFailure } = job.data;
-
-    // Retry test simulation: fail until attempt 3 if requested
-    if (shouldSimulateFailure && job.attemptsMade < 2) {
-      throw new Error(`Simulated transient invite dispatch failure for retry check (attempt ${job.attemptsMade + 1})`);
-    }
+    const { waveId, batchId, waveSize, costPerSmsInr = 0.2 } = job.data;
 
     const totalCostInr = Math.round(waveSize * costPerSmsInr * 100) / 100;
 

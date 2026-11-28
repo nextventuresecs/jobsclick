@@ -20,7 +20,6 @@ export interface BroadcastBatchJobData {
   variables: Record<string, string>;
   targetDistricts?: string[];
   batchSize?: number;
-  shouldSimulateFailure?: boolean;
   traceId?: string;
 }
 
@@ -101,12 +100,7 @@ export class BroadcastProcessor {
   }
 
   async process(job: Job<BroadcastBatchJobData>): Promise<BroadcastBatchJobResult> {
-    const { campaignId, batchIndex, recipients, templateId, variables, shouldSimulateFailure } = job.data;
-
-    // Retry test simulation: fail until attempt 3 if requested
-    if (shouldSimulateFailure && job.attemptsMade < 2) {
-      throw new Error(`Simulated transient broadcast gateway failure for retry verification (attempt ${job.attemptsMade + 1})`);
-    }
+    const { campaignId, batchIndex, recipients, templateId, variables } = job.data;
 
     // Ensure campaign status is 'processing' on initial batch and bump updated_at on every batch
     if (this.supabase) {

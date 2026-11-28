@@ -4,7 +4,6 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { isStrictEnv, isTestEnv } from '@indian-job-portal/validation';
 
 export interface PdfJobData extends SeekerPdfData {
-  shouldSimulateFailure?: boolean;
 }
 
 export interface PdfJobResult {
@@ -36,11 +35,6 @@ export class PdfProcessor {
   async process(job: Job<PdfJobData>): Promise<PdfJobResult> {
     const data = job.data;
     if (!this.supabase && isStrictEnv()) throw new Error('Resume PDF storage is unavailable');
-
-    // Retry test simulation: fail until attempt 3 if requested
-    if (data.shouldSimulateFailure && job.attemptsMade < 2) {
-      throw new Error(`Simulated transient PDF rendering error for retry check (attempt ${job.attemptsMade + 1})`);
-    }
 
     const { buffer, fromCache, generationTimeMs } = await this.pdfService.generateSeekerPdf({
       seekerId: data.seekerId,

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import crypto from 'node:crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -10,7 +10,7 @@ import { JobRepository } from '../src/database/repositories/job.repository.js';
 import { UserRepository } from '../src/database/repositories/user.repository.js';
 import { JwtService } from '../src/auth/jwt.service.js';
 import { OtpRedisService } from '../src/auth/otp-redis.service.js';
-import { alertsProcessor } from '../../worker/src/processors/alerts.processor.js';
+import { alertsProcessor, AlertsProcessor } from '../../worker/src/processors/alerts.processor.js';
 import type { Job } from 'bullmq';
 
 describe('Ticket T-21: Featured Job Promotions & Search Alerts (JOB-05, JOB-06)', () => {
@@ -551,12 +551,17 @@ describe('Ticket T-21: Featured Job Promotions & Search Alerts (JOB-05, JOB-06)'
           candidateId,
           alerts: candidateAlerts,
           jobs: recentJobs,
-          shouldSimulateFailure: true,
         },
         attemptsMade: 1, // BullMQ attempt 2
       } as unknown as Job;
 
-      await expect(alertsProcessor(retryJob)).rejects.toThrow('Simulated transient search alert failure');
+      const readLocalState = vi
+        .spyOn(AlertsProcessor.prototype as unknown as { readLocalState: () => unknown }, 'readLocalState')
+        .mockImplementationOnce(() => {
+          throw new Error('transient search alert failure');
+        });
+
+      await expect(alertsProcessor(retryJob)).rejects.toThrow('transient search alert failure');
 
       // Attempt 2: Successful retry run (attemptsMade = 2)
       const successRetryJob = {
@@ -565,12 +570,11 @@ describe('Ticket T-21: Featured Job Promotions & Search Alerts (JOB-05, JOB-06)'
           candidateId,
           alerts: candidateAlerts,
           jobs: recentJobs,
-          shouldSimulateFailure: true,
         },
         attemptsMade: 2,
       } as unknown as Job;
 
-      const retryResult = await alertsProcessor(successRetryJob);
+      const retryResult = await alertsProcessor(successRetryJob).finally(() => readLocalState.mockRestore());
       expect(retryResult.status).toBe('completed');
       // Because jobs were already delivered, zero duplicate candidates are notified
       expect(retryResult.candidatesNotified).toBe(0);
