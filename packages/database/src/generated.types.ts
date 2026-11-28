@@ -1836,6 +1836,34 @@ export type Database = {
           },
         ]
       }
+      qstash_deliveries: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          locked_until: string | null
+          message_id: string
+          result: Json | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          locked_until?: string | null
+          message_id: string
+          result?: Json | null
+          status: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          locked_until?: string | null
+          message_id?: string
+          result?: Json | null
+          status?: string
+        }
+        Relationships: []
+      }
       resume_pdf_erasure: {
         Row: {
           completed_at: string | null
@@ -2085,6 +2113,21 @@ export type Database = {
           phone: string
         }[]
       }
+      claim_qstash_delivery: {
+        Args: { p_lock_seconds?: number; p_message_id: string }
+        Returns: {
+          cached_result: Json
+          claim_state: string
+        }[]
+      }
+      cleanup_qstash_deliveries: {
+        Args: { p_older_than_hours?: number }
+        Returns: number
+      }
+      complete_qstash_delivery: {
+        Args: { p_message_id: string; p_result: Json }
+        Returns: boolean
+      }
       generate_public_slug: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -2119,6 +2162,10 @@ export type Database = {
       reclaim_stale_sending_invitations: {
         Args: { p_batch_id: string; p_stale_minutes?: number }
         Returns: number
+      }
+      release_qstash_delivery: {
+        Args: { p_message_id: string }
+        Returns: undefined
       }
       rpc_apply_refund: {
         Args: {
