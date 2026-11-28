@@ -136,6 +136,32 @@ export function validateStagingTripwire(
     }
   }
 
+  // 6. Redis resource tag isolation (INFRA-07 / INFRA-02)
+  const redisResourceVars = [
+    'REDIS_RESOURCE_ID_BULLMQ',
+    'REDIS_RESOURCE_ID_AUTH',
+    'REDIS_RESOURCE_ID_CACHE',
+  ] as const;
+  for (const tagVar of redisResourceVars) {
+    const tagVal = rawSource[tagVar]?.trim();
+    if (tagVal && !tagVal.startsWith('staging-')) {
+      errors.push(`${tagVar} must start with 'staging-' in staging`);
+    }
+  }
+
+  // 7. QSTASH_URL format & destination sanity in staging (INFRA-07)
+  const qstashUrl = rawSource['QSTASH_URL']?.trim();
+  if (qstashUrl) {
+    try {
+      const parsedQstash = new URL(qstashUrl);
+      if (parsedQstash.protocol !== 'https:') {
+        errors.push('QSTASH_URL must use https:// in staging');
+      }
+    } catch {
+      errors.push('QSTASH_URL is an invalid URL format in staging');
+    }
+  }
+
   return errors;
 }
 
