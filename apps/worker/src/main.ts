@@ -8,6 +8,7 @@ import {
   isStaging,
   isTestEnv,
   resolveRedisConfig,
+  getRedisClientOptions,
   formatRedisStartupLog,
   QUEUE_NAMES,
   DEFAULT_BULLMQ_RETRY_OPTIONS,
@@ -86,15 +87,7 @@ export function getRedisConnection(env: EnvConfig): IORedis {
     return new IORedisMock() as unknown as IORedis;
   }
 
-  const client = new IORedis(resolved.url, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: false,
-    tls: resolved.tls ? {} : undefined,
-    retryStrategy(times) {
-      // Exponential backoff with a cap of 5000ms
-      return Math.min(times * 200, 5000);
-    },
-  });
+  const client = new IORedis(resolved.url, getRedisClientOptions(resolved, 'worker'));
 
   client.on('error', (err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err);

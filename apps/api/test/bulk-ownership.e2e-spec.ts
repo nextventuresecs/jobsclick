@@ -523,11 +523,8 @@ describe('BULK-01–03 Tenant Isolation & Single BullMQ Queue', () => {
       waveSize: 10,
     });
 
-    expect(job1.id).toBeDefined();
-    expect(job2.id).toBeDefined();
-    expect(job1.id).not.toBe(job2.id);
-    expect(job1.id).toMatch(new RegExp(`^wave-${waveId}-`));
-    expect(job2.id).toMatch(new RegExp(`^wave-${waveId}-`));
+    expect(job1.id).toBe(`wave-${waveId}`);
+    expect(job2.id).toBe(`wave-${waveId}`);
     expect(job1.id).not.toContain(':');
     expect(job2.id).not.toContain(':');
   });

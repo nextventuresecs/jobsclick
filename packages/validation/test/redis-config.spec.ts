@@ -4,6 +4,7 @@ import {
   validateRedisConfigMatrix,
   formatRedisStartupLog,
   hashRedisHost,
+  getRedisClientOptions,
 } from '../src/redis-config';
 
 describe('resolveRedisConfig & validateRedisConfigMatrix (INFRA-02 / INFRA-01)', () => {
@@ -84,9 +85,12 @@ describe('resolveRedisConfig & validateRedisConfigMatrix (INFRA-02 / INFRA-01)',
     }
   });
 
-  it('rejects USE_MOCK_REDIS and REDIS_ALLOW_PLAINTEXT in strict envs', () => {
+  it('rejects USE_MOCK_REDIS, VITEST, and REDIS_ALLOW_PLAINTEXT in strict envs', () => {
     expect(() => resolveRedisConfig({ ...validStagingEnv, USE_MOCK_REDIS: 'true' }, 'bullmq')).toThrow(
-      /USE_MOCK_REDIS must not be set/,
+      /Mock Redis and test runners are strictly forbidden/,
+    );
+    expect(() => resolveRedisConfig({ ...validStagingEnv, VITEST: 'true' }, 'bullmq')).toThrow(
+      /Mock Redis and test runners are strictly forbidden/,
     );
     expect(() => resolveRedisConfig({ ...validProdEnv, REDIS_ALLOW_PLAINTEXT: '1' }, 'auth')).toThrow(
       /REDIS_ALLOW_PLAINTEXT is strictly forbidden/,
@@ -144,5 +148,24 @@ describe('resolveRedisConfig & validateRedisConfigMatrix (INFRA-02 / INFRA-01)',
     expect(logLine).toContain(hashRedisHost('bullmq-staging.upstash.io'));
     expect(logLine).not.toContain('secret_bullmq_pass');
     expect(logLine).not.toContain('bullmq-staging.upstash.io');
+  });
+
+  it('separates producer vs worker client options under QUEUE_PRODUCER_STRICT (INFRA-03)', () => {
+    const resolved = resolveRedisConfig(validProdEnv, 'bullmq');
+
+    const workerOpts = getRedisClientOptions(resolved, 'worker');
+    expect(workerOpts.maxRetriesPerRequest).toBeNull();
+    expect(workerOpts.enableReadyCheck).toBe(false);
+
+    const legacyProducerOpts = getRedisClientOptions(resolved, 'producer', {});
+    expect(legacyProducerOpts.maxRetriesPerRequest).toBeNull();
+    expect(legacyProducerOpts.enableOfflineQueue).toBeUndefined();
+
+    const strictProducerOpts = getRedisClientOptions(resolved, 'producer', { QUEUE_PRODUCER_STRICT: 'true' });
+    expect(strictProducerOpts.enableOfflineQueue).toBe(false);
+    expect(strictProducerOpts.maxRetriesPerRequest).toBe(2);
+    expect(strictProducerOpts.connectTimeout).toBe(2000);
+    expect(strictProducerOpts.enableReadyCheck).toBe(true);
+    expect(strictProducerOpts.retryStrategy(1)).toBeGreaterThanOrEqual(200);
   });
 });

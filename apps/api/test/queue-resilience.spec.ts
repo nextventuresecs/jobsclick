@@ -196,4 +196,20 @@ describe('Redis, BullMQ & Health Readiness Production Hardening', () => {
     expect(DEFAULT_JOB_OPTIONS.removeOnComplete).toEqual({ age: 86400, count: 1000 });
     expect(DEFAULT_JOB_OPTIONS.removeOnFail).toEqual({ age: 604800, count: 5000 });
   });
+
+  it('INFRA-03 uses deterministic jobId for invite-wave jobs', async () => {
+    const svc = new QueueService();
+    const job1 = await svc.publishInviteWaveJob({
+      waveId: 'wave_det_123',
+      batchId: 'batch_1',
+      waveSize: 50,
+    });
+    const job2 = await svc.publishInviteWaveJob({
+      waveId: 'wave_det_123',
+      batchId: 'batch_1',
+      waveSize: 50,
+    });
+    expect(job1.id).toBe('wave-wave_det_123');
+    expect(job2.id).toBe('wave-wave_det_123');
+  });
 });
