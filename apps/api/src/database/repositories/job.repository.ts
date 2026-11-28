@@ -148,8 +148,11 @@ export class JobRepository {
     const filters: JobFilterParams = {
       ...rawFilters,
       keyword: rawFilters.keyword ? toLiteralSearchTerm(rawFilters.keyword) || undefined : undefined,
-      city: rawFilters.city ? escapeLikeLiteral(rawFilters.city.trim().slice(0, 100)) || undefined : undefined,
+      city: rawFilters.city ? rawFilters.city.trim().slice(0, 100) || undefined : undefined,
     };
+    if (filters.city) {
+      query = query.ilike('city', escapeLikeLiteral(filters.city));
+    }
     const offset = filters.offset ?? 0;
     const limit = filters.limit ?? 20;
 
