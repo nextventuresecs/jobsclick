@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Job } from 'bullmq';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import IORedis from 'ioredis';
-import { isStaging, isStrictEnv, isTestEnv } from '@indian-job-portal/validation';
+import { isStaging, isStrictEnv, isTestEnv, resolveRedisConfig, formatRedisStartupLog } from '@indian-job-portal/validation';
 
 export interface BroadcastRecipient {
   businessProfileId: string;
@@ -65,24 +65,22 @@ export class BroadcastProcessor {
     if (customRedis) {
       this.redis = customRedis;
     } else {
-      const redisUrl = process.env['REDIS_URL'];
-      const isTest = !isStrictEnv() && (isTestEnv() || Boolean(process.env['VITEST']) || process.env['USE_MOCK_REDIS'] === 'true');
-
-      if (isTest) {
-        const IORedisMock = require('ioredis-mock') as typeof IORedis;
-        this.redis = new IORedisMock() as IORedis;
-      } else if (redisUrl) {
-        try {
-          const isTls = redisUrl.startsWith("rediss://");
-          this.redis = new IORedis(redisUrl, {
+      try {
+        const resolved = resolveRedisConfig(process.env, 'bullmq');
+        console.log(`[BroadcastProcessor] ${formatRedisStartupLog(resolved)}`);
+        if (resolved.isMock) {
+          const IORedisMock = require('ioredis-mock') as typeof IORedis;
+          this.redis = new IORedisMock() as IORedis;
+        } else {
+          this.redis = new IORedis(resolved.url, {
             maxRetriesPerRequest: null,
             enableReadyCheck: false,
             lazyConnect: true,
-            tls: isTls ? {} : undefined,
+            tls: resolved.tls ? {} : undefined,
           });
-        } catch (err) {
-          console.warn('[BroadcastProcessor] Failed initializing Redis connection, falling back to memory/DB dedupe:', err);
         }
+      } catch (err) {
+        console.warn('[BroadcastProcessor] Failed initializing Redis connection, falling back to memory/DB dedupe:', err instanceof Error ? err.message : String(err));
       }
     }
   }

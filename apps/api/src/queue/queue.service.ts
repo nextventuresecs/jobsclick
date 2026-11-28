@@ -9,9 +9,10 @@ import {
   QUEUE_NAMES,
   DEFAULT_BULLMQ_RETRY_OPTIONS,
   PAYMENTS_BULLMQ_JOB_OPTIONS,
+  resolveRedisConfig,
+  formatRedisStartupLog,
 } from '@indian-job-portal/validation';
 import { getTracePropagationHeaders } from '../config/sentry.js';
-import { isStrictEnv } from '../config/env.js';
 
 export { QUEUE_NAMES };
 export const DEFAULT_JOB_OPTIONS = DEFAULT_BULLMQ_RETRY_OPTIONS;
@@ -92,25 +93,18 @@ export class QueueService implements OnModuleDestroy {
   }
 
   constructor() {
-    if (isStrictEnv()) {
-      if (process.env['USE_MOCK_REDIS'] === '1' || process.env['USE_MOCK_REDIS'] === 'true' || Boolean(process.env['VITEST'])) {
-        throw new Error('Mock Redis and test runners are strictly forbidden in strict/production environments');
-      }
-      this.isMock = false;
-    } else {
-      this.isMock = process.env['NODE_ENV'] === 'test' || Boolean(process.env['VITEST']) || process.env['USE_MOCK_REDIS'] === 'true';
-    }
-    const redisUrl = process.env['REDIS_URL_BULLMQ'] || process.env['REDIS_URL'] || 'redis://localhost:6379';
+    const resolved = resolveRedisConfig(process.env, 'bullmq');
+    this.isMock = resolved.isMock;
+    this.logger.log(formatRedisStartupLog(resolved));
 
     if (this.isMock) {
       const IORedisMock = require('ioredis-mock') as typeof IORedis;
       this.connection = new IORedisMock() as unknown as IORedis;
     } else {
-      const isTls = redisUrl.startsWith('rediss://');
-      this.connection = new IORedis(redisUrl, {
+      this.connection = new IORedis(resolved.url, {
         maxRetriesPerRequest: null,
         enableReadyCheck: false,
-        tls: isTls ? {} : undefined,
+        tls: resolved.tls ? {} : undefined,
         retryStrategy(times) {
           return Math.min(times * 200, 5000);
         },

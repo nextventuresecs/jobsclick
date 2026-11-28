@@ -4,7 +4,8 @@ import { validateEnv, isStrictEnv } from '../src/config/env.js';
 describe('Worker Environment Configuration (Phase 1.1 Remediation)', () => {
   const baseValidProd = {
     NODE_ENV: 'production',
-    REDIS_URL: 'rediss://default:token@remote-redis.upstash.io:6379',
+    REDIS_URL_BULLMQ: 'rediss://default:token@remote-redis.upstash.io:6379',
+    REDIS_RESOURCE_ID_BULLMQ: 'prod-bullmq-1',
     SUPABASE_URL: 'https://test-project.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'valid_service_role_key_for_production_workers_not_placeholder',
     APP_URL: 'https://example.com',
@@ -41,7 +42,7 @@ describe('Worker Environment Configuration (Phase 1.1 Remediation)', () => {
     it('accepts completely valid production configuration', () => {
       const env = validateEnv(baseValidProd);
       expect(env.NODE_ENV).toBe('production');
-      expect(env.REDIS_URL).toBe(baseValidProd.REDIS_URL);
+      expect(env.REDIS_URL_BULLMQ).toBe(baseValidProd.REDIS_URL_BULLMQ);
       expect(env.SUPABASE_URL).toBe(baseValidProd.SUPABASE_URL);
     });
 
@@ -69,20 +70,20 @@ describe('Worker Environment Configuration (Phase 1.1 Remediation)', () => {
       );
     });
 
-    it('rejects missing REDIS_URL in production', () => {
+    it('rejects missing REDIS_URL_BULLMQ in production', () => {
       expect(() =>
         validateEnv({
           ...baseValidProd,
-          REDIS_URL: '',
+          REDIS_URL_BULLMQ: '',
         }),
-      ).toThrowError(/REDIS_URL must be set/);
+      ).toThrowError(/REDIS_URL_BULLMQ must be set/);
     });
 
-    it('rejects localhost REDIS_URL in production', () => {
+    it('rejects localhost REDIS_URL_BULLMQ in production', () => {
       expect(() =>
         validateEnv({
           ...baseValidProd,
-          REDIS_URL: 'rediss://localhost:6379',
+          REDIS_URL_BULLMQ: 'rediss://localhost:6379',
         }),
       ).toThrowError(/must not point to localhost/);
     });
@@ -91,9 +92,9 @@ describe('Worker Environment Configuration (Phase 1.1 Remediation)', () => {
       expect(() =>
         validateEnv({
           ...baseValidProd,
-          REDIS_URL: 'redis://remote-redis.upstash.io:6379',
+          REDIS_URL_BULLMQ: 'redis://remote-redis.upstash.io:6379',
         }),
-      ).toThrowError(/REDIS_URL must start with rediss:\/\//);
+      ).toThrowError(/REDIS_URL_BULLMQ must start with rediss:\/\//);
     });
 
     it('rejects REDIS_ALLOW_PLAINTEXT in production/staging (insecure TLS override flags are forbidden)', () => {
@@ -201,7 +202,8 @@ describe('Worker Environment Configuration (Phase 1.1 Remediation)', () => {
   describe('Staging Tripwire Gate', () => {
     const baseValidStaging = {
       APP_ENV: 'staging',
-      REDIS_URL: 'rediss://default:token@remote-redis.upstash.io:6379',
+      REDIS_URL_BULLMQ: 'rediss://default:token@remote-redis.upstash.io:6379',
+      REDIS_RESOURCE_ID_BULLMQ: 'staging-bullmq-1',
       SUPABASE_URL: 'https://afxgvtfaofpnlhdsexnp.supabase.co',
       SUPABASE_SERVICE_ROLE_KEY: 'valid_service_role_key_for_production_workers_not_placeholder',
       SENTRY_DSN: 'https://key@sentry.io/123456',
@@ -211,7 +213,7 @@ describe('Worker Environment Configuration (Phase 1.1 Remediation)', () => {
 
     it('accepts completely valid staging configuration', () => {
       const env = validateEnv(baseValidStaging);
-      expect(env.REDIS_URL).toBe(baseValidStaging.REDIS_URL);
+      expect(env.REDIS_URL_BULLMQ).toBe(baseValidStaging.REDIS_URL_BULLMQ);
       expect(env.SUPABASE_URL).toBe(baseValidStaging.SUPABASE_URL);
     });
 

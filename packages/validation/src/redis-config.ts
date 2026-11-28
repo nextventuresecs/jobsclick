@@ -1,0 +1,230 @@
+import { createHash } from 'node:crypto';
+import { getAppEnv, isStrictEnv, type AppEnv } from './runtime-env';
+
+export type RedisRole = 'bullmq' | 'auth' | 'cache';
+
+export interface ResolvedRedisConfig {
+  role: RedisRole;
+  url: string;
+  tls: boolean;
+  resourceId: string | null;
+  hostHash: string;
+  db: string;
+  isMock: boolean;
+  appEnv: AppEnv;
+}
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+const ROLE_URL_ENV: Record<RedisRole, string> = {
+  bullmq: 'REDIS_URL_BULLMQ',
+  auth: 'REDIS_URL_AUTH',
+  cache: 'REDIS_URL_CACHE',
+};
+
+const ROLE_RESOURCE_ENV: Record<RedisRole, string> = {
+  bullmq: 'REDIS_RESOURCE_ID_BULLMQ',
+  auth: 'REDIS_RESOURCE_ID_AUTH',
+  cache: 'REDIS_RESOURCE_ID_CACHE',
+};
+
+const ROLE_DEFAULT_LOCAL_URL: Record<RedisRole, string> = {
+  bullmq: 'redis://localhost:6379',
+  auth: 'redis://127.0.0.1:6379',
+  cache: 'redis://localhost:6379',
+};
+
+/**
+ * Returns an 8-character SHA-256 hash of the Redis hostname so logs and errors
+ * can correlate endpoints without ever exposing raw hosts or credentials.
+ */
+export function hashRedisHost(host: string): string {
+  return createHash('sha256').update(host.trim().toLowerCase()).digest('hex').slice(0, 8);
+}
+
+function getExpectedResourcePrefix(appEnv: AppEnv): string | null {
+  if (appEnv === 'staging') return 'staging-';
+  if (appEnv === 'production') return 'prod-';
+  return null;
+}
+
+function isTruthyFlag(val: string | undefined): boolean {
+  if (!val) return false;
+  const norm = val.trim().toLowerCase();
+  return norm === '1' || norm === 'true';
+}
+
+/**
+ * Central Redis configuration resolver for all platform roles ('bullmq' | 'auth' | 'cache').
+ *
+ * - In staging/production (strict):
+ *   - Role-specific URL env var (e.g. REDIS_URL_BULLMQ, REDIS_URL_AUTH) is required; no fallback to REDIS_URL.
+ *   - URL must be parseable, use rediss://, and must not target localhost/127.0.0.1/::1.
+ *   - USE_MOCK_REDIS and REDIS_ALLOW_PLAINTEXT are strictly rejected.
+ *   - REDIS_RESOURCE_ID_<ROLE> is required and its prefix must match APP_ENV ('staging-' or 'prod-').
+ * - In development/test (non-strict):
+ *   - Falls back to REDIS_URL, then role local default.
+ *   - Never includes raw URLs, passwords, or hostnames in thrown errors.
+ */
+export function resolveRedisConfig(
+  env: Record<string, string | undefined>,
+  role: RedisRole,
+): ResolvedRedisConfig {
+  const appEnv = getAppEnv(env);
+  const strict = isStrictEnv(env);
+  const urlVar = ROLE_URL_ENV[role];
+  const resourceVar = ROLE_RESOURCE_ENV[role];
+
+  if (strict) {
+    if (isTruthyFlag(env['USE_MOCK_REDIS'])) {
+      throw new Error('USE_MOCK_REDIS must not be set in production/staging');
+    }
+    if (isTruthyFlag(env['REDIS_ALLOW_PLAINTEXT'])) {
+      throw new Error(
+        'REDIS_ALLOW_PLAINTEXT is strictly forbidden in production/staging. Insecure TLS override flags are rejected.',
+      );
+    }
+  }
+
+  const isMock =
+    !strict &&
+    (env['USE_MOCK_REDIS'] === 'true' ||
+      env['USE_MOCK_REDIS'] === '1' ||
+      (env['USE_MOCK_REDIS'] !== 'false' &&
+        env['USE_MOCK_REDIS'] !== '0' &&
+        (appEnv === 'test' || Boolean(env['VITEST']))));
+
+  const roleUrl = env[urlVar]?.trim();
+  const genericUrl = env['REDIS_URL']?.trim();
+  const rawResourceId = env[resourceVar]?.trim() || null;
+
+  if (isMock) {
+    return {
+      role,
+      url: ROLE_DEFAULT_LOCAL_URL[role],
+      tls: false,
+      resourceId: rawResourceId,
+      hostHash: 'mock0000',
+      db: '0',
+      isMock: true,
+      appEnv,
+    };
+  }
+
+  let effectiveUrl: string;
+  if (strict) {
+    if (!roleUrl) {
+      throw new Error(`${urlVar} must be set in ${appEnv}`);
+    }
+    effectiveUrl = roleUrl;
+  } else {
+    effectiveUrl = roleUrl || genericUrl || ROLE_DEFAULT_LOCAL_URL[role];
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(effectiveUrl);
+  } catch {
+    throw new Error(`${urlVar} is not a valid Redis URL`);
+  }
+
+  if (parsed.protocol !== 'redis:' && parsed.protocol !== 'rediss:') {
+    throw new Error(`${urlVar} must use redis:// or rediss:// protocol`);
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host) {
+    throw new Error(`${urlVar} must include a valid hostname`);
+  }
+
+  if (strict && LOCAL_HOSTS.has(host)) {
+    throw new Error(`${urlVar} must not point to localhost, 127.0.0.1, or ::1 in ${appEnv}`);
+  }
+
+  const tls = parsed.protocol === 'rediss:';
+  if (strict && !tls) {
+    throw new Error(`${urlVar} must start with rediss:// in ${appEnv}`);
+  }
+
+  const expectedPrefix = getExpectedResourcePrefix(appEnv);
+  if (expectedPrefix) {
+    if (!rawResourceId) {
+      throw new Error(`${resourceVar} must be set in ${appEnv}`);
+    }
+    if (!rawResourceId.startsWith(expectedPrefix)) {
+      throw new Error(`${resourceVar} must start with '${expectedPrefix}' in ${appEnv}`);
+    }
+  }
+
+  const dbSegment = parsed.pathname.replace(/^\//, '').split('/')[0] || '0';
+
+  return {
+    role,
+    url: effectiveUrl,
+    tls,
+    resourceId: rawResourceId,
+    hostHash: hashRedisHost(host),
+    db: dbSegment,
+    isMock: false,
+    appEnv,
+  };
+}
+
+/**
+ * Validates all required Redis roles and cross-role isolation invariants.
+ * Returns an array of human-readable error strings (never containing secrets or URLs).
+ */
+export function validateRedisConfigMatrix(
+  env: Record<string, string | undefined>,
+  options?: { requireAuth?: boolean; requireBullmq?: boolean },
+): string[] {
+  const errors: string[] = [];
+  const strict = isStrictEnv(env);
+  const requireBullmq = options?.requireBullmq ?? true;
+  const requireAuth = options?.requireAuth ?? true;
+
+  let bullmqCfg: ResolvedRedisConfig | null = null;
+  let authCfg: ResolvedRedisConfig | null = null;
+
+  if (requireBullmq) {
+    try {
+      bullmqCfg = resolveRedisConfig(env, 'bullmq');
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (requireAuth) {
+    try {
+      authCfg = resolveRedisConfig(env, 'auth');
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (env['REDIS_URL_CACHE']?.trim()) {
+    try {
+      resolveRedisConfig(env, 'cache');
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (strict && bullmqCfg && authCfg && !bullmqCfg.isMock && !authCfg.isMock) {
+    if (bullmqCfg.resourceId && authCfg.resourceId && bullmqCfg.resourceId === authCfg.resourceId) {
+      errors.push('REDIS_RESOURCE_ID_BULLMQ and REDIS_RESOURCE_ID_AUTH must differ in production/staging');
+    }
+    if (bullmqCfg.hostHash === authCfg.hostHash && bullmqCfg.db === authCfg.db) {
+      errors.push('REDIS_URL_BULLMQ and REDIS_URL_AUTH must not target the same Redis host and database in production/staging');
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Formats a secret-free startup log line for a resolved Redis role.
+ */
+export function formatRedisStartupLog(resolved: ResolvedRedisConfig): string {
+  return `[Redis:${resolved.role}] resourceId=${resolved.resourceId ?? 'local'} hostHash=${resolved.hostHash} tls=${resolved.tls} mock=${resolved.isMock}`;
+}

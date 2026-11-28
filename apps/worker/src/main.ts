@@ -7,6 +7,8 @@ import IORedis from 'ioredis';
 import {
   isStaging,
   isTestEnv,
+  resolveRedisConfig,
+  formatRedisStartupLog,
   QUEUE_NAMES,
   DEFAULT_BULLMQ_RETRY_OPTIONS,
   PAYMENTS_BULLMQ_JOB_OPTIONS,
@@ -75,18 +77,18 @@ export const DEFAULT_RETRY_OPTIONS = DEFAULT_BULLMQ_RETRY_OPTIONS;
 export const PAYMENTS_JOB_OPTIONS = PAYMENTS_BULLMQ_JOB_OPTIONS;
 
 export function getRedisConnection(env: EnvConfig): IORedis {
-  if (env.USE_MOCK_REDIS === 'true' || (env.USE_MOCK_REDIS !== 'false' && env.NODE_ENV === 'test')) {
+  const resolved = resolveRedisConfig(env as unknown as Record<string, string | undefined>, 'bullmq');
+  console.log(formatRedisStartupLog(resolved));
+
+  if (resolved.isMock) {
     const IORedisMock = require('ioredis-mock') as typeof IORedis;
     return new IORedisMock() as unknown as IORedis;
   }
 
-  const redisUrl = env.REDIS_URL_BULLMQ || env.REDIS_URL || 'redis://localhost:6379';
-  const isTls = redisUrl.startsWith('rediss://');
-
-  const client = new IORedis(redisUrl, {
+  const client = new IORedis(resolved.url, {
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
-    tls: isTls ? {} : undefined,
+    tls: resolved.tls ? {} : undefined,
     retryStrategy(times) {
       // Exponential backoff with a cap of 5000ms
       return Math.min(times * 200, 5000);

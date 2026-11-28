@@ -2,6 +2,7 @@ import { z } from 'zod';
 import fs from 'node:fs';
 import {
   validateStagingTripwire,
+  validateRedisConfigMatrix,
   isStaging,
   getAppEnv,
   isStrictEnv as checkStrictEnv,
@@ -20,6 +21,11 @@ export const envSchema = z.object({
   SENTRY_ENVIRONMENT: z.string().optional(),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   REDIS_URL_BULLMQ: z.string().optional(),
+  REDIS_URL_AUTH: z.string().optional(),
+  REDIS_URL_CACHE: z.string().optional(),
+  REDIS_RESOURCE_ID_BULLMQ: z.string().optional(),
+  REDIS_RESOURCE_ID_AUTH: z.string().optional(),
+  REDIS_RESOURCE_ID_CACHE: z.string().optional(),
   REDIS_ALLOW_PLAINTEXT: z.string().optional(),
   DB_ALLOW_INSECURE_TLS: z.string().optional(),
   SENTRY_DSN: z.string().optional(),
@@ -89,32 +95,13 @@ export function validateEnv(overrides?: Record<string, string | undefined>): Env
       errors.push(...tripwireErrors);
     }
 
-    // REDIS_URL: raw required, reject localhost/127.0.0.1, enforce rediss:// unless opt-out
-    const redisUrlRaw = rawSource['REDIS_URL'];
-    if (!redisUrlRaw || !redisUrlRaw.trim()) {
-      errors.push('REDIS_URL must be set on raw environment in production/staging');
-    } else {
-      try {
-        const parsedRedis = new URL(redisUrlRaw);
-        const host = parsedRedis.hostname.toLowerCase();
-        if (host === 'localhost' || host === '127.0.0.1' || host === '::1') {
-          errors.push('REDIS_URL must not point to localhost or 127.0.0.1 in production/staging');
-        }
-      } catch {
-        if (redisUrlRaw.includes('localhost') || redisUrlRaw.includes('127.0.0.1')) {
-          errors.push('REDIS_URL must not point to localhost in production/staging');
-        }
-      }
+    // Effective Redis validation (INFRA-02: validates REDIS_URL_BULLMQ, TLS, localhost, resource ID)
+    const redisErrors = validateRedisConfigMatrix(rawSource, {
+      requireBullmq: true,
+      requireAuth: Boolean(rawSource['REDIS_URL_AUTH']?.trim()),
+    });
+    errors.push(...redisErrors);
 
-      if (!redisUrlRaw.startsWith('rediss://')) {
-        errors.push('REDIS_URL must start with rediss:// in production/staging');
-      }
-    }
-
-    // Insecure TLS override flags are strictly forbidden in production/staging
-    if (rawSource['REDIS_ALLOW_PLAINTEXT'] === '1' || rawSource['REDIS_ALLOW_PLAINTEXT'] === 'true') {
-      errors.push('REDIS_ALLOW_PLAINTEXT is strictly forbidden in production/staging. Insecure TLS override flags are rejected.');
-    }
     if (rawSource['DB_ALLOW_INSECURE_TLS'] === '1' || rawSource['DB_ALLOW_INSECURE_TLS'] === 'true') {
       errors.push('DB_ALLOW_INSECURE_TLS is strictly forbidden in production/staging. Insecure TLS override flags are rejected.');
     }

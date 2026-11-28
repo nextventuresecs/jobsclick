@@ -16,6 +16,10 @@ const VALID_PROD: Record<string, string> = {
   PORT: '3001',
   DATABASE_URL: 'postgresql://prod_app_user:Kx9#mP2$vL8!zQ4@db.example.com:5432/app',
   REDIS_URL: 'rediss://default:Ab3$zQ9*wL2!xP5@redis.example.com:6380',
+  REDIS_URL_BULLMQ: 'rediss://default:Ab3$zQ9*wL2!xP5@bullmq-redis.example.com:6380',
+  REDIS_URL_AUTH: 'rediss://default:Ab3$zQ9*wL2!xP5@auth-redis.example.com:6380',
+  REDIS_RESOURCE_ID_BULLMQ: 'prod-bullmq-1',
+  REDIS_RESOURCE_ID_AUTH: 'prod-auth-1',
   JWT_SECRET: 'de4772a0c0f3aa1c09aaa18a7ffde65b791b9a8324fe72e6465a533fa219a4b1', // 64 hex chars (32 bytes via CSPRNG)
   OTP_PEPPER: 'b8eLqRnYs3wGxMoZfUvJiKb8eLqRnYs3',
   ADMIN_DASHBOARD_SECRET: 'k4V9xQwL2mRpZ8sT6yN3bH7jK4v9XqWl',
@@ -42,6 +46,10 @@ const VALID_PROD: Record<string, string> = {
 const VALID_STAGING: Record<string, string> = {
   ...VALID_PROD,
   NODE_ENV: 'staging',
+  REDIS_URL_BULLMQ: 'rediss://default:Ab3$zQ9*wL2!xP5@bullmq-staging.example.com:6380',
+  REDIS_URL_AUTH: 'rediss://default:Ab3$zQ9*wL2!xP5@auth-staging.example.com:6380',
+  REDIS_RESOURCE_ID_BULLMQ: 'staging-bullmq-1',
+  REDIS_RESOURCE_ID_AUTH: 'staging-auth-1',
   DATABASE_URL: 'postgresql://postgres.afxgvtfaofpnlhdsexnp:Kx9#mP2$vL8!zQ4@aws-0.supabase.com:5432/postgres',
   SUPABASE_URL: 'https://afxgvtfaofpnlhdsexnp.supabase.co',
   WEB_URL: 'https://staging.jobsclick.live',
@@ -255,26 +263,36 @@ describe('validateEnv() – production/staging safety guards', () => {
       expectedSubstring: 'USE_JSON_STORE',
     },
 
-    // Requirement 1 & 2: REDIS_URL rules
+    // Requirement 1 & 2: Effective Redis role rules (INFRA-02)
     {
-      name: 'REDIS_URL not TLS (redis://)',
-      override: { REDIS_URL: 'redis://redis.example.com:6379' },
-      expectedSubstring: 'REDIS_URL',
+      name: 'REDIS_URL_BULLMQ not TLS (redis://)',
+      override: { REDIS_URL_BULLMQ: 'redis://redis.example.com:6379' },
+      expectedSubstring: 'REDIS_URL_BULLMQ',
     },
     {
-      name: 'REDIS_URL missing on raw source',
-      override: { REDIS_URL: undefined },
-      expectedSubstring: 'REDIS_URL',
+      name: 'REDIS_URL_BULLMQ missing on raw source',
+      override: { REDIS_URL_BULLMQ: undefined },
+      expectedSubstring: 'REDIS_URL_BULLMQ',
     },
     {
-      name: 'REDIS_URL points to localhost in production',
-      override: { REDIS_URL: 'rediss://default:pw@localhost:6379' },
-      expectedSubstring: 'REDIS_URL',
+      name: 'REDIS_URL_AUTH missing on raw source',
+      override: { REDIS_URL_AUTH: undefined },
+      expectedSubstring: 'REDIS_URL_AUTH',
     },
     {
-      name: 'REDIS_URL points to 127.0.0.1 in production',
-      override: { REDIS_URL: 'rediss://default:pw@127.0.0.1:6379' },
-      expectedSubstring: 'REDIS_URL',
+      name: 'REDIS_URL_BULLMQ points to localhost in production',
+      override: { REDIS_URL_BULLMQ: 'rediss://default:pw@localhost:6379' },
+      expectedSubstring: 'REDIS_URL_BULLMQ',
+    },
+    {
+      name: 'REDIS_URL_AUTH points to 127.0.0.1 in production',
+      override: { REDIS_URL_AUTH: 'rediss://default:pw@127.0.0.1:6379' },
+      expectedSubstring: 'REDIS_URL_AUTH',
+    },
+    {
+      name: 'REDIS_URL_BULLMQ and REDIS_URL_AUTH share same host and db',
+      override: { REDIS_URL_AUTH: 'rediss://default:Ab3$zQ9*wL2!xP5@bullmq-redis.example.com:6380', REDIS_URL_BULLMQ: 'rediss://default:Ab3$zQ9*wL2!xP5@bullmq-redis.example.com:6380' },
+      expectedSubstring: 'must not target the same Redis host',
     },
 
     // Requirement 1 & 2: DATABASE_URL rules
