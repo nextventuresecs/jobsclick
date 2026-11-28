@@ -10,6 +10,7 @@ import {
   DEFAULT_BULLMQ_RETRY_OPTIONS,
   PAYMENTS_BULLMQ_JOB_OPTIONS,
   resolveRedisConfig,
+  getRedisClientOptions,
   formatRedisStartupLog,
 } from '@indian-job-portal/validation';
 import { getTracePropagationHeaders } from '../config/sentry.js';
@@ -101,14 +102,7 @@ export class QueueService implements OnModuleDestroy {
       const IORedisMock = require('ioredis-mock') as typeof IORedis;
       this.connection = new IORedisMock() as unknown as IORedis;
     } else {
-      this.connection = new IORedis(resolved.url, {
-        maxRetriesPerRequest: null,
-        enableReadyCheck: false,
-        tls: resolved.tls ? {} : undefined,
-        retryStrategy(times) {
-          return Math.min(times * 200, 5000);
-        },
-      });
+      this.connection = new IORedis(resolved.url, getRedisClientOptions(resolved, 'producer', process.env));
 
       // Attach error handler to prevent unhandled EventEmitter error events from crashing Node
       this.connection.on('error', (err: unknown) => {
@@ -297,14 +291,14 @@ export class QueueService implements OnModuleDestroy {
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
   }) {
     const jobData = this.enrichJobData(data);
-    const uniqueJobId = `wave-${data.waveId}-${randomUUID()}`;
+    const deterministicJobId = `wave-${data.waveId}`;
     if (this.isMock) {
       this.incrementMockWaiting(QUEUE_NAMES.INVITE_WAVE);
-      return { id: uniqueJobId, name: 'invite-wave', data: jobData } as unknown as Job;
+      return { id: deterministicJobId, name: 'invite-wave', data: jobData } as unknown as Job;
     }
     return this.enqueue(this.inviteWaveQueue, 'invite-wave', jobData, {
       ...DEFAULT_JOB_OPTIONS,
-      jobId: uniqueJobId,
+      jobId: deterministicJobId,
     });
   }
 

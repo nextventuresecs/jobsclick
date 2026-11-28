@@ -61,3 +61,9 @@ Generic `REDIS_URL` fallback is permitted **only** in `development` / `test` (`!
    - Set `REDIS_URL_BULLMQ`, `REDIS_URL_AUTH`, `REDIS_RESOURCE_ID_BULLMQ`, `REDIS_RESOURCE_ID_AUTH` in Railway for `api` and `worker` and redeploy.
 3. **Rollback:**
    - Point `REDIS_URL_BULLMQ` and `REDIS_URL_AUTH` back to the previous Redis URLs (and revert the PR if `REDIS_RESOURCE_ID_*` validation must be bypassed) and redeploy.
+
+### Producer vs Worker Client Policy (`QUEUE_PRODUCER_STRICT`, INFRA-03)
+- **Worker (`apps/worker/src/main.ts`):** Always uses `maxRetriesPerRequest: null` (required by BullMQ blocking commands).
+- **Producer (`apps/api/src/queue/queue.service.ts`):** When `QUEUE_PRODUCER_STRICT=true`, sets `enableOfflineQueue: false`, `maxRetriesPerRequest: 2`, `connectTimeout: 2000`, `enableReadyCheck: true`, and jittered `retryStrategy` while keeping the 3s `QUEUE_PUBLISH_TIMEOUT_MS` deadline and `503 QUEUE_UNAVAILABLE`.
+- **Deterministic `invite-wave` `jobId`:** `publishInviteWaveJob` uses `jobId: wave-${waveId}` so duplicate enqueues after timeout are deduplicated by BullMQ.
+- **Rollback:** Set `QUEUE_PRODUCER_STRICT=false` (or unset) to revert producer client options immediately.

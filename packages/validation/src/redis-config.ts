@@ -81,8 +81,8 @@ export function resolveRedisConfig(
   const resourceVar = ROLE_RESOURCE_ENV[role];
 
   if (strict) {
-    if (isTruthyFlag(env['USE_MOCK_REDIS'])) {
-      throw new Error('USE_MOCK_REDIS must not be set in production/staging');
+    if (isTruthyFlag(env['USE_MOCK_REDIS']) || Boolean(env['VITEST'])) {
+      throw new Error('Mock Redis and test runners are strictly forbidden in strict/production environments');
     }
     if (isTruthyFlag(env['REDIS_ALLOW_PLAINTEXT'])) {
       throw new Error(
@@ -232,4 +232,57 @@ export function validateRedisConfigMatrix(
  */
 export function formatRedisStartupLog(resolved: ResolvedRedisConfig): string {
   return `[Redis:${resolved.role}] resourceId=${resolved.resourceId ?? 'local'} hostHash=${resolved.hostHash} tls=${resolved.tls} mock=${resolved.isMock}`;
+}
+
+export type RedisClientType = 'producer' | 'worker';
+
+export interface RedisClientOptions {
+  maxRetriesPerRequest: number | null;
+  enableReadyCheck: boolean;
+  enableOfflineQueue?: boolean;
+  connectTimeout?: number;
+  tls?: Record<string, never>;
+  retryStrategy: (times: number) => number;
+}
+
+/**
+ * Separates BullMQ producer vs worker ioredis connection policies (INFRA-03).
+ * - Worker: always uses maxRetriesPerRequest: null (required by BullMQ blocking commands).
+ * - Producer: when QUEUE_PRODUCER_STRICT=true, disables offline queue buffering,
+ *   caps maxRetriesPerRequest, sets connectTimeout, and uses jittered backoff.
+ */
+export function getRedisClientOptions(
+  resolved: ResolvedRedisConfig,
+  clientType: RedisClientType,
+  env: Record<string, string | undefined> = {},
+): RedisClientOptions {
+  const tls = resolved.tls ? {} : undefined;
+
+  if (clientType === 'worker') {
+    return {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+      tls,
+      retryStrategy: (times: number) => Math.min(times * 200, 5000),
+    };
+  }
+
+  const strictProducer = isTruthyFlag(env['QUEUE_PRODUCER_STRICT']);
+  if (!strictProducer) {
+    return {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+      tls,
+      retryStrategy: (times: number) => Math.min(times * 200, 5000),
+    };
+  }
+
+  return {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 2,
+    connectTimeout: 2000,
+    enableReadyCheck: true,
+    tls,
+    retryStrategy: (times: number) => Math.min(times * 200, 5000) + Math.floor(Math.random() * 150),
+  };
 }
