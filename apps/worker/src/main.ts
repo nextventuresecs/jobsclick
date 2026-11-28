@@ -13,6 +13,7 @@ import {
   QUEUE_NAMES,
   DEFAULT_BULLMQ_RETRY_OPTIONS,
   PAYMENTS_BULLMQ_JOB_OPTIONS,
+  getQueueJobOptions,
 } from '@indian-job-portal/validation';
 import { createWorkerReadiness } from './health.js';
 import { validateEnv, EnvConfig } from './config/env.js';
@@ -139,62 +140,62 @@ export function startWorkerCluster(
   const alertsEnabled = !staging || env.ENABLE_P2_JOB_ALERTS === 'true';
   const paymentsEnabled = !staging || env.ENABLE_P2_PAYMENTS === 'true';
 
-  // Initialize Queues with standard 3x exponential retry options
+  // Initialize Queues with env-aware bounded retention (INFRA-11)
+  const envRecord = env as unknown as Record<string, string | undefined>;
   const importQueue = new Queue(QUEUE_NAMES.BULK_IMPORT, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.BULK_IMPORT, envRecord),
   });
 
   const inviteQueue = new Queue(QUEUE_NAMES.INVITE_WAVE, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.INVITE_WAVE, envRecord),
   });
 
   const pdfQueue = new Queue(QUEUE_NAMES.PDF_GENERATOR, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PDF_GENERATOR, envRecord),
   });
 
   const broadcastQueue = broadcastEnabled ? new Queue(QUEUE_NAMES.BROADCAST, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.BROADCAST, envRecord),
   }) : undefined;
 
   const alertsQueue = alertsEnabled ? new Queue(QUEUE_NAMES.ALERTS, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.ALERTS, envRecord),
   }) : undefined;
 
   const reconcileQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_RECONCILE, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_RECONCILE, envRecord),
   }) : undefined;
 
   const expireQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_EXPIRE, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_EXPIRE, envRecord),
   }) : undefined;
 
   const refundQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_REFUND, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_REFUND, envRecord),
   }) : undefined;
 
   const invoiceOutboxQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, envRecord),
   }) : undefined;
 
-  const envRecord = env as unknown as Record<string, string | undefined>;
   const baseWorkerOpts = { connection: connOptions, prefix: queuePrefix, autorun };
 
   // 1. Bulk Import Processor Worker (Streaming CSV & User Creation)
