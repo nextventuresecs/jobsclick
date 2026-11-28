@@ -38,7 +38,10 @@ export interface JobFilterParams {
 export function toLiteralSearchTerm(input: string): string {
   return input.replace(/[,()*\\%_{}"]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 }
-
+/** Escapes ILIKE wildcards so the value matches literally. */
+export function escapeLikeLiteral(input: string): string {
+  return input.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
 @Injectable()
 export class JobRepository {
   private readonly logger = new Logger(JobRepository.name);
@@ -145,7 +148,7 @@ export class JobRepository {
     const filters: JobFilterParams = {
       ...rawFilters,
       keyword: rawFilters.keyword ? toLiteralSearchTerm(rawFilters.keyword) || undefined : undefined,
-      city: rawFilters.city ? toLiteralSearchTerm(rawFilters.city) || undefined : undefined,
+      city: rawFilters.city ? escapeLikeLiteral(rawFilters.city.trim().slice(0, 100)) || undefined : undefined,
     };
     const offset = filters.offset ?? 0;
     const limit = filters.limit ?? 20;
