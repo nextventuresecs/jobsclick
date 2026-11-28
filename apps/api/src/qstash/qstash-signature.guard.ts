@@ -1,7 +1,7 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { Receiver } from '@upstash/qstash';
 import { FastifyRequest } from 'fastify';
-import { isTestEnv } from '@indian-job-portal/validation';
+import { isStrictEnv, isTestEnv } from '@indian-job-portal/validation';
 
 /** Fastify request augmented with rawBody from our custom content-type parser. */
 interface FastifyRequestWithRawBody extends FastifyRequest {
@@ -10,14 +10,22 @@ interface FastifyRequestWithRawBody extends FastifyRequest {
 
 @Injectable()
 export class QstashSignatureGuard implements CanActivate {
+  private readonly logger = new Logger(QstashSignatureGuard.name);
   private receiver: Receiver | null = null;
-  private isTestMode = isTestEnv();
+  private isTestMode = !isStrictEnv() && isTestEnv();
 
   constructor() {
-    const currentKey = process.env['QSTASH_CURRENT_SIGNING_KEY'];
-    const nextKey = process.env['QSTASH_NEXT_SIGNING_KEY'] || currentKey;
+    const strict = isStrictEnv();
+    const currentKey = process.env['QSTASH_CURRENT_SIGNING_KEY']?.trim();
+    const rawNextKey = process.env['QSTASH_NEXT_SIGNING_KEY']?.trim();
+    const nextKey = strict ? rawNextKey : (rawNextKey || currentKey);
 
-    if (currentKey && currentKey !== 'sig_dummy_current_key') {
+    if (strict && currentKey && !nextKey) {
+      this.logger.warn('QSTASH_NEXT_SIGNING_KEY is missing in strict environment; refusing silent fallback to currentKey');
+      return;
+    }
+
+    if (currentKey && nextKey && currentKey !== 'sig_dummy_current_key') {
       this.receiver = new Receiver({
         currentSigningKey: currentKey,
         nextSigningKey: nextKey,

@@ -425,12 +425,17 @@ export function validateEnv(overrides?: Record<string, string | undefined>): Env
       if (!qstashCurrKey || PLACEHOLDER_REGEX.test(qstashCurrKey)) {
         errors.push('QSTASH_CURRENT_SIGNING_KEY must be set and not a placeholder in production/staging when QStash is configured');
       }
-      if (qstashNextKey && PLACEHOLDER_REGEX.test(qstashNextKey)) {
-        errors.push('QSTASH_NEXT_SIGNING_KEY must not be a placeholder in production/staging');
+      if (!qstashNextKey || PLACEHOLDER_REGEX.test(qstashNextKey)) {
+        errors.push('QSTASH_NEXT_SIGNING_KEY must be set and not a placeholder in production/staging when QStash is configured');
       }
       if (!apiUrl || !apiUrl.startsWith('https://')) {
         errors.push('API_URL must be set to an HTTPS origin when QStash is configured');
       }
+    }
+
+    // Boot-time guard: QStash test-bypass must be impossible when APP_ENV is staging or production (INFRA-06)
+    if (rawNodeEnv === 'test') {
+      errors.push(`NODE_ENV=test cannot be combined with APP_ENV=${appEnv} in strict environments`);
     }
 
     // TRUSTED_PROXY_CIDRS: required in production/staging; must be valid CIDRs and reject 0.0.0.0/0 & ::/0
