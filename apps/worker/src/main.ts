@@ -18,6 +18,12 @@ import { createWorkerReadiness } from './health.js';
 import { validateEnv, EnvConfig } from './config/env.js';
 import { getWorkerOptions } from './config/worker-options.js';
 import {
+  WorkerMetricsSampler,
+  resolveSampleIntervalMs,
+  formatStructuredLog,
+  type ObservableQueueLike,
+} from './config/observability.js';
+import {
   initSentry,
   captureException,
   wrapBullMQProcessor,
@@ -121,6 +127,7 @@ export interface WorkerInstanceRegistry {
   start: () => void;
   isRunning: () => boolean;
   checkReadiness: () => Promise<boolean>;
+  sampleMetrics: () => Promise<import('./config/observability.js').WorkerObservabilitySnapshot | null>;
   close: () => Promise<void>;
 }
 
@@ -318,6 +325,8 @@ export function startWorkerCluster(
     ),
   );
 
+  const metricsSampler = new WorkerMetricsSampler(resolveSampleIntervalMs());
+
   workers.forEach(({ name, instance }) => {
     instance.on('completed', (job, result) => {
       if (name === QUEUE_NAMES.BULK_IMPORT) {
@@ -331,8 +340,13 @@ export function startWorkerCluster(
       handleWorkerJobFailure(name, job, err);
     });
 
+    instance.on('stalled', () => {
+      metricsSampler.recordStalled(name);
+    });
+
     instance.on('error', (err) => {
       readiness.recordWorkerError();
+      metricsSampler.recordRedisError();
       console.error(`[Worker - ${name}] Unhandled worker error: ${err.message}`);
       captureException(err);
     });
@@ -401,6 +415,20 @@ export function startWorkerCluster(
     },
     isRunning,
     checkReadiness: readiness.check,
+    sampleMetrics: () =>
+      metricsSampler.sample(
+        [
+          importQueue,
+          inviteQueue,
+          pdfQueue,
+          broadcastQueue,
+          alertsQueue,
+          reconcileQueue,
+          expireQueue,
+          refundQueue,
+          invoiceOutboxQueue,
+        ].filter((q): q is NonNullable<typeof q> => Boolean(q)) as unknown as ObservableQueueLike[],
+      ),
     close,
   };
 }
@@ -498,9 +526,22 @@ async function main() {
   void heartbeat();
   const readinessTimer = setInterval(() => void heartbeat(), 10_000);
 
+  const metricsEnabled = process.env['METRICS_SAMPLER_ENABLED'] !== 'false';
+  const metricsIntervalMs = resolveSampleIntervalMs();
+  const metricsTimer = metricsEnabled
+    ? setInterval(() => {
+        if (shuttingDown) return;
+        void registry.sampleMetrics().then((snap) => {
+          if (snap) console.log(formatStructuredLog(snap));
+        });
+      }, metricsIntervalMs)
+    : undefined;
+  metricsTimer?.unref();
+
   const shutdown = async () => {
     shuttingDown = true;
     clearInterval(readinessTimer);
+    if (metricsTimer) clearInterval(metricsTimer);
     fs.rmSync(readyFile, { force: true });
     console.log('[Worker Readiness] unavailable');
     if (activeRegistry) {
