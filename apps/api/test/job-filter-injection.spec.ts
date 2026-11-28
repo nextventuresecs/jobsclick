@@ -4,6 +4,7 @@ import { JobRepository, toLiteralSearchTerm } from '../src/database/repositories
 
 function recordingClient() {
   const calls: Array<[string, unknown[]]> = [];
+  const rpcCalls: Array<[string, Record<string, unknown>]> = [];
   const query: Record<string, unknown> = {};
   for (const m of ['select', 'eq', 'ilike', 'gte', 'or', 'order', 'range']) {
     query[m] = (...args: unknown[]) => {
@@ -14,9 +15,12 @@ function recordingClient() {
   query['then'] = (resolve: (v: unknown) => void) => resolve({ data: [], count: 0, error: null });
   const client = {
     from: () => query,
-    rpc: async () => ({ data: null, error: { message: 'force fallback' } }),
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      rpcCalls.push([fn, args]);
+      return { data: null, error: { message: 'force fallback' } };
+    },
   };
-  return { client, calls };
+  return { client, calls, rpcCalls };
 }
 
 describe('T2 PostgREST filter injection', () => {
@@ -35,8 +39,10 @@ describe('T2 PostgREST filter injection', () => {
       }
       expect(calls.some(([m, args]) => m === 'eq' && args[0] === 'id')).toBe(false);
       expect(calls.filter(([m]) => m === 'eq').map(([, a]) => a[0])).toEqual(['is_active']);
-      // City '%' strips to empty, so no ILIKE wildcard match-all is sent.
-      expect(calls.some(([m]) => m === 'ilike')).toBe(false);
+      // City '%' is escaped to a literal, never a match-all wildcard.
+      const ilikes = calls.filter(([m]) => m === 'ilike');
+      expect(ilikes).toHaveLength(1);
+      expect(ilikes[0]![1]).toEqual(['city', '\\%']);
     },
   );
 
@@ -50,5 +56,15 @@ describe('T2 PostgREST filter injection', () => {
     expect(jobFilterSchema.safeParse({ city: 'x'.repeat(101) }).success).toBe(false);
     expect(jobFilterSchema.safeParse({ limit: 1000 }).success).toBe(false);
     expect(jobFilterSchema.parse({ keyword: '  plumber ' }).keyword).toBe('plumber');
+  });
+
+  it('city with underscore: raw for exact-match RPC, escaped only for ILIKE fallback', async () => {
+    const { client, calls, rpcCalls } = recordingClient();
+    const repo = new JobRepository(client as never, false);
+    await repo.findMany({ city: 'Jabalpur_123' });
+
+    // search_jobs uses LOWER(city) = LOWER(p_city): an escaped value would match nothing.
+    expect(rpcCalls[0]![1]['p_city']).toBe('Jabalpur_123');
+    expect(calls.find(([m]) => m === 'ilike')![1]).toEqual(['city', 'Jabalpur\\_123']);
   });
 });
