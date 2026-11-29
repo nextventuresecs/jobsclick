@@ -70,3 +70,7 @@ Three-way separation of **Baseline (`CACHE-07a`)** vs **After N+1 & Index Fixes 
 1. **Local vs Staging RTT:** Local Postgres and local Redis run on `127.0.0.1` (<0.5ms RTT). In staging/prod (Railway -> Upstash), each Redis command adds a network round trip, so warm latency will be higher than local numbers.
 2. **Synthetic Hit Rate:** The `68.6%` hit rate is from a scripted 10-cold + 45-warm run and does not represent production query diversity.
 3. **Next Step in Staging:** Re-run `cache-07-verify.ts` (or staging load test) against real Upstash after enabling `CACHE_ENABLED=true` and `CACHE_PUBLIC_JOBS_ENABLED=true`, and verify `INFO commandstats` and Cloudflare `CF-Cache-Status`.
+
+### Multi-Replica Staleness & Seed Invalidation Notes
+- **Multi-replica namespace memo staleness:** `CacheInvalidationService` memoizes namespace versions in-process for `5s` (`LOCAL_NS_MEMO_MS = 5_000`) to avoid an extra Redis `GET` per hit. On multi-replica deployments, a job write on replica A is not observed by replica B for up to `5s` (plus any cached list TTL), which remains within the 30–120s public list freshness window.
+- **Location reference invalidation (`loc`):** `LocationsService.invalidateReferenceCache()` exists, but no admin write endpoint currently modifies location seed tables. Reference data therefore refreshes on its 24h Redis TTL (and 5m L1 TTL). When updating location seed data at deploy time, bump the `loc` namespace version manually (`INCR jobsclick:{env}:ns:v1:loc` or `SET jobsclick:{env}:ns:v1:loc <next>` on `REDIS_URL_CACHE`).
