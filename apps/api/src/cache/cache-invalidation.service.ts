@@ -2,7 +2,9 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { buildCacheKey } from './cache.keys.js';
 import { CacheService, type CacheGetOrSetOptions } from './cache.service.js';
 
-const NAMESPACE_TTL_SECONDS = 30 * 86_400; // 30 days
+// 30-day TTL: if the namespace key expires, version resets to 1. This is safe only because
+// cached entry TTLs (max 24h) are far shorter than 30 days, so old entries cannot resurface.
+const NAMESPACE_TTL_SECONDS = 30 * 86_400;
 const LOCAL_NS_MEMO_MS = 5_000; // 5s short local memo to avoid extra Redis hop per request
 
 /**
@@ -41,6 +43,7 @@ export class CacheInvalidationService {
 
   /**
    * Bumps the namespace version for `domain` (e.g., on broad/list invalidation).
+   * Note: read-then-write is non-atomic; concurrent bumps collapsing into one is harmless for invalidation.
    * Never throws on Redis failure so committed DB writes are unaffected.
    */
   async bumpNamespaceVersion(domain: string): Promise<number> {
