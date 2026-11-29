@@ -14,7 +14,7 @@ describe('CACHE-01: CacheService & Key Foundation', () => {
 
   beforeEach(() => {
     process.env = { ...origEnv };
-    delete process.env['CACHE_ENABLED'];
+    process.env['CACHE_ENABLED'] = 'true';
     delete process.env['CACHE_OP_TIMEOUT_MS'];
     delete process.env['CACHE_MAX_PAYLOAD_BYTES'];
   });
@@ -197,5 +197,66 @@ describe('CACHE-01: CacheService & Key Foundation', () => {
 
     expect(errors.some((e) => e.includes('REDIS_RESOURCE_ID_AUTH and REDIS_RESOURCE_ID_CACHE'))).toBe(true);
     expect(errors.some((e) => e.includes('REDIS_URL_AUTH and REDIS_URL_CACHE'))).toBe(true);
+  });
+
+  it('defaults CACHE_ENABLED and domain flags to false when unset', () => {
+    delete process.env['CACHE_ENABLED'];
+    delete process.env['CACHE_PUBLIC_JOBS_ENABLED'];
+    const redis = new RedisMock() as unknown as CacheRedisLike;
+    const cache = new CacheService(redis);
+    expect(cache.isEnabled()).toBe(false);
+    expect(cache.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED')).toBe(false);
+
+    process.env['CACHE_ENABLED'] = 'true';
+    expect(cache.isEnabled()).toBe(true);
+    expect(cache.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED')).toBe(false);
+
+    process.env['CACHE_PUBLIC_JOBS_ENABLED'] = 'true';
+    expect(cache.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED')).toBe(true);
+  });
+
+  it('falls back to DB cleanly when Redis disconnects mid-run', async () => {
+    let redisAlive = true;
+    const store = new Map<string, string>();
+    const flakyRedis: CacheRedisLike = {
+      async get(k) {
+        if (!redisAlive) throw new Error('Connection is closed');
+        return store.get(k) ?? null;
+      },
+      async set(k, v) {
+        if (!redisAlive) throw new Error('Connection is closed');
+        store.set(k, v);
+        return 'OK';
+      },
+      async del(...keys) {
+        if (!redisAlive) throw new Error('Connection is closed');
+        let n = 0;
+        for (const k of keys) if (store.delete(k)) n++;
+        return n;
+      },
+      async mget(...keys) {
+        if (!redisAlive) throw new Error('Connection is closed');
+        return keys.map((k) => store.get(k) ?? null);
+      },
+    };
+
+    const cache = new CacheService(flakyRedis);
+    const key = buildCacheKey({ domain: 'job', version: 1, id: 'mid-run-drop', env: 'test' });
+    let dbCalls = 0;
+    const loader = async () => {
+      dbCalls++;
+      return { id: 'j1', calls: dbCalls };
+    };
+
+    // Warm hit while Redis is up
+    expect(await cache.getOrSet(key, 60, loader)).toEqual({ id: 'j1', calls: 1 });
+    expect(await cache.getOrSet(key, 60, loader)).toEqual({ id: 'j1', calls: 1 });
+    expect(dbCalls).toBe(1);
+
+    // Simulate Redis stopping mid-run
+    redisAlive = false;
+    expect(await cache.getOrSet(key, 60, loader)).toEqual({ id: 'j1', calls: 2 });
+    expect(dbCalls).toBe(2);
+    expect(cache.getMetrics().errors).toBeGreaterThan(0);
   });
 });

@@ -168,4 +168,46 @@ describe('resolveRedisConfig & validateRedisConfigMatrix (INFRA-02 / INFRA-01)',
     expect(strictProducerOpts.enableReadyCheck).toBe(true);
     expect(strictProducerOpts.retryStrategy(1)).toBeGreaterThanOrEqual(200);
   });
+
+  it('rejects cache sharing host+db or resource ID with bullmq or auth in staging/prod (CACHE-01)', () => {
+    const baseWithCache = {
+      ...validStagingEnv,
+      REDIS_URL_CACHE: 'rediss://:secret_cache_pass@cache-staging.upstash.io:6379',
+      REDIS_RESOURCE_ID_CACHE: 'staging-cache-1',
+    };
+
+    expect(validateRedisConfigMatrix(baseWithCache)).toEqual([]);
+
+    const sharedHostWithBullmq = validateRedisConfigMatrix({
+      ...baseWithCache,
+      REDIS_URL_CACHE: validStagingEnv.REDIS_URL_BULLMQ,
+    });
+    expect(sharedHostWithBullmq).toContain(
+      'REDIS_URL_BULLMQ and REDIS_URL_CACHE must not target the same Redis host and database in production/staging',
+    );
+
+    const sharedHostWithAuth = validateRedisConfigMatrix({
+      ...baseWithCache,
+      REDIS_URL_CACHE: validStagingEnv.REDIS_URL_AUTH,
+    });
+    expect(sharedHostWithAuth).toContain(
+      'REDIS_URL_AUTH and REDIS_URL_CACHE must not target the same Redis host and database in production/staging',
+    );
+
+    const sharedTagWithBullmq = validateRedisConfigMatrix({
+      ...baseWithCache,
+      REDIS_RESOURCE_ID_CACHE: 'staging-bullmq-1',
+    });
+    expect(sharedTagWithBullmq).toContain(
+      'REDIS_RESOURCE_ID_BULLMQ and REDIS_RESOURCE_ID_CACHE must differ in production/staging',
+    );
+
+    const sharedTagWithAuth = validateRedisConfigMatrix({
+      ...baseWithCache,
+      REDIS_RESOURCE_ID_CACHE: 'staging-auth-1',
+    });
+    expect(sharedTagWithAuth).toContain(
+      'REDIS_RESOURCE_ID_AUTH and REDIS_RESOURCE_ID_CACHE must differ in production/staging',
+    );
+  });
 });
