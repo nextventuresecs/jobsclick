@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Put, Body, Param, Query, Inject, UsePipes, UseGuards, UnauthorizedException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Query, Inject, UsePipes, UseGuards, UnauthorizedException, Res } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import { Throttle } from '@nestjs/throttler';
 import { ZodValidationPipe, createZodDto } from 'nestjs-zod';
 import { AdminService } from './admin.service.js';
@@ -125,10 +126,19 @@ export class AdminController {
     return this.adminService.requestAccountDeletion(callerId, body.reason);
   }
 
-  // Issue #30: Resume Builder (JS-04)
+  // Issue #30 / #183: Resume Builder (JS-04, owner-checked)
   @Post('resume/generate')
-  async generateResume(@Body() body: GenerateResumeDto) {
-    return this.adminService.generateResume(body);
+  @Roles('job_seeker', 'intermediary', 'admin')
+  async generateResume(
+    @CurrentUser() user: AuthUser,
+    @Body() body: GenerateResumeDto,
+    @Res({ passthrough: true }) reply?: FastifyReply,
+  ) {
+    if (!user?.id) throw new UnauthorizedException('Authentication required');
+    const result = await this.adminService.generateResume(body, user);
+    reply?.header('Cache-Control', 'no-store');
+    if (!result.downloadUrl) reply?.code(202).header('Retry-After', '2');
+    return result;
   }
 
   // Issue #32: ADM-02 Full Admin Reports & Analytics
