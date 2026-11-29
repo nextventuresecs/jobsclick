@@ -127,135 +127,148 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
       <a href="#job-results" className={'sr-only focus:not-sr-only focus:inline-flex focus:min-h-12 focus:items-center focus:bg-white focus:px-4 ' + focusClass}>
         {t('skipToResults')}
       </a>
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-7 sm:px-6 sm:py-10">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-orange/20 bg-brand-orange-subtle px-3 py-1 text-xs font-semibold text-brand-orange">
-              <Briefcase aria-hidden="true" className="h-3.5 w-3.5" />
-              {t('directoryLabel')}
-            </span>
-            <h1 className="mt-3 break-words text-3xl font-bold leading-tight tracking-tight text-charcoal-dark sm:text-4xl">
-              {t('heading')}
-            </h1>
-            <p className="mt-2 text-base leading-relaxed text-gray-text">{t('subheading')}</p>
-          </div>
-        </header>
 
-        <form
-          action={jobsPath}
-          method="GET"
-          className="space-y-4 rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-5"
-        >
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
-            <div>
-              <label htmlFor="jobs-keyword" className="mb-1.5 block text-sm font-semibold text-charcoal">
-                {t('keywordLabel')}
-              </label>
-              <div className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted"
-                />
-                <input
-                  id="jobs-keyword"
-                  type="search"
-                  name="keyword"
-                  defaultValue={keyword}
-                  placeholder={t('searchPlaceholder')}
-                  enterKeyHint="search"
-                  className={fieldClass + ' pl-10'}
-                />
-              </div>
+      <section className="border-b border-surface-border bg-gradient-to-b from-brand-orange-subtle/50 via-white to-white">
+        <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+          <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-orange/20 bg-brand-orange-subtle px-3 py-1 text-xs font-semibold text-brand-orange">
+                <Briefcase aria-hidden="true" className="h-3.5 w-3.5" />
+                {t('directoryLabel')}
+              </span>
+              <h1 className="mt-3 break-words text-3xl font-bold leading-tight tracking-tight text-charcoal-dark sm:text-4xl">
+                {t('heading')}
+              </h1>
+              <p className="mt-2 text-base leading-relaxed text-gray-text">{t('subheading')}</p>
             </div>
-            <div>
-              <label htmlFor="jobs-city" className="mb-1.5 block text-sm font-semibold text-charcoal">
-                {t('cityLabel')}
-              </label>
-              <div className="relative">
-                <MapPin
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted"
-                />
-                <input
-                  id="jobs-city"
-                  name="city"
-                  defaultValue={city}
-                  placeholder={t('cityPlaceholder')}
-                  enterKeyHint="search"
-                  className={fieldClass + ' pl-10'}
-                />
-              </div>
+            <div className="shrink-0">
+              <SaveSearchAlertModal currentKeyword={keyword} currentCity={city} currentCategory={category} />
             </div>
-            <Button type="submit" className="min-h-12 w-full rounded-xl sm:w-auto">
-              <Search aria-hidden="true" className="h-4 w-4" />
-              {t('searchJobs')}
-            </Button>
-          </div>
-          <details open={Boolean(category || employmentType || minPay)} className="border-t border-surface-border pt-3">
-            <summary className={'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-charcoal hover:bg-surface-muted ' + focusClass}>
-              <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-brand-orange" />
-              {t('filterLabel')}
-            </summary>
-            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          </header>
+
+          <form
+            action={jobsPath}
+            method="GET"
+            role="search"
+            aria-label={t('heading')}
+            className="space-y-5 rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-6"
+          >
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_auto] sm:items-end">
               <div>
-                <label htmlFor="jobs-category" className="mb-1.5 block text-sm font-semibold text-charcoal">
-                  {t('sectorsLabel')}
+                <label htmlFor="jobs-keyword" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
+                  {t('keywordLabel')}
                 </label>
-                <select id="jobs-category" name="category" defaultValue={category} className={fieldClass}>
-                  <option value="">{t('allCategories')}</option>
-                  {CATEGORIES.map((key) => <option key={key} value={key}>{categoryT(key)}</option>)}
-                </select>
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted"
+                  />
+                  <input
+                    id="jobs-keyword"
+                    type="search"
+                    name="keyword"
+                    defaultValue={keyword}
+                    placeholder={t('searchPlaceholder')}
+                    enterKeyHint="search"
+                    className={fieldClass + ' pl-10'}
+                  />
+                </div>
               </div>
               <div>
-                <label htmlFor="jobs-type" className="mb-1.5 block text-sm font-semibold text-charcoal">
-                  {t('jobTypeLabel')}
+                <label htmlFor="jobs-city" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
+                  {t('cityLabel')}
                 </label>
-                <select id="jobs-type" name="employmentType" defaultValue={employmentType} className={fieldClass}>
-                  <option value="">{t('allTypes')}</option>
-                  {Object.entries(EMPLOYMENT_LABELS).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
-                </select>
+                <div className="relative">
+                  <MapPin
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted"
+                  />
+                  <input
+                    id="jobs-city"
+                    type="text"
+                    name="city"
+                    defaultValue={city}
+                    placeholder={t('cityPlaceholder')}
+                    enterKeyHint="search"
+                    className={fieldClass + ' pl-10'}
+                  />
+                </div>
               </div>
-              <div>
-                <label htmlFor="jobs-pay" className="mb-1.5 block text-sm font-semibold text-charcoal">
-                  {t('minimumPay')}
-                </label>
-                <select id="jobs-pay" name="minPay" defaultValue={filters.minPay} className={fieldClass}>
-                  <option value="">{t('anyPay')}</option>
-                  {minPay > 0 && !MIN_PAY_CHOICES.includes(minPay) && <option value={minPay}>{t('payFrom', { min: number.format(minPay) })}</option>}
-                  {MIN_PAY_CHOICES.map((value) => <option key={value} value={value}>{t('payFrom', { min: number.format(value) })}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button type="submit" variant="outline" className="min-h-12 rounded-xl">
-                {t('applyFilters')}
+              <Button type="submit" className="min-h-12 w-full rounded-xl px-6 sm:w-auto">
+                <Search aria-hidden="true" className="h-4 w-4" />
+                {t('searchJobs')}
               </Button>
-              {active && (
-                <Link
-                  href={jobsPath}
-                  className={'inline-flex min-h-12 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-gray-text hover:bg-surface-muted hover:text-charcoal ' + focusClass}
-                >
-                  <RotateCcw aria-hidden="true" className="h-4 w-4" />
-                  {t('resetFilters')}
-                </Link>
-              )}
             </div>
-          </details>
-        </form>
 
+            <fieldset className="border-t border-surface-border pt-4">
+              <legend className="sr-only">{t('filterLabel')}</legend>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-charcoal-dark">
+                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-brand-orange" />
+                  <span>{t('filterLabel')}</span>
+                </div>
+                {active && (
+                  <Link
+                    href={jobsPath}
+                    className={'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-brand-orange hover:bg-brand-orange-subtle ' + focusClass}
+                  >
+                    <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                    {t('resetFilters')}
+                  </Link>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+                <div>
+                  <label htmlFor="jobs-category" className="mb-1.5 block text-xs font-semibold text-charcoal">
+                    {t('sectorsLabel')}
+                  </label>
+                  <select id="jobs-category" name="category" defaultValue={category} className={fieldClass}>
+                    <option value="">{t('allCategories')}</option>
+                    {CATEGORIES.map((key) => <option key={key} value={key}>{categoryT(key)}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="jobs-type" className="mb-1.5 block text-xs font-semibold text-charcoal">
+                    {t('jobTypeLabel')}
+                  </label>
+                  <select id="jobs-type" name="employmentType" defaultValue={employmentType} className={fieldClass}>
+                    <option value="">{t('allTypes')}</option>
+                    {Object.entries(EMPLOYMENT_LABELS).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="jobs-pay" className="mb-1.5 block text-xs font-semibold text-charcoal">
+                    {t('minimumPay')}
+                  </label>
+                  <select id="jobs-pay" name="minPay" defaultValue={filters.minPay} className={fieldClass}>
+                    <option value="">{t('anyPay')}</option>
+                    {minPay > 0 && !MIN_PAY_CHOICES.includes(minPay) && <option value={minPay}>{t('payFrom', { min: number.format(minPay) })}</option>}
+                    {MIN_PAY_CHOICES.map((value) => <option key={value} value={value}>{t('payFrom', { min: number.format(value) })}</option>)}
+                  </select>
+                </div>
+                <Button type="submit" variant="outline" className="min-h-12 w-full rounded-xl lg:w-auto">
+                  {t('applyFilters')}
+                </Button>
+              </div>
+            </fieldset>
+          </form>
+        </div>
+      </section>
+
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-7 sm:px-6 sm:py-8">
         <section aria-labelledby="job-results" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="job-results" tabIndex={-1} className="text-xl font-bold text-charcoal-dark">
                 {t('resultsTitle')}
               </h2>
-              <p role="status" className="mt-0.5 text-sm text-gray-text">
+              <p role="status" aria-live="polite" className="mt-0.5 text-sm text-gray-text">
                 {jobs === null ? null : total === undefined || !count
                   ? t.rich('resultsCount', { count: number.format(count), strong: (value) => <strong className="text-charcoal-dark">{value}</strong> })
                   : t('pageCount', { start: number.format(offset + 1), end: number.format(offset + count), total: number.format(total) })}
               </p>
             </div>
-            <SaveSearchAlertModal currentKeyword={keyword} currentCity={city} currentCategory={category} />
           </div>
 
           {active && (

@@ -339,11 +339,13 @@ export default async function HomePage() {
                   <li key={categoryKey}>
                     <Link
                       href={jobsPath + '?category=' + categoryKey}
+                      aria-labelledby={`home-cat-${categoryKey}`}
                       className={`group flex h-full flex-col justify-between rounded-2xl border border-surface-border bg-white p-5 shadow-card transition-all duration-150 hover:shadow-card-hover ${theme.hoverBorderClass} ${focusRing}`}
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-3">
                           <span
+                            aria-hidden="true"
                             className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${theme.bg} ${theme.text} ${theme.border}`}
                           >
                             {theme.icon}
@@ -353,7 +355,7 @@ export default async function HomePage() {
                             className="h-4 w-4 text-gray-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-charcoal-dark"
                           />
                         </div>
-                        <h3 className="text-base font-bold text-charcoal-dark">
+                        <h3 id={`home-cat-${categoryKey}`} className="text-base font-bold text-charcoal-dark">
                           {catT(categoryKey)}
                         </h3>
                         <p className="text-xs leading-relaxed text-gray-muted">

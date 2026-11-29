@@ -161,27 +161,36 @@ export default async function InstitutionsDirectoryPage({
       />
 
       {/* Hero Header */}
-      <section className="border-b border-surface-border bg-gradient-to-b from-white to-gray-soft pt-10 pb-8">
-        <div className="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+      <section className="border-b border-surface-border bg-gradient-to-b from-brand-orange-subtle/50 via-white to-white">
+        <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+          <header className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+            <div className="max-w-2xl space-y-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-orange/20 bg-brand-orange-subtle px-3 py-1 text-xs font-semibold text-brand-orange">
                 <GraduationCap aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>Placement Directorate &amp; College Network</span>
-              </div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-charcoal-dark sm:text-3xl lg:text-4xl">
+              </span>
+              <h1 className="text-3xl font-bold leading-tight tracking-tight text-charcoal-dark sm:text-4xl">
                 Affiliated Technical Institutions &amp; ITIs
               </h1>
-              <p className="max-w-2xl text-sm text-gray-text sm:text-base">
+              <p className="text-base leading-relaxed text-gray-text">
                 Connecting Government ITIs, State Polytechnics, and Vocational Training Centers directly with verified Indian MSME employers.
               </p>
             </div>
 
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+              <Link
+                href="#institutional-onboarding"
+                className={
+                  'inline-flex min-h-12 items-center gap-2 rounded-xl border border-surface-border bg-white px-4 py-2.5 text-sm font-semibold text-charcoal shadow-xs transition-colors duration-150 hover:border-brand-orange/40 hover:text-brand-orange ' +
+                  focusRing
+                }
+              >
+                <span>Register Institution</span>
+              </Link>
               <Link
                 href="/workspace"
                 className={
-                  'inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-orange px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-brand-orange-hover sm:text-sm ' +
+                  'inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand-orange px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-brand-orange-hover ' +
                   focusRing
                 }
               >
@@ -189,10 +198,10 @@ export default async function InstitutionsDirectoryPage({
                 <span>Placement Officer Login</span>
               </Link>
             </div>
-          </div>
+          </header>
 
           {/* Key Metrics Banner */}
-          <div className="grid grid-cols-2 gap-4 pt-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card">
               <div className="text-2xl font-bold text-charcoal-dark">{institutions.length}+</div>
               <div className="text-xs font-medium text-gray-muted">Affiliated Campuses</div>
@@ -217,32 +226,45 @@ export default async function InstitutionsDirectoryPage({
           <form
             action="/institutions"
             method="GET"
-            className="space-y-4 rounded-2xl border border-surface-border bg-white p-4 shadow-card"
+            role="search"
+            aria-label="Search affiliated institutions and ITIs"
+            className="space-y-4 rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-5"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-              <div className="relative sm:col-span-8">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-gray-muted"
-                />
-                <input
-                  type="text"
-                  name="query"
-                  defaultValue={query}
-                  placeholder="Search by institute name, trade (CNC, Electrician, Fitter), city, or district..."
-                  className={
-                    'min-h-11 w-full rounded-xl border border-surface-border bg-surface-muted py-2.5 pr-4 pl-10 text-sm text-charcoal-dark transition-colors duration-150 focus:border-brand-orange focus:bg-white ' +
-                    focusRing
-                  }
-                />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)_auto] sm:items-end">
+              <div>
+                <label htmlFor="inst-query" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
+                  Institute name, trade, or city
+                </label>
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-gray-muted"
+                  />
+                  <input
+                    id="inst-query"
+                    type="search"
+                    name="query"
+                    defaultValue={query}
+                    enterKeyHint="search"
+                    placeholder="Search by institute, trade (CNC, Fitter), or city..."
+                    className={
+                      'min-h-12 w-full rounded-xl border border-surface-border bg-white py-2.5 pr-4 pl-10 text-base text-charcoal-dark transition-colors duration-150 focus:border-brand-orange ' +
+                      focusRing
+                    }
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center gap-2 sm:col-span-4">
+              <div>
+                <label htmlFor="inst-type" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
+                  Institution Type
+                </label>
                 <select
+                  id="inst-type"
                   name="type"
                   defaultValue={typeFilter}
                   className={
-                    'min-h-11 w-full rounded-xl border border-surface-border bg-surface-muted px-3 py-2.5 text-sm text-charcoal transition-colors duration-150 focus:border-brand-orange focus:bg-white ' +
+                    'min-h-12 w-full rounded-xl border border-surface-border bg-white px-3 py-2.5 text-sm text-charcoal transition-colors duration-150 focus:border-brand-orange ' +
                     focusRing
                   }
                 >
@@ -252,17 +274,17 @@ export default async function InstitutionsDirectoryPage({
                     </option>
                   ))}
                 </select>
-
-                <button
-                  type="submit"
-                  className={
-                    'min-h-11 shrink-0 cursor-pointer rounded-xl bg-charcoal-dark px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-black ' +
-                    focusRing
-                  }
-                >
-                  Filter
-                </button>
               </div>
+
+              <button
+                type="submit"
+                className={
+                  'min-h-12 shrink-0 cursor-pointer rounded-xl bg-brand-orange px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-brand-orange-hover ' +
+                  focusRing
+                }
+              >
+                Filter
+              </button>
             </div>
 
             {/* Quick Type Filter Pills */}
@@ -274,7 +296,7 @@ export default async function InstitutionsDirectoryPage({
                   <Link
                     key={t.key}
                     href={`/institutions?type=${t.key}${query ? `&query=${encodeURIComponent(query)}` : ''}`}
-                    className={`inline-flex min-h-9 items-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${focusRing} ${
+                    className={`inline-flex min-h-11 items-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${focusRing} ${
                       isActive
                         ? 'bg-brand-orange text-white'
                         : 'bg-gray-soft text-charcoal hover:bg-gray-light'
@@ -288,7 +310,7 @@ export default async function InstitutionsDirectoryPage({
                 <Link
                   href="/institutions"
                   className={
-                    'ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-error hover:bg-red-50 ' +
+                    'ml-auto inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-error hover:bg-red-50 ' +
                     focusRing
                   }
                 >
@@ -302,9 +324,9 @@ export default async function InstitutionsDirectoryPage({
       </section>
 
       {/* Main List Section */}
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-medium text-gray-text">
+          <p role="status" aria-live="polite" className="text-sm font-medium text-gray-text">
             Showing <strong className="text-charcoal-dark">{filteredInstitutions.length}</strong>{' '}
             affiliated {filteredInstitutions.length === 1 ? 'institution' : 'institutions'}
             {query && (
@@ -441,6 +463,62 @@ export default async function InstitutionsDirectoryPage({
             })}
           </div>
         )}
+
+        {/* Institutional Onboarding & Registration Steps */}
+        <section
+          id="institutional-onboarding"
+          aria-labelledby="inst-onboarding-heading"
+          className="mt-12 rounded-2xl border border-surface-border bg-white p-6 shadow-card sm:p-8"
+        >
+          <div className="max-w-2xl space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-orange/20 bg-brand-orange-subtle px-3 py-1 text-xs font-semibold text-brand-orange">
+              <GraduationCap aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Institutional Onboarding &amp; Registration</span>
+            </span>
+            <h2 id="inst-onboarding-heading" className="text-2xl font-bold text-charcoal-dark">
+              How ITIs, Polytechnics &amp; Colleges Register
+            </h2>
+            <p className="text-sm leading-relaxed text-gray-text">
+              To protect student data and prevent unauthorized bulk uploads, institutional placement accounts are verified against DGT, AICTE, AISHE, or State Directorate records before activation.
+            </p>
+          </div>
+
+          <ol className="mt-6 grid gap-4 md:grid-cols-3">
+            <li className="rounded-xl border border-surface-border bg-surface-muted p-5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-orange text-xs font-bold text-white">
+                01
+              </span>
+              <h3 className="mt-3 text-base font-bold text-charcoal-dark">
+                Accreditation &amp; TPO Provisioning
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-gray-text">
+                Your institution&apos;s affiliation code (DGT / AISHE / NCVT) and Placement Officer credentials are verified and provisioned by the JobsClick onboarding team.
+              </p>
+            </li>
+            <li className="rounded-xl border border-surface-border bg-surface-muted p-5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-orange text-xs font-bold text-white">
+                02
+              </span>
+              <h3 className="mt-3 text-base font-bold text-charcoal-dark">
+                Campus Profile &amp; QR Setup
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-gray-text">
+                Sign in to your TPO Workspace to publish your trades offered, placement metrics, campus page, and downloadable Campus QR code for notice boards.
+              </p>
+            </li>
+            <li className="rounded-xl border border-surface-border bg-surface-muted p-5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-orange text-xs font-bold text-white">
+                03
+              </span>
+              <h3 className="mt-3 text-base font-bold text-charcoal-dark">
+                Bulk CSV Student Onboarding
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-gray-text">
+                Upload graduating batches via CSV into invited status (zero unsolicited SMS at import), preview invite costs, and connect students directly with verified MSMEs.
+              </p>
+            </li>
+          </ol>
+        </section>
 
         {/* TPO / Placement Cell Action Callout */}
         <div className="mt-12 flex flex-col items-center justify-between gap-6 rounded-2xl bg-gradient-to-r from-blue-900 to-indigo-900 p-8 text-white shadow-card md:flex-row">

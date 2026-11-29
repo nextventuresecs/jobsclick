@@ -507,6 +507,16 @@ export function AuthModal() {
                 <span>Employer / MSME</span>
               </button>
             </div>
+            <p className="mt-2 text-center text-xs text-gray-muted">
+              ITI, Polytechnic or College TPO?{' '}
+              <a
+                href="/institutions#institutional-onboarding"
+                onClick={closeAuthModal}
+                className="font-semibold text-brand-orange underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+              >
+                View institutional onboarding
+              </a>
+            </p>
 
             {/* Google OAuth Button */}
             {process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN === 'true' && (

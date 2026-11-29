@@ -94,66 +94,83 @@ interface RawBusinessRecord {
     <div className="flex min-h-screen flex-col bg-surface-muted font-sans text-charcoal">
       <Navbar />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="space-y-6 rounded-2xl border border-surface-border bg-white p-6 shadow-card sm:p-8">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-orange/20 bg-brand-orange-subtle px-3 py-1 text-xs font-semibold text-brand-orange">
-              <Building2 aria-hidden="true" className="h-3.5 w-3.5" />
-              National MSME Business Directory
+      <section className="border-b border-surface-border bg-gradient-to-b from-brand-orange-subtle/50 via-white to-white">
+        <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+          <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-orange/20 bg-brand-orange-subtle px-3 py-1 text-xs font-semibold text-brand-orange">
+                <Building2 aria-hidden="true" className="h-3.5 w-3.5" />
+                National MSME Business Directory
+              </span>
+              <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-charcoal-dark sm:text-4xl">
+                Verified MSMEs &amp; Industrial Employers
+              </h1>
+              <p className="mt-2 text-base leading-relaxed text-gray-text">
+                Explore verified manufacturing plants, tech enterprises, and logistics providers hiring across major Indian industrial clusters and technology parks.
+              </p>
+            </div>
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+              <ShieldCheck aria-hidden="true" className="h-4 w-4 text-emerald-600" />
+              <span>100% Udyam Verified Network</span>
             </span>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-charcoal-dark sm:text-3xl">
-              Verified MSMEs & Industrial Employers
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-text">
-              Explore verified manufacturing plants, tech enterprises, and logistics providers hiring across major Indian industrial clusters and technology parks.
-            </p>
-          </div>
+          </header>
 
           {/* Search Bar */}
-          <form action="/company" method="GET" className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-            <div className="relative sm:col-span-8">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted"
-              />
-              <input
-                type="text"
-                name="query"
-                defaultValue={query}
-                aria-label="Search companies by name, sector, or city"
-                placeholder="Search by company name, sector, or city (e.g. Pune, Aarya, IT)..."
-                className="min-h-12 w-full rounded-xl border border-surface-border bg-white pl-10 pr-3.5 text-sm text-charcoal placeholder:text-gray-muted focus-visible:border-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
-              />
-            </div>
+          <form
+            action="/company"
+            method="GET"
+            role="search"
+            aria-label="Search verified MSME companies"
+            className="rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-5"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <div>
+                <label htmlFor="company-query" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
+                  Company name, sector, or city
+                </label>
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted"
+                  />
+                  <input
+                    id="company-query"
+                    type="search"
+                    name="query"
+                    defaultValue={query}
+                    enterKeyHint="search"
+                    placeholder="Search by company name, sector, or city (e.g. Pune, Aarya, IT)..."
+                    className="min-h-12 w-full rounded-xl border border-surface-border bg-white pl-10 pr-3.5 text-base text-charcoal placeholder:text-gray-muted focus-visible:border-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+                  />
+                </div>
+              </div>
 
-            <div className="flex items-center gap-2 sm:col-span-4">
-              <Button type="submit" variant="primary" size="md" className="min-h-12 flex-1 rounded-xl font-semibold">
-                <Search aria-hidden="true" className="h-4 w-4" />
-                <span>Search Directory</span>
-              </Button>
-              {(query || sector) && (
-                <Link
-                  href="/company"
-                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-surface-border bg-white text-gray-text shadow-xs motion-safe:transition-colors hover:border-brand-orange/40 hover:text-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
-                  title="Reset filters"
-                  aria-label="Reset filters"
-                >
-                  <RotateCcw aria-hidden="true" className="h-4 w-4" />
-                </Link>
-              )}
+              <div className="flex items-center gap-2">
+                <Button type="submit" variant="primary" size="md" className="min-h-12 flex-1 rounded-xl px-6 font-semibold sm:flex-initial">
+                  <Search aria-hidden="true" className="h-4 w-4" />
+                  <span>Search Directory</span>
+                </Button>
+                {(query || sector) && (
+                  <Link
+                    href="/company"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-surface-border bg-white text-gray-text shadow-xs motion-safe:transition-colors hover:border-brand-orange/40 hover:text-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+                    title="Reset filters"
+                    aria-label="Reset filters"
+                  >
+                    <RotateCcw aria-hidden="true" className="h-4 w-4" />
+                  </Link>
+                )}
+              </div>
             </div>
           </form>
         </div>
+      </section>
 
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-7 sm:px-6 sm:py-8">
         {/* Directory Counter */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-gray-text">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-gray-text">
+          <span role="status" aria-live="polite">
             Showing <strong className="text-charcoal-dark">{filteredCompanies.length}</strong> verified MSMEs
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
-            <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-emerald-600" />
-            <span>100% Udyam Verified Network</span>
           </span>
         </div>
 
