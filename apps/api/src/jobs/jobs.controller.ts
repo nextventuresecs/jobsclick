@@ -53,7 +53,7 @@ export class JobsController {
   @Roles('employer', 'admin')
   @Get('employer/me')
   async getEmployerJobs(@CurrentUser() user: AuthUser) {
-    return this.jobsService.getEmployerJobs(user.id);
+    return this.jobsService.getEmployerJobs(user.id, user.role);
   }
 
   @Public()

@@ -26,6 +26,7 @@ import { buildCacheKey } from '../cache/cache.keys.js';
 const JOB_DETAIL_TTL_SECONDS = 180; // 3 min (within 2-5 min policy)
 const JOB_LIST_TTL_SECONDS = 45; // 45s fresh + 45s bounded SWR
 const JOB_LIST_SWR_SECONDS = 45;
+const EMPLOYER_DASHBOARD_TTL_SECONDS = 45; // 45s (within 30-60s policy)
 
 export function isCacheableJobListQuery(filters: JobFilterInput): boolean {
   const limit = filters.limit ?? 20;
@@ -49,7 +50,7 @@ export function buildNormalizedJobListHash(filters: JobFilterInput): string {
 }
 import { SmsGateway } from '../auth/sms.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
-import { createActorAuthorizationContext } from '../auth/authorization-context.js';
+import { createActorAuthorizationContext, requireAuthorizationContext } from '../auth/authorization-context.js';
 import type { JobRow, ApplicationRow } from '@indian-job-portal/database';
 
 export interface JobRecord extends CreateJobInput {
@@ -186,13 +187,17 @@ export class JobsService {
     @Optional() @Inject(CacheInvalidationService) private readonly invalidation?: CacheInvalidationService,
   ) {}
 
-  private async invalidateJobCaches(publicSlug?: string | null): Promise<void> {
+  private async invalidateJobCaches(publicSlug?: string | null, employerId?: string | null): Promise<void> {
     if (!this.cacheService?.isEnabled()) return;
+    const keys: string[] = [];
     if (publicSlug) {
-      const detailKey = buildCacheKey({ domain: 'job', version: 1, id: publicSlug });
-      await (this.invalidation
-        ? this.invalidation.invalidateKeys([detailKey])
-        : this.cacheService.del(detailKey));
+      keys.push(buildCacheKey({ domain: 'job', version: 1, id: publicSlug }));
+    }
+    if (employerId) {
+      keys.push(buildCacheKey({ domain: 'emp', version: 1, id: `${employerId}:jobs` }));
+    }
+    if (keys.length > 0) {
+      await (this.invalidation ? this.invalidation.invalidateKeys(keys) : this.cacheService.del(...keys));
     }
     await this.invalidation?.bumpNamespaceVersion('jobs');
   }
@@ -247,7 +252,7 @@ export class JobsService {
     };
 
     await this.jobRepository.create(row);
-    await this.invalidateJobCaches(row.public_slug);
+    await this.invalidateJobCaches(row.public_slug, employerId);
     return mapJobRowToRecord(row);
   }
 
@@ -295,9 +300,20 @@ export class JobsService {
   }
 
   // ID-02: Employer job list carries public_slug on each job record
-  async getEmployerJobs(employerId: string): Promise<JobRecord[]> {
-    const rows = await this.jobRepository.findByEmployerId(employerId);
-    return rows.map(mapJobRowToRecord);
+  // CACHE-06: Authz verified before cache read; key includes employerId + scope
+  async getEmployerJobs(employerId: string, role: string = 'employer'): Promise<JobRecord[]> {
+    const ctx = requireAuthorizationContext(createActorAuthorizationContext(employerId, role));
+    const loadFromDb = async (): Promise<JobRecord[]> => {
+      const rows = await this.jobRepository.findByEmployerId(ctx.actorId);
+      return rows.map(mapJobRowToRecord);
+    };
+
+    if (!this.cacheService?.isDomainEnabled('CACHE_EMPLOYER_DASHBOARD_ENABLED')) {
+      return loadFromDb();
+    }
+
+    const key = buildCacheKey({ domain: 'emp', version: 1, id: `${ctx.actorId}:jobs` });
+    return this.cacheService.getOrSet(key, EMPLOYER_DASHBOARD_TTL_SECONDS, loadFromDb);
   }
 
   // ID-02: Public job details looked up exclusively by public_slug
@@ -360,7 +376,7 @@ export class JobsService {
       updated_by: employerId,
     });
 
-    await this.invalidateJobCaches(updated?.public_slug ?? existing.public_slug);
+    await this.invalidateJobCaches(updated?.public_slug ?? existing.public_slug, existing.employer_id);
     return mapJobRowToRecord(updated!);
   }
 
@@ -371,7 +387,7 @@ export class JobsService {
     }
     const ctx = createActorAuthorizationContext(employerId, role || 'employer');
     await this.jobRepository.softDeleteForTenant(ctx, jobId);
-    await this.invalidateJobCaches(existing.public_slug);
+    await this.invalidateJobCaches(existing.public_slug, existing.employer_id);
     return { success: true };
   }
 
@@ -433,6 +449,12 @@ export class JobsService {
     const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);
     if (!seekerProfile) {
       this.logger.warn(`Applicant profile missing for user ${applicantId}; using generic applicant metadata without mock fallbacks`);
+    }
+
+    if (this.cacheService?.isEnabled() && this.invalidation) {
+      await this.invalidation.invalidateKeys([
+        buildCacheKey({ domain: 'emp', version: 1, id: `${jobRow.employer_id}:jobs` }),
+      ]);
     }
 
     return {
@@ -513,6 +535,11 @@ export class JobsService {
       job.employer_id,
       status,
     );
+    if (this.cacheService?.isEnabled() && this.invalidation) {
+      await this.invalidation.invalidateKeys([
+        buildCacheKey({ domain: 'emp', version: 1, id: `${job.employer_id}:jobs` }),
+      ]);
+    }
     const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(appRecord.applicant_id);
     if (!seekerProfile) {
       this.logger.warn(`Application ${applicationId} references orphaned seeker profile for user ${appRecord.applicant_id}`);
@@ -579,7 +606,7 @@ export class JobsService {
       userRole,
     });
 
-    await this.invalidateJobCaches(result.job.public_slug);
+    await this.invalidateJobCaches(result.job.public_slug, result.job.employer_id);
     return {
       success: true,
       job: mapJobRowToRecord(result.job),
