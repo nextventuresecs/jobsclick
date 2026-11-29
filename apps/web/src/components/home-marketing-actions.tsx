@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BriefcaseBusiness } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export function HireWorkersAction({ label, workspacePath }: {
@@ -10,8 +10,22 @@ export function HireWorkersAction({ label, workspacePath }: {
   readonly workspacePath: string;
 }) {
   const app = useApp();
-  const className = 'inline-flex min-h-14 w-full items-center gap-3 rounded-xl border border-gray-muted bg-white p-4 text-left font-semibold text-charcoal hover:bg-brand-orange-light active:bg-brand-orange-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal';
-  const content = <><BriefcaseBusiness aria-hidden="true" className="h-6 w-6 shrink-0 text-brand-orange" />{label}</>;
+  const className =
+    'group flex min-h-14 w-full items-center justify-between gap-4 rounded-2xl border border-surface-border bg-white p-5 text-left shadow-card transition-all duration-150 hover:border-brand-orange/40 hover:shadow-card-hover active:bg-brand-orange-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal cursor-pointer';
+  const content = (
+    <>
+      <span className="flex items-center gap-3.5 min-w-0">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-orange-subtle text-brand-orange transition-colors duration-150 group-hover:bg-brand-orange group-hover:text-white">
+          <BriefcaseBusiness aria-hidden="true" className="h-6 w-6" />
+        </span>
+        <span className="text-base font-bold text-charcoal-dark">{label}</span>
+      </span>
+      <ArrowRight
+        aria-hidden="true"
+        className="h-5 w-5 shrink-0 text-gray-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-orange"
+      />
+    </>
+  );
 
   if (app.isAuthenticated && app.currentUserRole === 'employer') {
     return <Link href={workspacePath} className={className}>{content}</Link>;
@@ -85,7 +99,7 @@ export function MobileJobsAction({ href, label }: {
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-4 sm:hidden">
       <Link
         href={href}
-        className="pointer-events-auto flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-orange px-4 text-center font-semibold text-white hover:bg-brand-orange-hover active:bg-brand-orange-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
+        className="pointer-events-auto flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-orange px-4 text-center font-semibold text-white shadow-lg transition-colors duration-150 hover:bg-brand-orange-hover active:bg-brand-orange-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
       >
         {label}
       </Link>

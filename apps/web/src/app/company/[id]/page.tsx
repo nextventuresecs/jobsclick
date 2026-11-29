@@ -125,7 +125,7 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F3F4F6] text-[#1F2937] flex flex-col font-sans">
+    <div className="flex min-h-screen flex-col bg-surface-muted font-sans text-charcoal">
       <Navbar />
 
       {/* Structured SEO Data for Google */}
@@ -134,85 +134,85 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
 
-      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 w-full">
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
         {/* Back Link */}
         <Link
           href="/company"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-brand-orange transition-colors"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-gray-text motion-safe:transition-colors hover:text-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           <span>Back to Companies Directory</span>
         </Link>
 
         {/* Hero Card */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
-          <div className="h-40 sm:h-48 bg-gradient-to-r from-slate-900 via-gray-800 to-orange-950 p-6 sm:p-8 flex flex-col justify-end text-white relative">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card">
+          <div className="relative flex min-h-[11rem] flex-col justify-end bg-gradient-to-r from-charcoal-dark via-slate-800 to-orange-950 p-6 text-white sm:p-8">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs font-semibold border border-emerald-500/30 mb-2">
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200">
+                  <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>Verified MSME Enterprise</span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
                   {company.name}
                 </h1>
-                <p className="text-xs text-gray-300 mt-1">{company.sector}</p>
+                <p className="mt-1 text-sm text-gray-200">{company.sector}</p>
               </div>
 
               <a
                 href="#qr-section"
-                className="px-4 py-2 bg-white text-gray-900 font-bold text-xs rounded-xl shadow-md hover:bg-gray-100 flex items-center gap-1.5 shrink-0 self-start sm:self-auto cursor-pointer"
+                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 self-start rounded-xl bg-white px-4 text-xs font-bold text-charcoal-dark shadow-md motion-safe:transition-colors hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:self-auto"
               >
-                <QrCode className="w-4 h-4 text-brand-orange" />
+                <QrCode aria-hidden="true" className="h-4 w-4 text-brand-orange" />
                 <span>View Profile QR</span>
               </a>
             </div>
           </div>
 
           {/* Info Grid */}
-          <div className="p-6 sm:p-8 space-y-6">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-6 border-b border-gray-100 text-xs">
-              <div>
-                <span className="text-gray-400 block font-medium">Enterprise Size</span>
-                <span className="text-sm font-bold text-gray-900 mt-0.5 block">
+          <div className="space-y-6 p-6 sm:p-8">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Enterprise Size</span>
+                <span className="mt-1 block text-sm font-bold text-charcoal-dark">
                   {company.enterpriseSize} Enterprise
                 </span>
               </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Ownership</span>
-                <span className="text-sm font-bold text-gray-900 mt-0.5 block">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Ownership</span>
+                <span className="mt-1 block text-sm font-bold text-charcoal-dark">
                   {company.ownershipType}
                 </span>
               </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Industrial Hub</span>
-                <span className="text-sm font-bold text-gray-900 mt-0.5 block">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Industrial Hub</span>
+                <span className="mt-1 block text-sm font-bold text-charcoal-dark">
                   {company.city}, {company.district}
                 </span>
               </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Udyam Registration</span>
-                <span className="text-sm font-bold font-mono text-gray-900 mt-0.5 block truncate">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Udyam Registration</span>
+                <span className="mt-1 block truncate font-mono text-sm font-bold text-charcoal-dark">
                   {company.udyamNumber || 'Verified In-Process'}
                 </span>
               </div>
             </div>
 
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-900 mb-2">
+            <div className="space-y-2 border-t border-surface-border pt-6">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-gray-muted">
                 About the Enterprise
-              </h3>
-              <p className="text-sm text-gray-700 leading-relaxed">
+              </h2>
+              <p className="text-sm leading-relaxed text-gray-text">
                 {company.description}
               </p>
             </div>
 
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-900 mb-2">
+            <div className="space-y-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-gray-muted">
                 Registered Facility Address
-              </h3>
-              <p className="text-sm text-gray-600 flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-brand-orange shrink-0" />
+              </h2>
+              <p className="flex items-start gap-2 text-sm text-gray-text">
+                <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
                 <span>{company.address}, {company.city}, {company.district}, {company.state}</span>
               </p>
             </div>
@@ -236,58 +236,62 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
         </div>
 
         {/* Active Job Openings from this Company */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <Briefcase className="w-5 h-5 text-brand-orange" />
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-xl font-bold text-charcoal-dark">
+              <Briefcase aria-hidden="true" className="h-5 w-5 text-brand-orange" />
               <span>Active Job Vacancies ({activeJobs.length})</span>
             </h2>
-            <Link href="/jobs" className="text-xs font-semibold text-brand-orange hover:underline">
+            <Link
+              href="/jobs"
+              className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+            >
               View all portal jobs
             </Link>
           </div>
 
           {activeJobs.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {activeJobs.map((job) => {
                 const borderClass = getCategoryCardBorderClass(job.category as JobCategory);
                 return (
                   <div
                     key={job.id}
-                    className={`bg-white rounded-2xl p-6 border border-gray-200 ${borderClass} hover:shadow-xs transition-all flex flex-col justify-between`}
+                    className={`flex flex-col justify-between rounded-2xl border border-surface-border bg-white p-5 shadow-card motion-safe:transition-all duration-200 hover:border-brand-orange/40 hover:shadow-card-hover ${borderClass}`}
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="mb-3 flex items-start justify-between gap-2">
                         <Link
                           href={`/jobs/${job.id}`}
-                          className="text-base font-bold text-gray-900 hover:text-brand-orange transition-colors"
+                          className="text-base font-bold text-charcoal-dark motion-safe:transition-colors hover:text-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
                         >
                           {job.title}
                         </Link>
                         <CategoryBadge category={job.category as JobCategory} size="sm" />
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 mb-3">
-                        <span className="flex items-center gap-1 font-semibold text-gray-900">
-                          <IndianRupee className="w-3 h-3 text-emerald-600" />
+                      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-gray-text">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-900">
+                          <IndianRupee aria-hidden="true" className="h-3.5 w-3.5 text-emerald-700" />
                           ₹{job.salaryMin.toLocaleString('en-IN')} - ₹{job.salaryMax.toLocaleString('en-IN')}/mo
                         </span>
-                        <span>·</span>
-                        <span>{job.employmentType}</span>
+                        <span className="inline-flex items-center rounded-lg border border-surface-border bg-surface-muted px-2.5 py-1 font-medium">
+                          {job.employmentType}
+                        </span>
                       </div>
 
-                      <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed mb-4">
+                      <p className="mb-4 line-clamp-2 text-sm leading-relaxed text-gray-text">
                         {job.description}
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
-                      <span className="text-gray-400 flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
+                    <div className="flex items-center justify-between gap-3 border-t border-surface-border pt-3.5 text-xs">
+                      <span className="flex items-center gap-1.5 text-gray-muted">
+                        <Clock aria-hidden="true" className="h-3.5 w-3.5" />
                         <span>{job.postedDate}</span>
                       </span>
                       <Link href={`/jobs/${job.id}`}>
-                        <Button variant="primary" size="sm" className="font-semibold">
+                        <Button variant="primary" size="sm" className="min-h-11 rounded-xl px-4 font-semibold">
                           View & Apply
                         </Button>
                       </Link>
@@ -297,11 +301,22 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
               })}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl p-8 text-center border border-gray-200">
-              <p className="text-xs text-gray-500">Currently no active vacancies listed for this company.</p>
+            <div className="rounded-2xl border border-surface-border bg-white p-10 text-center shadow-card">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-orange-subtle text-brand-orange">
+                <Briefcase aria-hidden="true" className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-medium text-gray-text">
+                Currently no active vacancies listed for this company.
+              </p>
+              <Link
+                href="/jobs"
+                className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-surface-border bg-white px-4 text-xs font-semibold text-charcoal shadow-xs hover:border-brand-orange/40 hover:text-brand-orange"
+              >
+                Explore other jobs
+              </Link>
             </div>
           )}
-        </div>
+        </section>
       </main>
 
       <Footer />

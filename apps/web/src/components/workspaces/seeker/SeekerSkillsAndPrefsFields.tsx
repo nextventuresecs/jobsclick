@@ -102,15 +102,15 @@ export function SeekerSkillsAndPrefsFields({ formData, updateField }: SeekerSkil
             />
           </div>
 
-          <div className="flex items-center gap-2 pt-6">
+          <div className="flex items-center gap-3 pt-4 sm:pt-6">
             <input
               type="checkbox"
               id="relocate-checkbox"
               checked={formData.formWillingToRelocate}
               onChange={(e) => updateField('formWillingToRelocate', e.target.checked)}
-              className="rounded border-gray-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+              className="h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-brand-orange focus:ring-brand-orange"
             />
-            <label htmlFor="relocate-checkbox" className="text-xs font-semibold text-gray-700 cursor-pointer">
+            <label htmlFor="relocate-checkbox" className="cursor-pointer text-sm font-semibold text-gray-text">
               {t('labelRelocateCheckbox')}
             </label>
           </div>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useAppContext } from '@/context/AppContext';
 import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
+import { AlertCircle } from 'lucide-react';
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -92,35 +93,40 @@ export default function AuthCallbackPage() {
   }, [refreshSession, addToast, router, t]);
 
   return (
-    <main className="flex min-h-[70vh] flex-col items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+    <main className="flex min-h-[75vh] flex-col items-center justify-center bg-gray-surface/50 px-4 py-12">
+      <div className="w-full max-w-md rounded-2xl border border-gray-light bg-white p-8 text-center shadow-card">
         {!errorState ? (
           <>
-            <div
-              className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600"
-              role="status"
-              aria-label={t('loadingLabel')}
-            />
-            <h1 className="mt-4 text-lg font-semibold text-slate-900">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-brand-orange/20 bg-brand-orange-subtle">
+              <div
+                className="h-7 w-7 motion-safe:animate-spin rounded-full border-2 border-brand-orange/25 border-t-brand-orange"
+                role="status"
+                aria-label={t('loadingLabel')}
+              />
+            </div>
+            <h1 className="mt-5 text-lg font-semibold tracking-tight text-charcoal-dark">
               {t('loadingTitle')}
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1.5 text-sm leading-relaxed text-gray-muted">
               {t('loadingDescription')}
             </p>
           </>
         ) : (
           <>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
-              !
+            <div
+              aria-hidden="true"
+              className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-600"
+            >
+              <AlertCircle className="h-6 w-6" />
             </div>
-            <h1 className="mt-4 text-lg font-semibold text-slate-900">
+            <h1 className="mt-5 text-lg font-semibold tracking-tight text-charcoal-dark">
               {t('failedTitle')}
             </h1>
-            <p className="mt-2 text-sm text-slate-600">{errorState}</p>
+            <p className="mt-2 text-sm leading-relaxed text-gray-muted">{errorState}</p>
             <button
               type="button"
               onClick={() => router.replace('/')}
-              className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-charcoal-dark px-4 py-3 text-sm font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
             >
               {t('returnHome')}
             </button>

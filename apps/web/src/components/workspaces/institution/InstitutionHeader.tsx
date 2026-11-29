@@ -35,29 +35,29 @@ export function InstitutionHeader({
   return (
     <div className="space-y-4">
       {/* Header card */}
-      <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-xs">
+      <div className="flex flex-col justify-between gap-5 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-teal-50 border-2 border-teal-200 flex items-center justify-center shrink-0">
-            <GraduationCap className="w-8 h-8 text-teal-600" />
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-teal-200 bg-teal-50">
+            <GraduationCap className="h-8 w-8 text-teal-600" aria-hidden="true" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+              <h1 className="text-xl font-bold text-charcoal-dark sm:text-2xl">
                 {institution.institutionName}
               </h1>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full">
-                <CheckCircle2 className="w-3 h-3 text-teal-600" />
+              <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800">
+                <CheckCircle2 className="h-3 w-3 text-teal-600" aria-hidden="true" />
                 <span>{institution.affiliation}</span>
               </span>
-              <span className="text-[11px] font-mono text-gray-500 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
+              <span className="rounded border border-gray-light bg-gray-soft px-2 py-0.5 font-mono text-[11px] text-gray-muted">
                 Ref: {institution.affiliationCode}
               </span>
             </div>
-            <p className="text-xs text-gray-500 mt-1 flex items-center gap-2">
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-muted">
               <span>{institution.city}, {institution.state}</span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span>{t('tpo')} {institution.contactPerson} ({institution.contactDesignation})</span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span className="font-semibold text-teal-700">{t('capacityPrefix')} {institution.annualCapacity} {t('studentsPerYr')}</span>
             </p>
           </div>
@@ -67,9 +67,9 @@ export function InstitutionHeader({
           <Link
             href={`/institution/${institution.slug || institution.id}`}
             target="_blank"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-surface-border px-3.5 py-2 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-gray-500" />
+            <ExternalLink className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
             <span>{t('viewPublicProfile')}</span>
           </Link>
 

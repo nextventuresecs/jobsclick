@@ -64,10 +64,10 @@ export function JobPostForm({
   const t = useTranslations('EmployerWorkspace');
 
   return (
-    <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-xs max-w-3xl mx-auto space-y-6">
-      <div>
-        <h2 className="text-lg font-bold text-gray-900">{t('postJobHeading')}</h2>
-        <p className="text-xs text-gray-500">{t('postJobSubheading')}</p>
+    <div className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+      <div className="border-b border-surface-border pb-4">
+        <h2 className="text-lg font-bold text-charcoal-dark">{t('postJobHeading')}</h2>
+        <p className="mt-0.5 text-xs text-gray-muted">{t('postJobSubheading')}</p>
       </div>
 
       {formErrors.length > 0 && (

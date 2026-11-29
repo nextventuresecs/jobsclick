@@ -31,14 +31,14 @@ export function BulkUploadModal({
   const t = useTranslations('InstitutionWorkspace');
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-6 sm:p-8 shadow-xs space-y-6">
-      <div className="pb-4 border-b border-gray-100">
-        <h2 className="text-base font-bold text-gray-900">{t('bulkImportHeading')}</h2>
-        <p className="text-xs text-gray-500 mt-0.5">{t('bulkImportSubheading')}</p>
+    <div className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+      <div className="border-b border-gray-light pb-4">
+        <h2 className="text-base font-bold text-charcoal-dark">{t('bulkImportHeading')}</h2>
+        <p className="mt-0.5 text-xs text-gray-muted">{t('bulkImportSubheading')}</p>
       </div>
 
       {/* Stepper bar */}
-      <div className="grid grid-cols-4 gap-2 text-center text-xs font-semibold">
+      <div className="grid grid-cols-2 gap-2 text-center text-xs font-semibold sm:grid-cols-4">
         {[
           { step: 1, label: t('step1Title') },
           { step: 2, label: t('step2Title') },
@@ -47,10 +47,10 @@ export function BulkUploadModal({
         ].map((item) => (
           <div
             key={item.step}
-            className={`py-2 px-3 rounded-lg border ${
+            className={`rounded-xl border px-3 py-2.5 transition-colors duration-150 ${
               s.importStep >= item.step
-                ? 'bg-teal-50 text-teal-900 border-teal-300 font-bold'
-                : 'bg-gray-50 text-gray-400 border-gray-200'
+                ? 'border-teal-300 bg-teal-50 font-bold text-teal-900'
+                : 'border-surface-border bg-gray-surface text-gray-muted'
             }`}
           >
             {item.label}

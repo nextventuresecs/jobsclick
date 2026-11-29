@@ -42,6 +42,32 @@ const INSTITUTION_TYPES: readonly {
   { key: 'vocational_training', label: 'Vocational & Skill Centers' },
 ] as const;
 
+const INSTITUTION_TYPE_META: Record<
+  string,
+  { readonly badgeClass: string; readonly label: string }
+> = {
+  iti: {
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    label: 'Government ITI',
+  },
+  polytechnic: {
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+    label: 'State Polytechnic',
+  },
+  vocational_training: {
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    label: 'Vocational Center',
+  },
+} as const;
+
+const DEFAULT_TYPE_META = {
+  badgeClass: 'bg-gray-soft text-charcoal border-surface-border',
+  label: 'Technical Institute',
+} as const;
+
+const focusRing =
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
+
 export default async function InstitutionsDirectoryPage({
   searchParams,
 }: InstitutionsPageProps) {
@@ -59,7 +85,6 @@ export default async function InstitutionsDirectoryPage({
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
-        // Merge API data with sample fallbacks if needed
         institutions = data as InstitutionProfileData[];
       }
     }
@@ -79,7 +104,7 @@ export default async function InstitutionsDirectoryPage({
       const matchState = inst.state.toLowerCase().includes(q);
       const matchAffiliation = inst.affiliation.toLowerCase().includes(q);
       const matchTrades = inst.tradesOffered.some((t) =>
-        t.toLowerCase().includes(q)
+        t.toLowerCase().includes(q),
       );
       return (
         matchName ||
@@ -95,7 +120,7 @@ export default async function InstitutionsDirectoryPage({
 
   const totalCapacity = institutions.reduce(
     (sum, inst) => sum + (inst.annualCapacity || 0),
-    0
+    0,
   );
 
   const siteUrl = process.env['NEXT_PUBLIC_APP_URL'] || '';
@@ -125,34 +150,8 @@ export default async function InstitutionsDirectoryPage({
     })),
   };
 
-  const getTypeBadgeStyle = (type: string) => {
-    switch (type) {
-      case 'iti':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
-      case 'polytechnic':
-        return 'bg-purple-50 text-purple-700 border-purple-200';
-      case 'vocational_training':
-        return 'bg-amber-50 text-amber-800 border-amber-200';
-      default:
-        return 'bg-gray-100 text-gray-700 border-gray-200';
-    }
-  };
-
-  const formatTypeLabel = (type: string) => {
-    switch (type) {
-      case 'iti':
-        return 'Government ITI';
-      case 'polytechnic':
-        return 'State Polytechnic';
-      case 'vocational_training':
-        return 'Vocational Center';
-      default:
-        return 'Technical Institute';
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-[#F3F4F6] text-[#1F2937] flex flex-col font-sans">
+    <div className="flex min-h-screen flex-col bg-gray-soft font-sans text-charcoal">
       <Navbar />
 
       {/* Structured SEO Schema */}
@@ -162,50 +161,55 @@ export default async function InstitutionsDirectoryPage({
       />
 
       {/* Hero Header */}
-      <section className="bg-gradient-to-b from-white to-[#F3F4F6] border-b border-gray-200 pt-10 pb-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="border-b border-surface-border bg-gradient-to-b from-white to-gray-soft pt-10 pb-8">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                <GraduationCap className="w-3.5 h-3.5" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                <GraduationCap aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>Placement Directorate &amp; College Network</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-gray-900 tracking-tight">
+              <h1 className="text-2xl font-extrabold tracking-tight text-charcoal-dark sm:text-3xl lg:text-4xl">
                 Affiliated Technical Institutions &amp; ITIs
               </h1>
-              <p className="text-sm sm:text-base text-gray-600 max-w-2xl">
+              <p className="max-w-2xl text-sm text-gray-text sm:text-base">
                 Connecting Government ITIs, State Polytechnics, and Vocational Training Centers directly with verified Indian MSME employers.
               </p>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex shrink-0 items-center gap-3">
               <Link
                 href="/workspace"
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-orange hover:bg-orange-600 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-colors"
+                className={
+                  'inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-orange px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-brand-orange-hover sm:text-sm ' +
+                  focusRing
+                }
               >
-                <Users className="w-4 h-4" />
+                <Users aria-hidden="true" className="h-4 w-4" />
                 <span>Placement Officer Login</span>
               </Link>
             </div>
           </div>
 
           {/* Key Metrics Banner */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
-            <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
-              <div className="text-2xl font-bold text-gray-900">{institutions.length}+</div>
-              <div className="text-xs text-gray-500 font-medium">Affiliated Campuses</div>
+          <div className="grid grid-cols-2 gap-4 pt-2 sm:grid-cols-4">
+            <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card">
+              <div className="text-2xl font-bold text-charcoal-dark">{institutions.length}+</div>
+              <div className="text-xs font-medium text-gray-muted">Affiliated Campuses</div>
             </div>
-            <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
-              <div className="text-2xl font-bold text-brand-orange">{totalCapacity.toLocaleString('en-IN')}+</div>
-              <div className="text-xs text-gray-500 font-medium">Annual Technical Seats</div>
+            <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card">
+              <div className="text-2xl font-bold text-brand-orange">
+                {totalCapacity.toLocaleString('en-IN')}+
+              </div>
+              <div className="text-xs font-medium text-gray-muted">Annual Technical Seats</div>
             </div>
-            <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
-              <div className="text-2xl font-bold text-emerald-600">100%</div>
-              <div className="text-xs text-gray-500 font-medium">DGT / State Accredited</div>
+            <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card">
+              <div className="text-2xl font-bold text-emerald-700">100%</div>
+              <div className="text-xs font-medium text-gray-muted">DGT / State Accredited</div>
             </div>
-            <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
-              <div className="text-2xl font-bold text-blue-600">Direct</div>
-              <div className="text-xs text-gray-500 font-medium">MSME Campus Linkages</div>
+            <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card">
+              <div className="text-2xl font-bold text-blue-700">Direct</div>
+              <div className="text-xs font-medium text-gray-muted">MSME Campus Linkages</div>
             </div>
           </div>
 
@@ -213,25 +217,34 @@ export default async function InstitutionsDirectoryPage({
           <form
             action="/institutions"
             method="GET"
-            className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm space-y-4"
+            className="space-y-4 rounded-2xl border border-surface-border bg-white p-4 shadow-card"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-8 relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <div className="relative sm:col-span-8">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-gray-muted"
+                />
                 <input
                   type="text"
                   name="query"
                   defaultValue={query}
                   placeholder="Search by institute name, trade (CNC, Electrician, Fitter), city, or district..."
-                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-orange focus:bg-white transition-all text-gray-900"
+                  className={
+                    'min-h-11 w-full rounded-xl border border-surface-border bg-surface-muted py-2.5 pr-4 pl-10 text-sm text-charcoal-dark transition-colors duration-150 focus:border-brand-orange focus:bg-white ' +
+                    focusRing
+                  }
                 />
               </div>
 
-              <div className="sm:col-span-4 flex items-center gap-2">
+              <div className="flex items-center gap-2 sm:col-span-4">
                 <select
                   name="type"
                   defaultValue={typeFilter}
-                  className="w-full py-2.5 px-3 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-orange focus:bg-white transition-all text-gray-700"
+                  className={
+                    'min-h-11 w-full rounded-xl border border-surface-border bg-surface-muted px-3 py-2.5 text-sm text-charcoal transition-colors duration-150 focus:border-brand-orange focus:bg-white ' +
+                    focusRing
+                  }
                 >
                   {INSTITUTION_TYPES.map((t) => (
                     <option key={t.key} value={t.key}>
@@ -242,7 +255,10 @@ export default async function InstitutionsDirectoryPage({
 
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-gray-900 hover:bg-black text-white text-sm font-semibold rounded-lg shrink-0 transition-colors shadow-sm"
+                  className={
+                    'min-h-11 shrink-0 cursor-pointer rounded-xl bg-charcoal-dark px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-black ' +
+                    focusRing
+                  }
                 >
                   Filter
                 </button>
@@ -250,18 +266,18 @@ export default async function InstitutionsDirectoryPage({
             </div>
 
             {/* Quick Type Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
-              <span className="text-xs font-semibold text-gray-500 mr-1">Quick Select:</span>
+            <div className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-3">
+              <span className="mr-1 text-xs font-semibold text-gray-muted">Quick Select:</span>
               {INSTITUTION_TYPES.map((t) => {
                 const isActive = typeFilter === t.key;
                 return (
                   <Link
                     key={t.key}
                     href={`/institutions?type=${t.key}${query ? `&query=${encodeURIComponent(query)}` : ''}`}
-                    className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                    className={`inline-flex min-h-9 items-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${focusRing} ${
                       isActive
                         ? 'bg-brand-orange text-white'
-                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        : 'bg-gray-soft text-charcoal hover:bg-gray-light'
                     }`}
                   >
                     {t.label}
@@ -271,9 +287,12 @@ export default async function InstitutionsDirectoryPage({
               {(query || typeFilter) && (
                 <Link
                   href="/institutions"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-red-600 hover:text-red-700 font-medium ml-auto"
+                  className={
+                    'ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-error hover:bg-red-50 ' +
+                    focusRing
+                  }
                 >
-                  <RotateCcw className="w-3 h-3" />
+                  <RotateCcw aria-hidden="true" className="h-3 w-3" />
                   <span>Reset Filters</span>
                 </Link>
               )}
@@ -283,158 +302,177 @@ export default async function InstitutionsDirectoryPage({
       </section>
 
       {/* Main List Section */}
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 w-full">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-medium text-gray-600">
-            Showing <strong className="text-gray-900">{filteredInstitutions.length}</strong>{' '}
+          <p className="text-sm font-medium text-gray-text">
+            Showing <strong className="text-charcoal-dark">{filteredInstitutions.length}</strong>{' '}
             affiliated {filteredInstitutions.length === 1 ? 'institution' : 'institutions'}
             {query && (
               <span>
-                {' '}matching &quot;<span className="text-brand-orange">{query}</span>&quot;
+                {' '}
+                matching &quot;<span className="text-brand-orange">{query}</span>&quot;
               </span>
             )}
           </p>
         </div>
 
         {filteredInstitutions.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 p-12 text-center space-y-4">
-            <GraduationCap className="w-12 h-12 text-gray-400 mx-auto" />
-            <h3 className="text-lg font-bold text-gray-900">No institutions match your search</h3>
-            <p className="text-sm text-gray-500 max-w-md mx-auto">
+          <div className="space-y-4 rounded-2xl border border-dashed border-gray-300 bg-white p-12 text-center">
+            <GraduationCap aria-hidden="true" className="mx-auto h-12 w-12 text-gray-muted" />
+            <h3 className="text-lg font-bold text-charcoal-dark">
+              No institutions match your search
+            </h3>
+            <p className="mx-auto max-w-md text-sm text-gray-text">
               We couldn&apos;t find any colleges matching your criteria. Try adjusting the search keywords or resetting filters.
             </p>
             <Link
               href="/institutions"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-brand-orange text-white text-xs font-semibold rounded-lg hover:bg-orange-600 transition-colors"
+              className={
+                'inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-orange px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-brand-orange-hover ' +
+                focusRing
+              }
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
               <span>Show All Institutions</span>
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredInstitutions.map((inst) => (
-              <div
-                key={inst.id}
-                className="bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group"
-              >
-                <div className="p-6 space-y-4">
-                  {/* Card Header & Badges */}
-                  <div className="flex items-start justify-between gap-3">
-                    <span
-                      className={`inline-block px-2.5 py-0.5 rounded text-xs font-semibold border ${getTypeBadgeStyle(
-                        inst.institutionType
-                      )}`}
-                    >
-                      {formatTypeLabel(inst.institutionType)}
-                    </span>
-
-                    {inst.isVerified && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        <span>Verified</span>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {filteredInstitutions.map((inst) => {
+              const typeMeta = INSTITUTION_TYPE_META[inst.institutionType] ?? DEFAULT_TYPE_META;
+              return (
+                <div
+                  key={inst.id}
+                  className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card transition-all duration-150 hover:border-brand-orange/40 hover:shadow-card-hover"
+                >
+                  <div className="space-y-4 p-6">
+                    {/* Card Header & Badges */}
+                    <div className="flex items-start justify-between gap-3">
+                      <span
+                        className={`inline-block rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${typeMeta.badgeClass}`}
+                      >
+                        {typeMeta.label}
                       </span>
-                    )}
-                  </div>
 
-                  {/* Institution Title */}
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900 group-hover:text-brand-orange transition-colors leading-snug">
-                      <Link href={`/institution/${inst.id}`}>
-                        {inst.institutionName}
-                      </Link>
-                    </h3>
-                    <div className="text-xs text-gray-500 font-mono mt-1">
-                      Code: {inst.affiliationCode} • Est. {inst.establishmentYear}
-                    </div>
-                  </div>
-
-                  {/* Affiliation Details */}
-                  <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                    <Award className="w-3.5 h-3.5 text-brand-orange shrink-0" />
-                    <span className="truncate">{inst.affiliation}</span>
-                  </div>
-
-                  {/* Location & Capacity */}
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100 text-xs text-gray-600">
-                    <div className="flex items-center gap-1.5 truncate">
-                      <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                      <span className="truncate">
-                        {inst.city}, {inst.state}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 truncate">
-                      <GraduationCap className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                      <span>{inst.annualCapacity} seats/yr</span>
-                    </div>
-                  </div>
-
-                  {/* Trades Offered Chips */}
-                  <div className="space-y-1.5 pt-2 border-t border-gray-100">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                      Trades &amp; Specializations
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {inst.tradesOffered.slice(0, 3).map((trade) => (
-                        <span
-                          key={trade}
-                          className="px-2 py-0.5 rounded bg-gray-50 text-gray-700 border border-gray-200 text-xs truncate max-w-[200px]"
-                        >
-                          {trade}
-                        </span>
-                      ))}
-                      {inst.tradesOffered.length > 3 && (
-                        <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 text-xs font-medium">
-                          +{inst.tradesOffered.length - 3} more
+                      {inst.isVerified && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          <CheckCircle2 aria-hidden="true" className="h-3 w-3 text-emerald-600" />
+                          <span>Verified</span>
                         </span>
                       )}
                     </div>
-                  </div>
-                </div>
 
-                {/* Card Action Footer */}
-                <div className="bg-gray-50 px-6 py-3 border-t border-gray-100 flex items-center justify-between">
-                  <div className="text-xs text-gray-500">
-                    TPO: <span className="font-medium text-gray-700">{inst.contactPerson}</span>
+                    {/* Institution Title */}
+                    <div>
+                      <h3 className="text-lg font-bold leading-snug text-charcoal-dark transition-colors duration-150 group-hover:text-brand-orange">
+                        <Link href={`/institution/${inst.id}`} className={focusRing}>
+                          {inst.institutionName}
+                        </Link>
+                      </h3>
+                      <div className="mt-1 font-mono text-xs text-gray-muted">
+                        Code: {inst.affiliationCode} • Est. {inst.establishmentYear}
+                      </div>
+                    </div>
+
+                    {/* Affiliation Details */}
+                    <div className="flex items-center gap-1.5 text-xs text-gray-text">
+                      <Award aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-brand-orange" />
+                      <span className="truncate">{inst.affiliation}</span>
+                    </div>
+
+                    {/* Location & Capacity */}
+                    <div className="grid grid-cols-2 gap-2 border-t border-surface-border pt-3 text-xs text-gray-text">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-muted" />
+                        <span className="truncate">
+                          {inst.city}, {inst.state}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <GraduationCap
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-gray-muted"
+                        />
+                        <span>{inst.annualCapacity} seats/yr</span>
+                      </div>
+                    </div>
+
+                    {/* Trades Offered Chips */}
+                    <div className="space-y-1.5 border-t border-surface-border pt-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-muted">
+                        Trades &amp; Specializations
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {inst.tradesOffered.slice(0, 3).map((trade) => (
+                          <span
+                            key={trade}
+                            className="max-w-[200px] truncate rounded-md border border-surface-border bg-surface-muted px-2 py-0.5 text-xs text-charcoal"
+                          >
+                            {trade}
+                          </span>
+                        ))}
+                        {inst.tradesOffered.length > 3 && (
+                          <span className="rounded-md bg-gray-soft px-1.5 py-0.5 text-xs font-medium text-gray-muted">
+                            +{inst.tradesOffered.length - 3} more
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <Link
-                    href={`/institution/${inst.id}`}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-brand-orange hover:text-orange-700 transition-colors"
-                  >
-                    <span>View Profile</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </Link>
+
+                  {/* Card Action Footer */}
+                  <div className="flex items-center justify-between border-t border-surface-border bg-surface-muted px-6 py-3">
+                    <div className="text-xs text-gray-muted">
+                      TPO: <span className="font-medium text-charcoal">{inst.contactPerson}</span>
+                    </div>
+                    <Link
+                      href={`/institution/${inst.id}`}
+                      className={
+                        'inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand-orange transition-colors duration-150 hover:text-brand-orange-hover ' +
+                        focusRing
+                      }
+                    >
+                      <span>View Profile</span>
+                      <ArrowRight aria-hidden="true" className="h-3 w-3" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
         {/* TPO / Placement Cell Action Callout */}
-        <div className="bg-gradient-to-r from-blue-900 to-indigo-900 rounded-2xl p-8 text-white shadow-md flex flex-col md:flex-row items-center justify-between gap-6 mt-12">
+        <div className="mt-12 flex flex-col items-center justify-between gap-6 rounded-2xl bg-gradient-to-r from-blue-900 to-indigo-900 p-8 text-white shadow-card md:flex-row">
           <div className="space-y-2 text-center md:text-left">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-800 text-blue-200 border border-blue-700">
-              <FileSpreadsheet className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-700 bg-blue-800 px-3 py-1 text-xs font-semibold text-blue-200">
+              <FileSpreadsheet aria-hidden="true" className="h-3.5 w-3.5" />
               <span>Bulk Student Onboarding (BULK-01)</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold">
+            <h2 className="text-xl font-bold sm:text-2xl">
               Are you a Training &amp; Placement Officer (TPO)?
             </h2>
-            <p className="text-blue-200 text-xs sm:text-sm max-w-xl leading-relaxed">
+            <p className="max-w-xl text-xs leading-relaxed text-blue-100 sm:text-sm">
               Upload your graduating batch via CSV in minutes. Student profiles are safely registered in invited status without unsolicited SMS spam. Review SMS cost previews and connect your students directly to hiring MSMEs.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-3">
             <Link
               href="/workspace"
-              className="px-5 py-2.5 bg-brand-orange hover:bg-orange-600 text-white font-bold text-xs sm:text-sm rounded-lg shadow-md transition-all"
+              className={
+                'inline-flex min-h-11 items-center rounded-xl bg-brand-orange px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-colors duration-150 hover:bg-brand-orange-hover sm:text-sm ' +
+                focusRing
+              }
             >
               Access TPO Dashboard
             </Link>
             <Link
               href="/how-it-works#institutions"
-              className="px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-xs sm:text-sm rounded-lg transition-all"
+              className={
+                'inline-flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-white/20 sm:text-sm ' +
+                focusRing
+              }
             >
               Learn Onboarding Steps
             </Link>

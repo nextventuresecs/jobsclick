@@ -168,31 +168,32 @@ export function DistrictReports({ initialData }: DistrictReportsProps) {
       </div>
 
       {/* Visual Chart Bars & Data Table Container */}
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+      <div className="overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card">
         {/* Table Controls */}
-        <div className="p-4 border-b border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="flex flex-col items-center justify-between gap-3 border-b border-gray-light p-4 sm:flex-row">
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted" aria-hidden="true" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by district name..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500"
+              aria-label="Search by district name"
+              className="min-h-11 w-full rounded-xl border border-surface-border bg-gray-surface pl-10 pr-3.5 py-2 text-xs text-charcoal placeholder:text-gray-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             />
           </div>
 
-          <div className="text-xs text-gray-500 font-medium">
-            Showing <strong className="text-gray-800">{filteredAndSorted.length}</strong> of{' '}
+          <div className="text-xs font-medium text-gray-muted">
+            Showing <strong className="text-charcoal-dark">{filteredAndSorted.length}</strong> of{' '}
             {data.length} reporting districts
           </div>
         </div>
 
         {/* Table / Visualization */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="bg-gray-50 text-[11px] font-bold text-gray-600 uppercase tracking-wider border-b border-gray-200">
+              <tr className="border-b border-gray-light bg-gray-surface text-xs font-semibold uppercase tracking-wider text-gray-muted">
                 <th
                   scope="col"
                   onClick={() => toggleSort('district')}

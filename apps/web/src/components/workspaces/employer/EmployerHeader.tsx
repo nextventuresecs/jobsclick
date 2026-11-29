@@ -65,14 +65,14 @@ export function EmployerHeader({
         </div>
       )}
 
-      <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-xs">
+      <div className="flex flex-col justify-between gap-5 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-orange-50 border-2 border-orange-200 flex items-center justify-center shrink-0">
-            <Building2 className="w-8 h-8 text-brand-orange" />
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-brand-orange-light bg-brand-orange-subtle">
+            <Building2 className="h-8 w-8 text-brand-orange" aria-hidden="true" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900">{company.name}</h1>
+              <h1 className="text-xl font-bold text-charcoal-dark sm:text-2xl">{company.name}</h1>
               {company.udyamVerified ?? (company.verified && company.isMsme) ? (
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />

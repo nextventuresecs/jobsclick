@@ -162,18 +162,18 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
       aria-labelledby="wallet-recharge-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto"
     >
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative my-8 w-full max-w-2xl overflow-hidden rounded-2xl border border-surface-border bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50">
+        <div className="flex items-center justify-between border-b border-gray-light bg-gray-surface px-6 py-5 dark:border-slate-800 dark:bg-slate-800/50">
           <div>
             <h2
               id="wallet-recharge-title"
-              className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2"
+              className="flex items-center gap-2 text-xl font-bold text-charcoal-dark dark:text-white"
             >
-              <CreditCard className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+              <CreditCard className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
               <span>{t('title')}</span>
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            <p className="mt-1 text-xs text-gray-muted dark:text-slate-400">
               <span>{t('subtitle')}</span>
             </p>
           </div>
@@ -181,9 +181,9 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
             type="button"
             onClick={handleClose}
             aria-label={t('close')}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-gray-muted transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -387,7 +387,7 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
                           onChange={(e) => handleGstinChange(e.target.value)}
                           placeholder="27AABCU9603R1ZM"
                           maxLength={15}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white uppercase font-mono"
+                          className="min-h-11 w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white uppercase font-mono"
                         />
                       </div>
                       <div>
@@ -399,7 +399,7 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
                           value={billingName}
                           onChange={(e) => setBillingName(e.target.value)}
                           placeholder="e.g. Acme Industries Pvt Ltd"
-                          className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
+                          className="min-h-11 w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
                         />
                       </div>
                     </div>
@@ -414,7 +414,7 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
                           value={billingEmail}
                           onChange={(e) => setBillingEmail(e.target.value)}
                           placeholder="accounts@example.com"
-                          className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
+                          className="min-h-11 w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
                         />
                       </div>
                       <div>
@@ -426,7 +426,7 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
                           value={billingPhone}
                           onChange={(e) => setBillingPhone(e.target.value)}
                           placeholder="+919876543210"
-                          className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
+                          className="min-h-11 w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
                         />
                       </div>
                     </div>
@@ -439,7 +439,7 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
                         <select
                           value={billingStateCode}
                           onChange={(e) => setBillingStateCode(e.target.value)}
-                          className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
+                          className="min-h-11 w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
                         >
                           {INDIAN_GST_STATES.map((s) => (
                             <option key={s.code} value={s.code}>
@@ -457,7 +457,7 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
                           value={billingAddress}
                           onChange={(e) => setBillingAddress(e.target.value)}
                           placeholder="Registered Address"
-                          className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
+                          className="min-h-11 w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white"
                         />
                       </div>
                     </div>

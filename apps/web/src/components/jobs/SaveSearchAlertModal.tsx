@@ -5,7 +5,7 @@ import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import { Button } from '@indian-job-portal/ui';
-import { Bell, CheckCircle, AlertCircle, X } from 'lucide-react';
+import { AlertCircle, Bell, CheckCircle2, Loader2, X } from 'lucide-react';
 
 interface SaveSearchAlertModalProps {
   readonly currentKeyword?: string;
@@ -81,48 +81,61 @@ export function SaveSearchAlertModal({
         variant="outline"
         size="sm"
         onClick={() => setIsOpen(true)}
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 hover:text-gray-900 border-gray-300"
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border-surface-border bg-white px-3.5 text-sm font-semibold text-charcoal shadow-xs hover:border-brand-orange/40 hover:text-brand-orange"
       >
-        <Bell className="w-3.5 h-3.5 text-brand-orange" />
+        <Bell aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-orange" />
         <span>{t('saveAlert')}</span>
       </Button>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-gray-100 relative space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="save-alert-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-dark/60 p-4 backdrop-blur-sm"
+        >
+          <div className="relative w-full max-w-md space-y-5 rounded-2xl border border-surface-border bg-white p-6 shadow-xl">
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
+              className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-muted motion-safe:transition-colors hover:bg-gray-soft hover:text-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
               aria-label="Close"
             >
-              <X className="w-5 h-5" />
+              <X aria-hidden="true" className="h-5 w-5" />
             </button>
 
-            <div>
-              <div className="w-10 h-10 rounded-full bg-orange-50 text-brand-orange flex items-center justify-center mb-3">
-                <Bell className="w-5 h-5" />
+            <div className="pr-10">
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-orange-subtle text-brand-orange">
+                <Bell aria-hidden="true" className="h-5 w-5" />
               </div>
-              <h2 className="text-lg font-bold text-gray-900">{t('saveAlertModalTitle')}</h2>
-              <p className="text-xs text-gray-600 mt-1">{t('saveAlertModalDesc')}</p>
+              <h2 id="save-alert-modal-title" className="text-lg font-bold text-charcoal-dark">
+                {t('saveAlertModalTitle')}
+              </h2>
+              <p className="mt-1 text-sm leading-relaxed text-gray-text">{t('saveAlertModalDesc')}</p>
             </div>
 
             {status === 'success' ? (
-              <div className="p-4 bg-emerald-50 text-emerald-800 rounded-xl flex items-center gap-2 text-xs font-medium border border-emerald-200">
-                <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div
+                role="status"
+                className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
+              >
+                <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-600" />
                 <span>{t('alertSavedSuccess')}</span>
               </div>
             ) : (
               <form onSubmit={handleSave} className="space-y-4">
                 {status === 'error' && (
-                  <div className="p-3 bg-red-50 text-red-700 rounded-xl flex items-center gap-2 text-xs border border-red-200">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700"
+                  >
+                    <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
                     <span>{errorMsg || 'Failed to save alert.'}</span>
                   </div>
                 )}
 
                 <div>
-                  <label htmlFor="alert-title-input" className="block text-xs font-semibold text-gray-700 mb-1">
+                  <label htmlFor="alert-title-input" className="mb-1.5 block text-sm font-semibold text-charcoal">
                     {t('alertTitleLabel')}
                   </label>
                   <input
@@ -132,39 +145,39 @@ export function SaveSearchAlertModal({
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder={t('alertTitlePlaceholder')}
                     required
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-orange"
+                    className="min-h-12 w-full rounded-xl border border-surface-border bg-white px-3.5 text-sm text-charcoal placeholder:text-gray-muted focus-visible:border-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="alert-frequency-select" className="block text-xs font-semibold text-gray-700 mb-1">
+                  <label htmlFor="alert-frequency-select" className="mb-1.5 block text-sm font-semibold text-charcoal">
                     {t('alertFrequencyLabel')}
                   </label>
                   <select
                     id="alert-frequency-select"
                     value={frequency}
                     onChange={(e) => setFrequency(e.target.value as 'daily' | 'weekly')}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-orange bg-white text-gray-800"
+                    className="min-h-12 w-full rounded-xl border border-surface-border bg-white px-3.5 text-sm text-charcoal focus-visible:border-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
                   >
                     <option value="daily">{t('frequencyDaily')}</option>
                     <option value="weekly">{t('frequencyWeekly')}</option>
                   </select>
                 </div>
 
-                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 text-[11px] text-gray-500 space-y-1">
-                  <div className="font-semibold text-gray-700">Captured Filter Criteria:</div>
-                  <div>• Keyword: {currentKeyword || 'All'}</div>
-                  <div>• Location: {currentCity || 'All India'}</div>
-                  {currentCategory && <div>• Sector: {currentCategory}</div>}
+                <div className="space-y-1 rounded-xl border border-surface-border bg-surface-muted p-3.5 text-xs text-gray-text">
+                  <div className="font-semibold text-charcoal">Captured Filter Criteria</div>
+                  <div>Keyword: {currentKeyword || 'All'}</div>
+                  <div>Location: {currentCity || 'All India'}</div>
+                  {currentCategory && <div>Sector: {currentCategory}</div>}
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
+                <div className="flex items-center justify-end gap-2.5 pt-1">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setIsOpen(false)}
-                    className="text-xs"
+                    className="min-h-11 rounded-xl px-4 text-sm font-medium"
                   >
                     Cancel
                   </Button>
@@ -173,9 +186,17 @@ export function SaveSearchAlertModal({
                     variant="primary"
                     size="sm"
                     disabled={status === 'loading'}
-                    className="text-xs font-semibold"
+                    aria-busy={status === 'loading'}
+                    className="min-h-11 rounded-xl px-4 text-sm font-semibold"
                   >
-                    {status === 'loading' ? 'Saving...' : t('btnSaveAlert')}
+                    {status === 'loading' ? (
+                      <>
+                        <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      t('btnSaveAlert')
+                    )}
                   </Button>
                 </div>
               </form>

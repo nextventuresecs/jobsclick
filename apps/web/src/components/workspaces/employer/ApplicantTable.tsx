@@ -30,20 +30,21 @@ export function ApplicantTable({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-base font-bold text-gray-900">
+            <h2 className="text-base font-bold text-charcoal-dark">
               {t('applicantsHeading')} ({applicants.length})
             </h2>
-            <p className="text-xs text-gray-500">{t('applicantsSubheading')}</p>
+            <p className="text-xs text-gray-muted">{t('applicantsSubheading')}</p>
           </div>
 
           <div className="flex items-center gap-3">
             <select
+              aria-label="Filter applicants by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 text-xs rounded-xl border border-gray-200 bg-gray-50 focus:outline-hidden"
+              className="min-h-11 rounded-xl border border-surface-border bg-gray-surface px-3.5 py-2 text-xs font-medium text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
             >
               <option value="all">{t('filterAll')}</option>
               <option value="applied">{t('filterApplied')}</option>
@@ -56,85 +57,95 @@ export function ApplicantTable({
         </div>
 
         <div className="relative">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted" aria-hidden="true" />
           <input
             type="text"
             value={applicantSearch}
             onChange={(e) => setApplicantSearch(e.target.value)}
             placeholder={t('searchApplicantPlaceholder')}
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-brand-orange focus:outline-hidden"
+            className="min-h-11 w-full rounded-xl border border-surface-border bg-gray-surface pl-10 pr-4 py-2 text-sm text-charcoal placeholder:text-gray-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4">
-        {applicants.map((app) => (
-          <div
-            key={app.id}
-            className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
-          >
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-gray-900">{app.candidateName}</h3>
-                <StatusBadge status={app.status} />
+      {applicants.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-gray-light bg-white px-6 py-12 text-center shadow-card">
+          <p className="text-sm font-semibold text-charcoal">{t('applicantsHeading')} (0)</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('applicantsSubheading')}</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {applicants.map((app) => (
+            <div
+              key={app.id}
+              className="flex flex-col justify-between gap-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card transition-shadow duration-150 hover:shadow-card-hover md:flex-row md:items-center sm:p-6"
+            >
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-bold text-charcoal-dark">{app.candidateName}</h3>
+                  <StatusBadge status={app.status} />
+                </div>
+                <p className="text-xs font-medium text-gray-text">{t('appliedFor')} {app.jobTitle}</p>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-gray-muted">
+                  <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-emerald-700">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    {t('contactMaskedNotice')}
+                  </span>
+                  <span aria-hidden="true">•</span>
+                  <span>{t('candidateRef')} {app.candidateId}</span>
+                  <span aria-hidden="true">•</span>
+                  <span>{t('appliedOn')} {app.appliedDate}</span>
+                </div>
               </div>
-              <p className="text-xs text-gray-600 font-medium">{t('appliedFor')} {app.jobTitle}</p>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
-                <span className="flex items-center gap-1 font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  {t('contactMaskedNotice')}
-                </span>
-                <span>•</span>
-                <span>{t('candidateRef')} {app.candidateId}</span>
-                <span>•</span>
-                <span>{t('appliedOn')} {app.appliedDate}</span>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onViewApplicant(app)}
-              >
-                {t('viewProfile')}
-              </Button>
-              {app.status === 'applied' && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={() => onUpdateStatus(app.id, 'shortlisted')}
-                >
-                  {t('shortlistCandidate')}
-                </Button>
-              )}
-              {app.status === 'shortlisted' && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={() => onUpdateStatus(app.id, 'interview_scheduled')}
-                >
-                  {t('scheduleInterview')}
-                </Button>
-              )}
-              {app.status !== 'rejected' && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => onUpdateStatus(app.id, 'rejected')}
-                  className="text-red-600 hover:bg-red-50"
+                  onClick={() => onViewApplicant(app)}
+                  className="min-h-11"
                 >
-                  {t('reject')}
+                  {t('viewProfile')}
                 </Button>
-              )}
+                {app.status === 'applied' && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onUpdateStatus(app.id, 'shortlisted')}
+                    className="min-h-11"
+                  >
+                    {t('shortlistCandidate')}
+                  </Button>
+                )}
+                {app.status === 'shortlisted' && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onUpdateStatus(app.id, 'interview_scheduled')}
+                    className="min-h-11"
+                  >
+                    {t('scheduleInterview')}
+                  </Button>
+                )}
+                {app.status !== 'rejected' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onUpdateStatus(app.id, 'rejected')}
+                    className="min-h-11 text-error hover:bg-red-50"
+                  >
+                    {t('reject')}
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
