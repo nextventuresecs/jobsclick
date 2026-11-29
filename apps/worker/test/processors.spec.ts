@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Job, DelayedError } from 'bullmq';
 import { bulkImportProcessor, BulkImportJobData } from '../src/processors/import.processor.js';
-import { inviteWaveProcessor, InviteProcessor, InviteWaveJobData } from '../src/processors/invite.processor.js';
+import { InviteProcessor, InviteWaveJobData } from '../src/processors/invite.processor.js';
 import { pdfGeneratorProcessor, PdfProcessor, PdfJobData } from '../src/processors/pdf.processor.js';
 
 describe('Worker Processors (Ticket T-07)', () => {
@@ -1019,7 +1019,7 @@ describe('Worker Processors (Ticket T-07)', () => {
         } as InviteWaveJobData,
       } as unknown as Job<InviteWaveJobData>;
 
-      await expect(inviteWaveProcessor(mockFailingJob)).rejects.toThrow(
+      await expect(new InviteProcessor().process(mockFailingJob)).rejects.toThrow(
         'Simulated transient invite dispatch failure for retry check (attempt 1)',
       );
     });
