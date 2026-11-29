@@ -1,5 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DispatchOutboxService } from '../src/outbox/dispatch-outbox.processor.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  DispatchOutboxService,
+  createDispatchOutboxProcessor,
+} from '../src/outbox/dispatch-outbox.processor.js';
 
 describe('DispatchOutboxService (INFRA-13)', () => {
   const makeQueues = () => ({
@@ -145,5 +148,35 @@ describe('DispatchOutboxService (INFRA-13)', () => {
       p_error: 'ECONNREFUSED',
     });
     expect(rpc).not.toHaveBeenCalledWith('rpc_complete_dispatch_outbox', expect.anything());
+  });
+
+  describe('createDispatchOutboxProcessor strict env guard', () => {
+    const prevAppEnv = process.env['APP_ENV'];
+    const prevUrl = process.env['SUPABASE_URL'];
+    const prevKey = process.env['SUPABASE_SERVICE_ROLE_KEY'];
+    const prevAltKey = process.env['SUPABASE_KEY'];
+
+    afterEach(() => {
+      if (prevAppEnv === undefined) delete process.env['APP_ENV'];
+      else process.env['APP_ENV'] = prevAppEnv;
+      if (prevUrl === undefined) delete process.env['SUPABASE_URL'];
+      else process.env['SUPABASE_URL'] = prevUrl;
+      if (prevKey === undefined) delete process.env['SUPABASE_SERVICE_ROLE_KEY'];
+      else process.env['SUPABASE_SERVICE_ROLE_KEY'] = prevKey;
+      if (prevAltKey === undefined) delete process.env['SUPABASE_KEY'];
+      else process.env['SUPABASE_KEY'] = prevAltKey;
+    });
+
+    it('throws in staging/production when SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing', async () => {
+      process.env['APP_ENV'] = 'staging';
+      delete process.env['SUPABASE_URL'];
+      delete process.env['SUPABASE_SERVICE_ROLE_KEY'];
+      delete process.env['SUPABASE_KEY'];
+
+      const processor = createDispatchOutboxProcessor(makeQueues());
+      await expect(processor({ data: { batchLimit: 5 } } as never)).rejects.toThrow(
+        /Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY/,
+      );
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Job, Queue } from 'bullmq';
 import type { Database } from '@indian-job-portal/database';
-import { DEFAULT_BULLMQ_RETRY_OPTIONS } from '@indian-job-portal/validation';
+import { DEFAULT_BULLMQ_RETRY_OPTIONS, isStrictEnv } from '@indian-job-portal/validation';
 import { captureException, captureMessage } from '../config/sentry.js';
 
 export interface DispatchOutboxEntry {
@@ -143,14 +143,39 @@ export class DispatchOutboxService {
   }
 }
 
-export function createDispatchOutboxProcessor(queues: DispatchTargetQueues) {
+export function createDispatchOutboxProcessor(
+  queues: DispatchTargetQueues,
+  customSupabase?: SupabaseClient<Database>,
+) {
+  let cachedService: DispatchOutboxService | null = null;
+
+  const getService = (): DispatchOutboxService => {
+    if (cachedService) return cachedService;
+    if (customSupabase) {
+      cachedService = new DispatchOutboxService(customSupabase, queues);
+      return cachedService;
+    }
+
+    const strict = isStrictEnv();
+    const rawUrl = process.env['SUPABASE_URL']?.trim();
+    const rawKey = (process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_KEY'])?.trim();
+
+    if (strict && (!rawUrl || !rawKey)) {
+      throw new Error(
+        'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY for dispatch outbox processor in strict environment',
+      );
+    }
+
+    const supabaseUrl = rawUrl || 'http://127.0.0.1:54321';
+    const supabaseKey = rawKey || '';
+    const supabase = createClient<Database>(supabaseUrl, supabaseKey);
+    cachedService = new DispatchOutboxService(supabase, queues);
+    return cachedService;
+  };
+
   return async function dispatchOutboxProcessor(
     job: Job<{ batchLimit?: number }>,
   ): Promise<DispatchOutboxJobResult> {
-    const supabaseUrl = process.env['SUPABASE_URL'] || 'http://127.0.0.1:54321';
-    const supabaseKey = process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_KEY'] || '';
-    const supabase = createClient<Database>(supabaseUrl, supabaseKey);
-    const service = new DispatchOutboxService(supabase, queues);
-    return service.processBatch(job.data?.batchLimit ?? 20);
+    return getService().processBatch(job.data?.batchLimit ?? 20);
   };
 }

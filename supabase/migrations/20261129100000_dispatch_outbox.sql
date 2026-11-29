@@ -219,6 +219,15 @@ SECURITY INVOKER
 SET search_path = ''
 AS $$
 BEGIN
+  -- Sweep any rows that crashed on their final attempt so they do not remain pending forever.
+  UPDATE public.dispatch_outbox AS o
+  SET status = 'dead',
+      last_error = COALESCE(o.last_error, 'EXHAUSTED_ATTEMPTS_AFTER_CRASH'),
+      updated_at = now()
+  WHERE o.status = 'pending'
+    AND o.attempts >= o.max_attempts
+    AND o.next_attempt_at <= now();
+
   RETURN QUERY
   WITH claimed AS (
     SELECT o.id
