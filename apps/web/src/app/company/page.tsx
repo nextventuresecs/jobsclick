@@ -47,32 +47,33 @@ interface RawBusinessRecord {
   readonly activeJobsCount?: number;
 }
 
-  const res = await fetch(`${apiUrl}/profiles/business`, {
-    next: { revalidate: 60 },
-  });
-  if (!res.ok) {
-    if (res.status >= 500) {
-      throw new Error(`Business directory service error (${res.status})`);
+  try {
+    const res = await fetch(`${apiUrl}/profiles/business`, {
+      next: { revalidate: 60 },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        companies = (data as readonly RawBusinessRecord[]).map((b) => ({
+          id: b.id,
+          name: b.name || b.companyName || 'Verified Enterprise',
+          sector: b.sector || 'Manufacturing',
+          enterpriseSize: b.companySize || b.enterpriseSize || 'Small',
+          ownershipType: b.ownershipType || 'Private Limited',
+          address: b.address || 'Industrial Area',
+          city: b.city || 'India',
+          district: b.district || 'National',
+          state: b.state || 'India',
+          description: b.description || 'Registered MSME employer.',
+          udyamNumber: b.udyamNumber || '',
+          verified: Boolean(b.verified),
+          activeJobsCount: b.activeJobsCount || 0,
+        }));
+      }
     }
-  } else {
-    const data = await res.json();
-    if (Array.isArray(data)) {
-      companies = (data as readonly RawBusinessRecord[]).map((b) => ({
-        id: b.id,
-        name: b.name || b.companyName || 'Verified Enterprise',
-        sector: b.sector || 'Manufacturing',
-        enterpriseSize: b.companySize || b.enterpriseSize || 'Small',
-        ownershipType: b.ownershipType || 'Private Limited',
-        address: b.address || 'Industrial Area',
-        city: b.city || 'India',
-        district: b.district || 'National',
-        state: b.state || 'India',
-        description: b.description || 'Registered MSME employer.',
-        udyamNumber: b.udyamNumber || '',
-        verified: Boolean(b.verified),
-        activeJobsCount: b.activeJobsCount || 0,
-      }));
-    }
+  } catch {
+    companies = [];
   }
 
   const filteredCompanies = companies.filter((c) => {
