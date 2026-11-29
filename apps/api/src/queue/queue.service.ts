@@ -273,13 +273,20 @@ export class QueueService implements OnModuleDestroy {
     shouldSimulateFailure?: boolean;
     institutionId?: string | null;
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
+    jobId?: string;
   }) {
-    const jobData = this.enrichJobData(data);
+    const { jobId, ...payload } = data;
+    const jobData = this.enrichJobData(payload);
     if (this.isMock) {
       this.incrementMockWaiting(QUEUE_NAMES.BULK_IMPORT);
-      return { id: randomUUID(), name: 'bulk-import', data: jobData } as unknown as Job;
+      return { id: jobId ?? randomUUID(), name: 'bulk-import', data: jobData } as unknown as Job;
     }
-    return this.enqueue(this.bulkImportQueue, 'bulk-import', jobData);
+    return this.enqueue(
+      this.bulkImportQueue,
+      'bulk-import',
+      jobData,
+      jobId ? { ...DEFAULT_JOB_OPTIONS, jobId } : DEFAULT_JOB_OPTIONS,
+    );
   }
 
   async publishInviteWaveJob(data: {
@@ -289,9 +296,11 @@ export class QueueService implements OnModuleDestroy {
     costPerSmsInr?: number;
     shouldSimulateFailure?: boolean;
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
+    jobId?: string;
   }) {
-    const jobData = this.enrichJobData(data);
-    const deterministicJobId = `wave-${data.waveId}`;
+    const { jobId, ...payload } = data;
+    const jobData = this.enrichJobData(payload);
+    const deterministicJobId = jobId ?? `wave-${data.waveId}`;
     if (this.isMock) {
       this.incrementMockWaiting(QUEUE_NAMES.INVITE_WAVE);
       return { id: deterministicJobId, name: 'invite-wave', data: jobData } as unknown as Job;
@@ -324,13 +333,15 @@ export class QueueService implements OnModuleDestroy {
     });
   }
 
-  async publishPrivacyErasureJob(data: { requestId: string; userId: string }) {
+  async publishPrivacyErasureJob(data: { requestId: string; userId: string; jobId?: string }) {
+    const { jobId, ...payload } = data;
     if (this.isMock) {
       this.incrementMockWaiting(QUEUE_NAMES.PRIVACY_ERASURE);
-      return { id: randomUUID(), name: 'erase-user', data } as unknown as Job;
+      return { id: jobId ?? randomUUID(), name: 'erase-user', data: payload } as unknown as Job;
     }
-    return this.enqueue(this.privacyErasureQueue, 'erase-user', data, {
+    return this.enqueue(this.privacyErasureQueue, 'erase-user', payload, {
       ...DEFAULT_JOB_OPTIONS,
+      ...(jobId ? { jobId } : {}),
       deduplication: { id: `erasure-${data.requestId}` },
     });
   }

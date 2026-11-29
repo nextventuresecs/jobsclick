@@ -15,6 +15,7 @@ export const QUEUE_NAMES = {
   PAYMENTS_REFUND: 'payments-refund',
   PAYMENTS_INVOICE_OUTBOX: 'payments-invoice-outbox',
   PRIVACY_ERASURE: 'privacy-erasure',
+  DISPATCH_OUTBOX: 'dispatch-outbox',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];

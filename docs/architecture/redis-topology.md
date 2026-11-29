@@ -67,3 +67,8 @@ Generic `REDIS_URL` fallback is permitted **only** in `development` / `test` (`!
 - **Producer (`apps/api/src/queue/queue.service.ts`):** When `QUEUE_PRODUCER_STRICT=true`, sets `enableOfflineQueue: false`, `maxRetriesPerRequest: 2`, `connectTimeout: 2000`, `enableReadyCheck: true`, and jittered `retryStrategy` while keeping the 3s `QUEUE_PUBLISH_TIMEOUT_MS` deadline and `503 QUEUE_UNAVAILABLE`.
 - **Deterministic `invite-wave` `jobId`:** `publishInviteWaveJob` uses `jobId: wave-${waveId}` so duplicate enqueues after timeout are deduplicated by BullMQ.
 - **Rollback:** Set `QUEUE_PRODUCER_STRICT=false` (or unset) to revert producer client options immediately.
+
+### Durable Transactional Outbox (`OUTBOX_DURABLE_DISPATCH`, INFRA-13)
+- `public.dispatch_outbox` (`supabase/migrations/20261129100000_dispatch_outbox.sql`) provides transactional outbox durability for `privacy-erasure`, `bulk-import`, and `invite-wave` (reusing `private_payments.outbox` `FOR UPDATE SKIP LOCKED` mechanics; `refunds` already write to `private_payments.outbox` inside `rpc_apply_refund`).
+- Enable with `OUTBOX_DURABLE_DISPATCH=true` (after applying the migration). When enabled, `AdminService.requestAccountDeletion` and `BulkService` write the business row + outbox row in ONE Postgres transaction, attempt immediate BullMQ enqueue with `jobId = outbox.id`, and mark `dispatched` on success; if Redis is unavailable, the worker's single consolidated `dispatch-outbox-periodic` scheduler (60s) drains pending rows with bounded exponential backoff (`max_attempts = 5` -> `dead`).
+- **Rollback:** Set `OUTBOX_DURABLE_DISPATCH=false` to revert to immediate enqueue + fail-fast; any pending `dispatch_outbox` rows continue draining safely while `dispatch-outbox` worker is active.
