@@ -182,4 +182,32 @@ describe('CACHE-02 + CACHE-04: Locations Reference Cache & Invalidation', () => 
     expect(mockRepo.findAllStates).toHaveBeenCalledTimes(2);
     expect(spyGet).not.toHaveBeenCalled();
   });
+
+  it('requires JSON envelope for manual namespace bump and rejects bare integer writes', async () => {
+    const { redis, invalidation, service } = await createIsolatedCache();
+    mockRepo.findAllStates.mockResolvedValue([
+      { lgd_code: 27, name_en: 'Maharashtra', name_hi: null, is_ut: false },
+    ]);
+
+    // Warm v1
+    await service.getStates();
+    expect(await invalidation.getNamespaceVersion('loc')).toBe(1);
+
+    // Bare integer (without {"v":1,"data":N} envelope) is ignored and stays at v1
+    await redis.set('jobsclick:test:ns:v1:loc', '3', 'EX', 2592000);
+    invalidation.clearLocalMemo('loc');
+    expect(await invalidation.getNamespaceVersion('loc')).toBe(1);
+
+    // Documented JSON envelope bumps version to 2 and forces DB reload
+    await redis.set('jobsclick:test:ns:v1:loc', JSON.stringify({ v: 1, data: 2 }), 'EX', 2592000);
+    invalidation.clearLocalMemo('loc');
+    expect(await invalidation.getNamespaceVersion('loc')).toBe(2);
+
+    mockRepo.findAllStates.mockResolvedValueOnce([
+      { lgd_code: 27, name_en: 'Maharashtra Updated', name_hi: null, is_ut: false },
+    ]);
+    const reloaded = await service.getStates();
+    expect(reloaded.states[0]?.nameEn).toBe('Maharashtra Updated');
+    expect(mockRepo.findAllStates).toHaveBeenCalledTimes(2);
+  });
 });
