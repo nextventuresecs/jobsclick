@@ -136,6 +136,17 @@ export class ProfilesService {
       throw new NotFoundException('Job seeker profile not found');
     }
 
+    return this.resolveOrQueueSeekerPdf(profile);
+  }
+
+  async resolveOrQueueSeekerPdf(profile: {
+    id: string;
+    full_name: string;
+    seeker_type: string;
+    city?: string | null;
+    skills?: string[] | null;
+    updated_at?: string | null;
+  }): Promise<{ downloadUrl: string | null; cached: boolean }> {
     if (!this.supabase) {
       throw new ServiceUnavailableException('Storage service not configured');
     }
@@ -164,7 +175,7 @@ export class ProfilesService {
         seekerType: profile.seeker_type,
         city: profile.city || '',
         skills: profile.skills || [],
-        updatedAt: Date.parse(profile.updated_at) || Date.now(),
+        updatedAt: (profile.updated_at ? Date.parse(profile.updated_at) : NaN) || Date.now(),
       });
     } catch {
       throw new ServiceUnavailableException('Resume generation service unavailable');
