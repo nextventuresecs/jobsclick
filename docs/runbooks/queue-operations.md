@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Worker cold boot + 10 queues (32s) | `1,172` Redis commands (`evalsha: 102`, `bzpopmin: 63`) | `> 5,000` cmds/min sustained idle | `> 80%` Upstash daily/plan limit | `INFO commandstats` (isolated `redis:7-alpine`) |
 | Worker readiness probe | `1` `EVAL`/min (`~1,440`/day, `<0.3%` Free tier) | `2` consecutive probe failures | `> 60s` `WORKER_READY_FILE` stale | `apps/worker/src/health.ts` |
-| Queue `oldestWaitingAgeSeconds` | `0s` idle | `> 120s` (`bulk-import`/`invite-wave`) | `> 600s` | `worker.metrics.sample` (every 60s) |
+| Queue `oldestWaitingAgeSeconds` | `0s` idle | `> 120s` (`bulk-import`/`invite-wave`) | `> 600s` | `worker.metrics.sample` (opt-in `METRICS_SAMPLER_ENABLED=true`, leader-locked, default 300s = `~2,880` cmds/day) |
 | `dispatch_outbox` pending age | `< 60s` (1m outbox tick) | `> 300s` | `dead_count > 0` | `rpc_dispatch_outbox_metrics()` |
 | Worker RSS memory | `~90–150 MB` idle | `> 380 MB` (75% of 512MB) | `> 460 MB` (OOM risk during PDF/50k) | `worker.metrics.sample` (`memoryRssMb`) |
 | `redisErrors` | `0` | `>= 3` in 5m | `> 0` `REDIS_QUOTA_EXHAUSTED` / `AUTH` | `worker.metrics.sample` + Sentry |

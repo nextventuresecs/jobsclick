@@ -6,11 +6,22 @@ import {
 } from '../src/config/observability.js';
 
 describe('Worker Observability Sampler (INFRA-14)', () => {
-  it('clamps sample interval between 30s and 300s to avoid high-frequency Redis polling', () => {
-    expect(resolveSampleIntervalMs({})).toBe(60_000);
-    expect(resolveSampleIntervalMs({ METRICS_SAMPLE_INTERVAL_MS: '5000' })).toBe(30_000);
-    expect(resolveSampleIntervalMs({ METRICS_SAMPLE_INTERVAL_MS: '45000' })).toBe(45_000);
-    expect(resolveSampleIntervalMs({ METRICS_SAMPLE_INTERVAL_MS: '999999' })).toBe(300_000);
+  it('clamps sample interval between 60s and 900s (default 300s) to avoid high-frequency Redis polling', () => {
+    expect(resolveSampleIntervalMs({})).toBe(300_000);
+    expect(resolveSampleIntervalMs({ METRICS_SAMPLE_INTERVAL_MS: '5000' })).toBe(60_000);
+    expect(resolveSampleIntervalMs({ METRICS_SAMPLE_INTERVAL_MS: '120000' })).toBe(120_000);
+    expect(resolveSampleIntervalMs({ METRICS_SAMPLE_INTERVAL_MS: '9999999' })).toBe(900_000);
+  });
+
+  it('skips sampling when another worker replica holds the leader lock', async () => {
+    const sampler = new WorkerMetricsSampler(60_000);
+    const queue = {
+      name: 'invite-wave',
+      getJobCounts: vi.fn(),
+    };
+    const snap = await sampler.sample([queue], Date.now(), async () => false);
+    expect(snap).toBeNull();
+    expect(queue.getJobCounts).not.toHaveBeenCalled();
   });
 
   it('samples queue depth, oldest waiting age, stalled/redis error counters, and emits PII-free JSON', async () => {

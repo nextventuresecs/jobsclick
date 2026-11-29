@@ -24,10 +24,11 @@ export interface ObservableQueueLike {
 }
 
 export function resolveSampleIntervalMs(env: Record<string, string | undefined> = process.env): number {
-  const raw = Number(env['METRICS_SAMPLE_INTERVAL_MS'] ?? 60_000);
-  if (!Number.isFinite(raw)) return 60_000;
-  // Enforce 30s-300s bounds so we never poll Redis at high frequency (INFRA-14)
-  return Math.max(30_000, Math.min(300_000, Math.round(raw)));
+  // Default 300s (5m) keeps 10-queue sampling under ~0.6% of Upstash 500k/day Free budget (INFRA-14).
+  const raw = Number(env['METRICS_SAMPLE_INTERVAL_MS'] ?? 300_000);
+  if (!Number.isFinite(raw)) return 300_000;
+  // Enforce 60s-900s bounds so we never poll Redis at high frequency
+  return Math.max(60_000, Math.min(900_000, Math.round(raw)));
 }
 
 export class WorkerMetricsSampler {
@@ -48,11 +49,19 @@ export class WorkerMetricsSampler {
   async sample(
     queues: ObservableQueueLike[],
     nowMs = Date.now(),
+    acquireLeaderLock?: () => Promise<boolean>,
   ): Promise<WorkerObservabilitySnapshot | null> {
     if (this.lastSampleAt > 0 && nowMs - this.lastSampleAt < this.minIntervalMs) {
       return null;
     }
     this.lastSampleAt = nowMs;
+
+    if (acquireLeaderLock) {
+      const isLeader = await acquireLeaderLock().catch(() => false);
+      if (!isLeader) {
+        return null;
+      }
+    }
 
     const queueMetrics: SampledQueueMetric[] = [];
     for (const q of queues) {

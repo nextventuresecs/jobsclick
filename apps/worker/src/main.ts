@@ -428,6 +428,19 @@ export function startWorkerCluster(
           refundQueue,
           invoiceOutboxQueue,
         ].filter((q): q is NonNullable<typeof q> => Boolean(q)) as unknown as ObservableQueueLike[],
+        Date.now(),
+        async () => {
+          if (connection.status !== 'ready') return false;
+          const ttlSec = Math.max(30, Math.floor(resolveSampleIntervalMs() / 1000) - 5);
+          const acquired = await connection.set(
+            'worker:metrics-sampler:lock',
+            `${process.pid}-${Date.now()}`,
+            'EX',
+            ttlSec,
+            'NX',
+          );
+          return acquired === 'OK';
+        },
       ),
     close,
   };
@@ -526,7 +539,8 @@ async function main() {
   void heartbeat();
   const readinessTimer = setInterval(() => void heartbeat(), 10_000);
 
-  const metricsEnabled = process.env['METRICS_SAMPLER_ENABLED'] !== 'false';
+  const metricsEnabled =
+    process.env['METRICS_SAMPLER_ENABLED'] === 'true' || process.env['METRICS_SAMPLER_ENABLED'] === '1';
   const metricsIntervalMs = resolveSampleIntervalMs();
   const metricsTimer = metricsEnabled
     ? setInterval(() => {
