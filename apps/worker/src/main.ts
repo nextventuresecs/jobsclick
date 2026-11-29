@@ -17,6 +17,7 @@ import {
 import { createWorkerReadiness } from './health.js';
 import { validateEnv, EnvConfig } from './config/env.js';
 import { getWorkerOptions } from './config/worker-options.js';
+import { retryStartupWithBackoff, gracefulDrain } from './config/lifecycle.js';
 import {
   initSentry,
   captureException,
@@ -370,27 +371,29 @@ export function startWorkerCluster(
   });
 
   const close = async () => {
-    console.log('[Worker] Shutting down workers and queues...');
-    await Promise.allSettled([
-      ...workers.map(({ instance }) => instance.close()),
-      importQueue.close(),
-      inviteQueue.close(),
-      pdfQueue.close(),
-      broadcastQueue?.close(),
-      alertsQueue?.close(),
-      reconcileQueue?.close(),
-      expireQueue?.close(),
-      refundQueue?.close(),
-      invoiceOutboxQueue?.close(),
-      erasureQueue.close(),
-      dispatchOutboxQueue.close(),
-    ]);
-    if (typeof connection.quit === 'function') {
-      try {
-        await connection.quit();
-      } catch {
-        // Ignore connection close errors
-      }
+    const shutdownTimeoutMs = Math.max(1000, Number(process.env['WORKER_SHUTDOWN_TIMEOUT_MS'] || 25_000));
+    console.log(`[Worker] Pausing workers and draining active jobs (deadline=${shutdownTimeoutMs}ms)...`);
+    const { timedOut } = await gracefulDrain({
+      workers: workers.map(({ instance }) => instance),
+      queues: [
+        importQueue,
+        inviteQueue,
+        pdfQueue,
+        broadcastQueue,
+        alertsQueue,
+        reconcileQueue,
+        expireQueue,
+        refundQueue,
+        invoiceOutboxQueue,
+        erasureQueue,
+        dispatchOutboxQueue,
+      ],
+      quitConnection: () =>
+        typeof connection.quit === 'function' ? connection.quit() : Promise.resolve(),
+      timeoutMs: shutdownTimeoutMs,
+    });
+    if (timedOut) {
+      console.warn('[Worker] Shutdown drain deadline reached; forcing Redis quit.');
     }
   };
 
@@ -505,11 +508,25 @@ async function main() {
 
   const registry = startWorkerCluster(env, undefined, false);
   activeRegistry = registry;
-  await registry.waitUntilReady();
+  const maxStartupWaitMs = Math.max(1000, Number(process.env['WORKER_STARTUP_MAX_WAIT_MS'] || 60_000));
+  await retryStartupWithBackoff(
+    async () => {
+      await registry.waitUntilReady();
+      if (env.NODE_ENV !== 'test') {
+        await scheduleRepeatableJobs(registry);
+      }
+    },
+    {
+      maxTotalWaitMs: maxStartupWaitMs,
+      onRetry: (attempt, delayMs, classification, err) => {
+        console.warn(
+          `[Worker Startup Retry] attempt=${attempt} kind=${classification.kind} reason=${classification.reason} delayMs=${delayMs} err=${err.message}`,
+        );
+      },
+    },
+  );
   console.log(`[Worker - BullMQ Mode] Successfully connected to queues: ${Object.values(QUEUE_NAMES).join(', ')}`);
-
   if (env.NODE_ENV !== 'test') {
-    await scheduleRepeatableJobs(registry);
     console.log('[Worker - BullMQ Mode] Successfully registered repeatable jobs (reconcile: 10m, expire: 1h, outbox: 1m, broadcast-watchdog: 15m)');
   }
 
@@ -534,26 +551,32 @@ async function main() {
   void heartbeat();
   const readinessTimer = setInterval(() => void heartbeat(), 10_000);
 
-  const shutdown = async () => {
-    shuttingDown = true;
-    clearInterval(readinessTimer);
-    fs.rmSync(readyFile, { force: true });
-    console.log('[Worker Readiness] unavailable');
-    if (activeRegistry) {
-      await activeRegistry.close();
-    }
-    process.exit(0);
+  let shutdownPromise: Promise<void> | null = null;
+  const shutdown = () => {
+    if (shutdownPromise) return shutdownPromise;
+    shutdownPromise = (async () => {
+      shuttingDown = true;
+      clearInterval(readinessTimer);
+      fs.rmSync(readyFile, { force: true });
+      console.log('[Worker Readiness] unavailable');
+      if (activeRegistry) {
+        await activeRegistry.close();
+      }
+      process.exit(0);
+    })();
+    return shutdownPromise;
   };
 
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
 }
 
 // Only auto-run main if not required/imported as module in tests
 if (process.env['NODE_ENV'] !== 'test' && !process.env['VITEST']) {
   void main().catch(async (err: unknown) => {
     const error = err instanceof Error ? err : new Error(String(err));
-    console.error(`[Worker Startup Error] ${error.message}`);
+    const reason = (error as { startupReason?: string }).startupReason ?? 'STARTUP_FAILED';
+    console.error(`[Worker Startup Error] [${reason}] ${error.message}`);
     captureException(error);
     await activeRegistry?.close();
     process.exit(1);
