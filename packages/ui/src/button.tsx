@@ -12,7 +12,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-brand-orange text-white hover:bg-brand-orange-hover shadow-xs motion-safe:active:scale-[0.98]',
+    'bg-[theme(colors.brand.orange)] text-white hover:bg-[theme(colors.brand.orange-hover)] shadow-xs motion-safe:active:scale-[0.98]',
   secondary:
     'bg-brand-yellow-light text-charcoal-dark border border-brand-yellow/40 hover:bg-brand-yellow/25 motion-safe:active:scale-[0.98]',
   outline:
@@ -42,7 +42,7 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       disabled={disabled || isLoading}
-      className={`inline-flex items-center justify-center gap-2 font-sans cursor-pointer motion-safe:transition-[background-color,color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-charcoal-dark focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${variantClass} ${sizeClass} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-sans cursor-pointer motion-safe:transition-[background-color,color,border-color,box-shadow,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 disabled:cursor-not-allowed ${variantClass} ${sizeClass} ${className}`}
       {...props}
     >
       {isLoading && (

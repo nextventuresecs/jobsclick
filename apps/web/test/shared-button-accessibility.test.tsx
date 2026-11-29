@@ -30,7 +30,7 @@ describe('shared button accessibility', () => {
   it.each(largerSizes)('keeps the %s target at least 48px on both axes and text at 16px', (size) => {
     const classes = renderedClasses(renderToStaticMarkup(<Button size={size}>Apply</Button>));
     expect(classes).toContain('min-w-12');
-    expect(classes).toContain(size === 'lg' ? 'min-h-[50px]' : 'min-h-12');
+    expect(classes).toContain(size === 'lg' ? 'min-h-[52px]' : 'min-h-12');
     expect(classes).toContain('text-base');
   });
 
@@ -45,7 +45,7 @@ describe('shared button accessibility', () => {
       'focus-visible:outline-charcoal',
       'focus-visible:ring-2',
       'focus-visible:ring-white',
-      'motion-safe:transition-[background-color,color,border-color,transform]',
+      'motion-safe:transition-[background-color,color,border-color,box-shadow,transform]',
     ]));
     expect(classes).not.toContain('transition-all');
   });
