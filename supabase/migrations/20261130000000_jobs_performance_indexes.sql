@@ -1,4 +1,4 @@
--- Migration: 20261129100000_jobs_performance_indexes.sql
+-- Migration: 20261130000000_jobs_performance_indexes.sql
 -- CACHE-07a Fix-First: Indexes for measured slow/Seq-Scan queries before caching
 
 -- 1. Partial composite index for GET /jobs?employmentType=... fallback path
