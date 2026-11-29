@@ -7,6 +7,7 @@ import { SeekerWorkspace } from '../../components/workspaces/SeekerWorkspace';
 import { EmployerWorkspace } from '../../components/workspaces/EmployerWorkspace';
 import { InstitutionWorkspace } from '../../components/workspaces/InstitutionWorkspace';
 import { AdminWorkspace } from '../../components/workspaces/AdminWorkspace';
+import { resolveWorkspaceKind } from './workspace-role';
 
 function WorkspaceSkeleton() {
   return (
@@ -41,17 +42,16 @@ export default function WorkspacePage() {
     return <WorkspaceSkeleton />;
   }
 
-  switch (user.role) {
-    case 'job_seeker':
+  switch (resolveWorkspaceKind(user.role)) {
+    case 'seeker':
       return <SeekerWorkspace />;
     case 'employer':
       return <EmployerWorkspace />;
-    case 'intermediary':
+    case 'institution':
       return <InstitutionWorkspace />;
     case 'msme_admin':
+      return <AdminWorkspace isMsmeDept />;
     case 'admin':
       return <AdminWorkspace />;
-    default:
-      return <WorkspaceSkeleton />;
   }
 }
