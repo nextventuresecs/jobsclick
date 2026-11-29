@@ -92,23 +92,28 @@ export function PromoteJobModal({
       )}
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-gray-100 relative space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="promote-job-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div className="relative w-full max-w-md space-y-4 rounded-2xl border border-surface-border bg-white p-6 shadow-xl">
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
+              className="absolute right-3 top-3 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-muted transition-colors duration-150 hover:bg-gray-surface hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
               aria-label="Close"
             >
-              <X className="w-5 h-5" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
 
             <div>
-              <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
-                <Sparkles className="w-5 h-5" />
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
               </div>
-              <h2 className="text-lg font-bold text-gray-900">{t('promoteModalTitle')}</h2>
-              <p className="text-xs text-gray-600 mt-1">{t('promoteModalDesc')}</p>
+              <h2 id="promote-job-title" className="text-lg font-bold text-charcoal-dark">{t('promoteModalTitle')}</h2>
+              <p className="mt-1 text-xs text-gray-muted">{t('promoteModalDesc')}</p>
             </div>
 
             <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-700">

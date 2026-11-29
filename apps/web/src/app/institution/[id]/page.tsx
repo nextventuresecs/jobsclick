@@ -122,7 +122,7 @@ export default async function PublicInstitutionPage({ params }: InstitutionPageP
   };
 
   return (
-    <div className="min-h-screen bg-[#F3F4F6] text-[#1F2937] flex flex-col font-sans">
+    <div className="flex min-h-screen flex-col bg-surface-muted font-sans text-charcoal">
       <Navbar />
 
       {/* Structured SEO Data for Google */}
@@ -131,136 +131,136 @@ export default async function PublicInstitutionPage({ params }: InstitutionPageP
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
 
-      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 w-full">
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
         {/* Back Link */}
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-brand-orange transition-colors"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-gray-text motion-safe:transition-colors hover:text-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           <span>Back to National Portal Home</span>
         </Link>
 
         {/* Hero Card */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
-          <div className="h-44 sm:h-52 bg-gradient-to-r from-slate-900 via-indigo-950 to-orange-950 p-6 sm:p-8 flex flex-col justify-end text-white relative">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-1.5">
+        <div className="overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card">
+          <div className="relative flex min-h-[12rem] flex-col justify-end bg-gradient-to-r from-charcoal-dark via-indigo-950 to-orange-950 p-6 text-white sm:p-8">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-xs font-semibold border border-blue-500/30">
-                    <Award className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/30 bg-blue-500/20 px-3 py-1 text-xs font-semibold text-blue-200">
+                    <Award aria-hidden="true" className="h-3.5 w-3.5" />
                     <span>State Accredited Technical Institute</span>
                   </span>
                   {institution.isVerified && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs font-semibold border border-emerald-500/30">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200">
+                      <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 text-emerald-300" />
                       <span>Verified Onboarding</span>
                     </span>
                   )}
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
                   {institution.institutionName}
                 </h1>
-                <p className="text-xs text-gray-300 flex flex-wrap items-center gap-2">
+                <p className="flex flex-wrap items-center gap-2 text-xs text-gray-200 sm:text-sm">
                   <span>{institution.affiliation}</span>
-                  <span>•</span>
+                  <span aria-hidden="true">•</span>
                   <span className="font-mono text-orange-300">{institution.affiliationCode}</span>
-                  <span>•</span>
+                  <span aria-hidden="true">•</span>
                   <span>Est. {institution.establishmentYear}</span>
                 </p>
               </div>
 
               <a
                 href="#qr-section"
-                className="px-4 py-2 bg-white text-gray-900 font-bold text-xs rounded-xl shadow-md hover:bg-gray-100 flex items-center gap-1.5 shrink-0 self-start sm:self-auto cursor-pointer"
+                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 self-start rounded-xl bg-white px-4 text-xs font-bold text-charcoal-dark shadow-md motion-safe:transition-colors hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:self-auto"
               >
-                <QrCode className="w-4 h-4 text-brand-orange" />
+                <QrCode aria-hidden="true" className="h-4 w-4 text-brand-orange" />
                 <span>View Campus QR</span>
               </a>
             </div>
           </div>
 
           {/* Quick Metrics Bar */}
-          <div className="p-6 sm:p-8 space-y-8">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-6 border-b border-gray-100 text-xs">
-              <div>
-                <span className="text-gray-400 block font-medium">Institution Type</span>
-                <span className="text-sm font-bold text-gray-900 mt-0.5 block uppercase">
+          <div className="space-y-8 p-6 sm:p-8">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Institution Type</span>
+                <span className="mt-1 block text-sm font-bold uppercase text-charcoal-dark">
                   {institution.institutionType}
                 </span>
               </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Affiliation Code</span>
-                <span className="text-sm font-bold font-mono text-gray-900 mt-0.5 block truncate">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Affiliation Code</span>
+                <span className="mt-1 block truncate font-mono text-sm font-bold text-charcoal-dark">
                   {institution.affiliationCode}
                 </span>
               </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Annual Intake</span>
-                <span className="text-sm font-bold text-gray-900 mt-0.5 block">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Annual Intake</span>
+                <span className="mt-1 block text-sm font-bold text-charcoal-dark">
                   {institution.annualCapacity} Students/Yr
                 </span>
               </div>
-              <div>
-                <span className="text-gray-400 block font-medium">Campus District</span>
-                <span className="text-sm font-bold text-gray-900 mt-0.5 block">
+              <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
+                <span className="block text-xs font-medium text-gray-muted">Campus District</span>
+                <span className="mt-1 block text-sm font-bold text-charcoal-dark">
                   {institution.city}, {institution.state}
                 </span>
               </div>
             </div>
 
             {/* MANDATED STANDARD TABS: Courses, Subjects, Fee Structure, Inquiry Form, Departments, Faculty (INT-02, INT-03) */}
-            <div className="pt-2">
+            <div className="pt-1">
               <PublicInstitutionTabs institution={institution} cmsData={cmsData} />
             </div>
 
             {/* Campus & Placement Cell Contact */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-gray-100">
-              <div className="bg-gray-50 rounded-xl p-5 border border-gray-200 space-y-3 text-xs">
-                <h4 className="font-bold text-gray-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-brand-orange" />
+            <div className="grid grid-cols-1 gap-5 border-t border-surface-border pt-6 sm:grid-cols-2">
+              <div className="space-y-3 rounded-2xl border border-surface-border bg-surface-muted p-5 text-sm">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-charcoal-dark">
+                  <MapPin aria-hidden="true" className="h-4 w-4 text-brand-orange" />
                   <span>Campus Physical Address</span>
-                </h4>
-                <p className="text-gray-700 leading-relaxed">
+                </h2>
+                <p className="leading-relaxed text-gray-text">
                   {institution.address}, {institution.city}, {institution.district},{' '}
                   {institution.state} - {institution.pincode}
                 </p>
                 {safeHttpUrl(institution.website) ? (
-                  <div className="pt-2 border-t border-gray-200 flex items-center gap-1.5">
-                    <Globe className="w-3.5 h-3.5 text-gray-400" />
+                  <div className="flex items-center gap-2 border-t border-surface-border pt-3 text-xs">
+                    <Globe aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-muted" />
                     <a
                       href={safeHttpUrl(institution.website)!}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-brand-orange font-medium hover:underline truncate"
+                      className="truncate font-semibold text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
                     >
                       {institution.website}
                     </a>
                   </div>
                 ) : institution.website ? (
-                  <div className="pt-2 border-t border-gray-200 flex items-center gap-1.5 text-gray-400">
-                    <Globe className="w-3.5 h-3.5 text-gray-400" />
+                  <div className="flex items-center gap-2 border-t border-surface-border pt-3 text-xs text-gray-muted">
+                    <Globe aria-hidden="true" className="h-4 w-4 shrink-0" />
                     <span className="truncate">{institution.website}</span>
                   </div>
                 ) : null}
               </div>
 
-              <div className="bg-gray-50 rounded-xl p-5 border border-gray-200 space-y-3 text-xs">
-                <h4 className="font-bold text-gray-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                  <Briefcase className="w-3.5 h-3.5 text-blue-600" />
+              <div className="space-y-3 rounded-2xl border border-surface-border bg-surface-muted p-5 text-sm">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-charcoal-dark">
+                  <Briefcase aria-hidden="true" className="h-4 w-4 text-blue-600" />
                   <span>Training & Placement Cell (TPO)</span>
-                </h4>
+                </h2>
                 <div>
-                  <p className="font-bold text-gray-900">{institution.contactPerson}</p>
-                  <p className="text-gray-500 text-[11px]">{institution.contactDesignation}</p>
+                  <p className="font-bold text-charcoal-dark">{institution.contactPerson}</p>
+                  <p className="text-xs text-gray-muted">{institution.contactDesignation}</p>
                 </div>
-                <div className="space-y-1.5 pt-1 text-[11px] text-gray-600">
-                  <p className="flex items-center gap-1.5">
-                    <Mail className="w-3 h-3 text-gray-400" />
-                    <span>{institution.contactEmail}</span>
+                <div className="space-y-1.5 pt-1 text-xs text-gray-text">
+                  <p className="flex items-center gap-2">
+                    <Mail aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-muted" />
+                    <span className="break-all">{institution.contactEmail}</span>
                   </p>
-                  <p className="flex items-center gap-1.5">
-                    <Phone className="w-3 h-3 text-gray-400" />
+                  <p className="flex items-center gap-2">
+                    <Phone aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-muted" />
                     <span className="font-mono">{institution.contactPhone}</span>
                   </p>
                 </div>

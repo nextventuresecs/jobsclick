@@ -43,32 +43,32 @@ export function EmployerJobList({
         {jobs.map((job) => (
           <div
             key={job.id}
-            className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+            className="flex flex-col justify-between gap-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card transition-shadow duration-150 hover:shadow-card-hover md:flex-row md:items-center sm:p-6"
           >
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-gray-900">{job.title}</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-bold text-charcoal-dark">{job.title}</h3>
                 <JobStatusBadge status={job.status ?? 'active'} />
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-gray-muted">
                 <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                  <MapPin className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
                   {job.location}
                 </span>
-                <span>•</span>
-                <span className="font-semibold text-gray-700">
+                <span aria-hidden="true">•</span>
+                <span className="font-semibold text-gray-text">
                   ₹{job.salaryMin.toLocaleString('en-IN')} - ₹{job.salaryMax.toLocaleString('en-IN')}{t('perMonth')}
                 </span>
-                <span>•</span>
+                <span aria-hidden="true">•</span>
                 <span>{job.openings} {t('openingsCount')}</span>
-                <span>•</span>
+                <span aria-hidden="true">•</span>
                 <span>{t('appliedOn')} {job.postedDate}</span>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {job.skills.map((skill, sIdx) => (
                   <span
                     key={sIdx}
-                    className="px-2 py-0.5 text-[11px] rounded bg-gray-100 text-gray-700 font-medium"
+                    className="rounded-md bg-gray-soft px-2.5 py-0.5 text-[11px] font-medium text-gray-text"
                   >
                     {skill}
                   </span>
@@ -76,19 +76,21 @@ export function EmployerJobList({
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <Link
                 href={`/jobs/${job.slug || job.id}`}
-                className="p-2 text-gray-500 hover:text-gray-900 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-surface-border text-gray-muted transition-colors duration-150 hover:bg-gray-surface hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
                 title="View public posting"
+                aria-label={`View public posting for ${job.title}`}
               >
-                <Eye className="w-4 h-4" />
+                <Eye className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => onReviewApplicants(job.id)}
+                className="min-h-11"
               >
                 {t('reviewApplicants')} ({job.applicantCount})
               </Button>

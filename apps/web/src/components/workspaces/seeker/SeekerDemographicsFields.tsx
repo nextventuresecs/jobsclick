@@ -17,7 +17,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
 
   return (
     <div className="space-y-4">
-      <h4 className="text-xs font-bold uppercase tracking-wider text-orange-600 border-b border-gray-100 pb-2">
+      <h4 className="border-b border-gray-light pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
         {t('secPersonalInfo')}
       </h4>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

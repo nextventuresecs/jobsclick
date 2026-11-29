@@ -181,7 +181,8 @@ describe('Ticket T-06: MSG91 SMS Service & Turnstile Bot Challenge', () => {
         const calledUrl = mockFetch.mock.calls[0][0] as string;
         expect(calledUrl).toContain('https://control.msg91.com/api/v5/otp');
         expect(calledUrl).toContain('mobile=919876543206');
-        expect(calledUrl).not.toContain('otp=');
+        expect(calledUrl).toContain('otp=654321');
+        expect(calledUrl).toContain('otp_expiry=5');
         expect(calledUrl).not.toContain('authkey=');
         expect(calledUrl).toContain('template_id=1277179301139811147');
 
@@ -189,7 +190,7 @@ describe('Ticket T-06: MSG91 SMS Service & Turnstile Bot Challenge', () => {
         const headers = requestInit.headers as Record<string, string>;
         expect(headers['authkey']).toBe('live-msg91-key-secret');
         const body = JSON.parse(requestInit.body as string);
-        expect(body.otp).toBe('654321');
+        expect(body.expiry).toBe('5');
         expect(body.sender).toBe('INDIAN');
       } finally {
         process.env['MSG91_AUTH_KEY'] = originalKey;

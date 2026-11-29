@@ -34,9 +34,9 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
       </div>
 
       {/* 1. Identity & Demographics */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-orange-600 border-b border-gray-100 pb-2 flex items-center gap-1.5">
-          <User className="w-4 h-4" />
+      <div className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="flex items-center gap-1.5 border-b border-gray-light pb-2.5 text-xs font-bold uppercase tracking-wider text-brand-orange">
+          <User className="h-4 w-4" aria-hidden="true" />
           <span>{t('secPersonalInfo')}</span>
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">

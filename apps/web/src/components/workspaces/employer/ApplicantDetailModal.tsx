@@ -27,24 +27,30 @@ export function ApplicantDetailModal({
   if (!applicant) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-gray-200 shadow-xl space-y-6">
-        <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="applicant-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs motion-safe:animate-in motion-safe:fade-in duration-150"
+    >
+      <div className="w-full max-w-lg space-y-6 rounded-2xl border border-surface-border bg-white p-6 shadow-xl sm:p-7">
+        <div className="flex items-center justify-between border-b border-gray-light pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-orange-100 text-brand-orange flex items-center justify-center font-bold text-lg">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-orange-light text-lg font-bold text-brand-orange">
               {applicant.candidateName.charAt(0)}
             </div>
             <div>
-              <h3 className="text-lg font-bold text-gray-900">{applicant.candidateName}</h3>
-              <p className="text-xs text-gray-500 font-medium">{t('appliedFor')} {applicant.jobTitle}</p>
+              <h3 id="applicant-modal-title" className="text-lg font-bold text-charcoal-dark">{applicant.candidateName}</h3>
+              <p className="text-xs font-medium text-gray-muted">{t('appliedFor')} {applicant.jobTitle}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+            aria-label={t('btnClose')}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-muted transition-colors duration-150 hover:bg-gray-surface hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 

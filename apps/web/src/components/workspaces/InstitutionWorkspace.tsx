@@ -84,7 +84,7 @@ export function InstitutionWorkspace() {
       />
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-gray-200 overflow-x-auto gap-2">
+      <nav aria-label="Institution workspace sections" className="flex items-center gap-1 overflow-x-auto border-b border-surface-border">
         {([
           { id: 'overview', label: t('tabOverview'), icon: GraduationCap },
           { id: 'cms', label: t('tabCms'), icon: LayoutDashboard },
@@ -103,18 +103,19 @@ export function InstitutionWorkspace() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 py-3 px-4 border-b-2 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`min-h-11 flex items-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 ${
                 isActive
-                  ? 'border-[#F97316] text-[#EA580C] bg-[#FFF0E5]/30'
-                  : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300'
+                  ? 'border-brand-orange bg-brand-orange-subtle/60 text-brand-orange'
+                  : 'border-transparent text-gray-muted hover:border-gray-light hover:text-charcoal'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{tab.label}</span>
             </button>
           );
         })}
-      </div>
+      </nav>
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (

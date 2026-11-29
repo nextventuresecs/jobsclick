@@ -66,11 +66,27 @@ export function SeekerProfileForm({
   }
 
   return (
-    <form onSubmit={submitStep} className="space-y-6 rounded-xl border border-gray-light bg-white p-4 sm:p-8">
-      <div className="space-y-2 border-b border-gray-light pb-4">
-        <h2 className="text-xl font-bold text-charcoal">{t('formEditHeading')}</h2>
-        <p className="text-base text-gray-text">{t('formEditSubheading')}</p>
-        <p className="text-base font-semibold">{t('profileStep', { step: step + 1, total: lastStep + 1 })}</p>
+    <form onSubmit={submitStep} className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+      <div className="space-y-3 border-b border-surface-border pb-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-xl font-bold text-charcoal-dark">{t('formEditHeading')}</h2>
+            <p className="mt-0.5 text-sm text-gray-muted">{t('formEditSubheading')}</p>
+          </div>
+          <span className="inline-flex w-fit items-center rounded-full bg-brand-orange-subtle px-3 py-1 text-xs font-bold text-brand-orange">
+            {t('profileStep', { step: step + 1, total: lastStep + 1 })}
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2" aria-hidden="true">
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className={`h-1.5 rounded-full transition-colors duration-200 ${
+                idx <= step ? 'bg-brand-orange' : 'bg-gray-light'
+              }`}
+            />
+          ))}
+        </div>
       </div>
 
       <div className="space-y-4">

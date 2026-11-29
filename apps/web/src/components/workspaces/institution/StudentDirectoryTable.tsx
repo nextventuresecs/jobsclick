@@ -69,22 +69,23 @@ export function StudentDirectoryTable({
       </div>
 
       {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted" aria-hidden="true" />
           <input
             type="text"
             value={studentSearch}
             onChange={(e) => setStudentSearch(e.target.value)}
             placeholder={t('searchStudentPlaceholder')}
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-gray-300 focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+            className="min-h-11 w-full rounded-xl border border-surface-border bg-white pl-10 pr-4 py-2 text-xs text-charcoal placeholder:text-gray-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           />
         </div>
 
         <select
+          aria-label="Filter by stream"
           value={streamFilter}
           onChange={(e) => setStreamFilter(e.target.value)}
-          className="px-3 py-2 text-xs rounded-xl border border-gray-300 focus:ring-2 focus:ring-teal-500 bg-white"
+          className="min-h-11 rounded-xl border border-surface-border bg-white px-3.5 py-2 text-xs font-medium text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
         >
           <option value="all">{t('filterAllStreams')}</option>
           <option value="mechanical">Mechanical & Automobile</option>
@@ -95,9 +96,10 @@ export function StudentDirectoryTable({
         </select>
 
         <select
+          aria-label="Filter by status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 text-xs rounded-xl border border-gray-300 focus:ring-2 focus:ring-teal-500 bg-white"
+          className="min-h-11 rounded-xl border border-surface-border bg-white px-3.5 py-2 text-xs font-medium text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
         >
           <option value="all">{t('filterAllStatuses')}</option>
           <option value="Available">Available for Placement</option>
@@ -109,14 +111,14 @@ export function StudentDirectoryTable({
       {/* Students List */}
       <div className="space-y-3">
         {students.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 text-xs">
+          <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface px-4 py-10 text-center text-xs font-medium text-gray-muted">
             No students match your active filters or search criteria.
           </div>
         ) : (
           students.map((st) => (
             <div
               key={st.id}
-              className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 hover:bg-white transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="flex flex-col justify-between gap-3 rounded-xl border border-surface-border bg-gray-surface/70 p-4 transition-colors duration-150 hover:bg-white sm:flex-row sm:items-center"
             >
               <div>
                 <div className="flex items-center gap-2">

@@ -81,18 +81,22 @@ export function CompanyProfileForm({ formData: d, onSubmit, onCancel }: CompanyP
   const t = useTranslations('EmployerWorkspace');
 
   return (
-    <form onSubmit={onSubmit} className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-xs space-y-8 animate-in fade-in">
-      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+    <form onSubmit={onSubmit} className="space-y-8 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+      <div className="flex flex-col gap-4 border-b border-surface-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-bold text-gray-900">{t('profileHeading')}</h2>
-          <p className="text-xs text-gray-500">{t('profileSubheading')}</p>
+          <h2 className="text-lg font-bold text-charcoal-dark">{t('profileHeading')}</h2>
+          <p className="text-xs text-gray-muted">{t('profileSubheading')}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={onCancel} className="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-11 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
+          >
             {t('cancel')}
           </button>
-          <Button type="submit" variant="primary" size="sm" className="inline-flex items-center gap-1.5">
-            <Save className="w-4 h-4" />
+          <Button type="submit" variant="primary" size="sm" className="min-h-11 inline-flex items-center gap-1.5">
+            <Save className="h-4 w-4" aria-hidden="true" />
             <span>{t('saveBusinessProfile')}</span>
           </Button>
         </div>
@@ -105,12 +109,16 @@ export function CompanyProfileForm({ formData: d, onSubmit, onCancel }: CompanyP
       <CompanyGovAndSocialFields formData={d} />
 
       {/* Bottom Actions */}
-      <div className="pt-4 border-t border-gray-200 flex items-center justify-end gap-3">
-        <button type="button" onClick={onCancel} className="px-4 py-2.5 rounded-xl border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+      <div className="flex items-center justify-end gap-3 border-t border-surface-border pt-4">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-11 rounded-xl border border-surface-border px-4 py-2.5 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
+        >
           {t('cancel')}
         </button>
-        <Button type="submit" variant="primary" size="md" className="inline-flex items-center gap-1.5 font-semibold">
-          <Save className="w-4 h-4" />
+        <Button type="submit" variant="primary" size="md" className="min-h-11 inline-flex items-center gap-1.5 font-semibold">
+          <Save className="h-4 w-4" aria-hidden="true" />
           <span>{t('saveBusinessProfile')}</span>
         </Button>
       </div>

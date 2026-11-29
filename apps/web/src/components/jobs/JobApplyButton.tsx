@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import { Button } from '@indian-job-portal/ui';
-import { CheckCircle2, Send, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Loader2, Send, ShieldCheck } from 'lucide-react';
 
 export interface JobApplyButtonProps {
   readonly jobId: string;
@@ -141,8 +141,11 @@ export function JobApplyButton({
 
   if (hasApplied) {
     return (
-      <div className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold text-xs ${className}`}>
-        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+      <div
+        role="status"
+        className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 ${className}`}
+      >
+        <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />
         <span>Application Submitted</span>
       </div>
     );
@@ -155,14 +158,18 @@ export function JobApplyButton({
         variant="primary"
         size={size}
         disabled={isSubmitting}
+        aria-busy={isSubmitting}
         onClick={handleApply}
-        className={`font-bold shadow-sm inline-flex items-center gap-2 ${className}`}
+        className={`inline-flex min-h-12 items-center justify-center gap-2 font-semibold shadow-sm motion-safe:transition-all ${className}`}
       >
         {isSubmitting ? (
-          <span>Submitting...</span>
+          <>
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
+            <span>Submitting...</span>
+          </>
         ) : (
           <>
-            <Send className="w-4 h-4" />
+            <Send aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span>{label}</span>
           </>
         )}
@@ -176,7 +183,7 @@ export function JobApplyButton({
         >
           {sponsorshipInfo.isSponsored ? (
             <>
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <ShieldCheck aria-hidden="true" className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>
                 {tApply('costSponsored', {
                   institution: sponsorshipInfo.institution || tApply('yourInstitution'),
