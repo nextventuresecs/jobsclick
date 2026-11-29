@@ -64,6 +64,52 @@ export class PrivacyErasureRepository {
     return { request: data, created: true };
   }
 
+  /**
+   * Atomically creates (or fetches active) privacy erasure request alongside a
+   * dispatch_outbox row in one Postgres transaction (INFRA-13).
+   */
+  async createOrGetActiveWithOutbox(
+    userId: string,
+    reason: string | null,
+  ): Promise<{ request: PrivacyErasureRequestRow; created: boolean; outboxId: string | null }> {
+    if (this.isTestMode) {
+      const res = await this.createOrGetActive(userId, reason);
+      return { ...res, outboxId: res.request.status === 'pending' ? res.request.id : null };
+    }
+
+    const { data, error } = await this.supabase.rpc('rpc_create_privacy_erasure_with_outbox', {
+      p_user_id: userId,
+      p_reason: reason,
+    });
+
+    if (error || !data || data.length === 0) {
+      throw new InternalServerErrorException({ code: 'DATABASE_ERROR' });
+    }
+    const row = data[0];
+    if (!row) {
+      throw new InternalServerErrorException({ code: 'DATABASE_ERROR' });
+    }
+    return {
+      request: {
+        id: row.request_id,
+        user_id: row.user_id,
+        status: row.status as PrivacyErasureRequestRow['status'],
+        reason: row.reason,
+        error_code: null,
+        requested_at: row.requested_at,
+        processed_at: null,
+        updated_at: row.requested_at,
+      },
+      created: row.created,
+      outboxId: row.outbox_id,
+    };
+  }
+
+  async completeOutbox(outboxId: string): Promise<void> {
+    if (this.isTestMode) return;
+    await this.supabase.rpc('rpc_complete_dispatch_outbox', { p_id: outboxId });
+  }
+
   private async findActive(userId: string): Promise<PrivacyErasureRequestRow | null> {
     if (this.isTestMode) {
       const rows = Object.values(this.persistentStore.getTable<PrivacyErasureRequestRow>('privacy_erasure_requests'));

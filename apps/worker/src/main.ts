@@ -74,6 +74,10 @@ import {
   InvoiceOutboxJobData,
   InvoiceOutboxJobResult,
 } from './payments/invoice-outbox.processor.js';
+import {
+  createDispatchOutboxProcessor,
+  DispatchOutboxJobResult,
+} from './outbox/dispatch-outbox.processor.js';
 
 export { QUEUE_NAMES };
 export const DEFAULT_RETRY_OPTIONS = DEFAULT_BULLMQ_RETRY_OPTIONS;
@@ -117,6 +121,8 @@ export interface WorkerInstanceRegistry {
   expireQueue?: Queue;
   refundQueue?: Queue;
   invoiceOutboxQueue?: Queue;
+  erasureQueue: Queue;
+  dispatchOutboxQueue: Queue;
   connection: IORedis;
   waitUntilReady: () => Promise<void>;
   start: () => void;
@@ -194,6 +200,18 @@ export function startWorkerCluster(
     ...prefixOpt,
     defaultJobOptions: PAYMENTS_JOB_OPTIONS,
   }) : undefined;
+
+  const erasureQueue = new Queue(QUEUE_NAMES.PRIVACY_ERASURE, {
+    connection: connOptions,
+    ...prefixOpt,
+    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+  });
+
+  const dispatchOutboxQueue = new Queue(QUEUE_NAMES.DISPATCH_OUTBOX, {
+    connection: connOptions,
+    ...prefixOpt,
+    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+  });
 
   const envRecord = env as unknown as Record<string, string | undefined>;
   const baseWorkerOpts = { connection: connOptions, prefix: queuePrefix, autorun };
@@ -295,11 +313,24 @@ export function startWorkerCluster(
     getWorkerOptions(QUEUE_NAMES.PRIVACY_ERASURE, envRecord, baseWorkerOpts),
   );
 
+  // Consolidated transactional outbox dispatcher (privacy-erasure, bulk-import, invite-wave)
+  const dispatchOutboxProcessor = createDispatchOutboxProcessor({
+    bulkImportQueue: importQueue,
+    inviteWaveQueue: inviteQueue,
+    privacyErasureQueue: erasureQueue,
+  });
+  const dispatchOutboxWorker = new Worker<{ batchLimit?: number }, DispatchOutboxJobResult>(
+    QUEUE_NAMES.DISPATCH_OUTBOX,
+    wrapBullMQProcessor(QUEUE_NAMES.DISPATCH_OUTBOX, async (job) => dispatchOutboxProcessor(job)),
+    getWorkerOptions(QUEUE_NAMES.DISPATCH_OUTBOX, envRecord, baseWorkerOpts),
+  );
+
   const workers = [
     { name: QUEUE_NAMES.BULK_IMPORT, instance: importWorker },
     { name: QUEUE_NAMES.INVITE_WAVE, instance: inviteWorker },
     { name: QUEUE_NAMES.PDF_GENERATOR, instance: pdfWorker },
     { name: QUEUE_NAMES.PRIVACY_ERASURE, instance: erasureWorker },
+    { name: QUEUE_NAMES.DISPATCH_OUTBOX, instance: dispatchOutboxWorker },
     { name: QUEUE_NAMES.BROADCAST, instance: broadcastWorker },
     { name: QUEUE_NAMES.ALERTS, instance: alertsWorker },
     { name: QUEUE_NAMES.PAYMENTS_RECONCILE, instance: reconcileWorker },
@@ -354,6 +385,8 @@ export function startWorkerCluster(
         expireQueue,
         refundQueue,
         invoiceOutboxQueue,
+        erasureQueue,
+        dispatchOutboxQueue,
       ],
       quitConnection: () =>
         typeof connection.quit === 'function' ? connection.quit() : Promise.resolve(),
@@ -383,6 +416,8 @@ export function startWorkerCluster(
     expireQueue,
     refundQueue,
     invoiceOutboxQueue,
+    erasureQueue,
+    dispatchOutboxQueue,
     connection,
     start: () => {
       console.log('[Worker] Active queues:', workers.map(({ name }) => name).join(', '));
@@ -409,14 +444,15 @@ export function startWorkerCluster(
 }
 
 export async function scheduleRepeatableJobs(
-  { reconcileQueue, expireQueue, invoiceOutboxQueue, broadcastQueue, connection }: Partial<Pick<
-    WorkerInstanceRegistry, 'reconcileQueue' | 'expireQueue' | 'invoiceOutboxQueue' | 'broadcastQueue' | 'connection'
+  { reconcileQueue, expireQueue, invoiceOutboxQueue, broadcastQueue, dispatchOutboxQueue, connection }: Partial<Pick<
+    WorkerInstanceRegistry, 'reconcileQueue' | 'expireQueue' | 'invoiceOutboxQueue' | 'broadcastQueue' | 'dispatchOutboxQueue' | 'connection'
   >>,
 ): Promise<void> {
   const schedules = [
     { queue: reconcileQueue, name: 'reconcile-periodic', every: 10 * 60_000, data: {} },
     { queue: expireQueue, name: 'expire-periodic', every: 60 * 60_000, data: { olderThanHours: 48 } },
     { queue: invoiceOutboxQueue, name: 'outbox-periodic', every: 60_000, data: { batchLimit: 20 } },
+    { queue: dispatchOutboxQueue, name: 'dispatch-outbox-periodic', every: 60_000, data: { batchLimit: 20 } },
     { queue: broadcastQueue, name: 'broadcast-watchdog', every: 15 * 60_000, data: { staleHours: 6 } },
   ];
 
