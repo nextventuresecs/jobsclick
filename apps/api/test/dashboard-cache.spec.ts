@@ -159,4 +159,41 @@ describe('CACHE-06: Employer Dashboard Cache & Cross-Tenant Isolation', () => {
     expect(mockJobRepo.findByEmployerId).toHaveBeenCalledTimes(2);
     expect(spyGet).not.toHaveBeenCalled();
   });
+
+  it('keeps admin actor read key isolated and invalidates target employer_id on admin write', async () => {
+    const { service } = await setupJobsService();
+    mockJobRepo.findByEmployerId.mockImplementation(async (id: string) => [
+      { id: `job-${id}`, employer_id: id, title: 'Job', is_active: true, created_at: '2026-01-01', updated_at: '2026-01-01' },
+    ]);
+    mockJobRepo.findById.mockResolvedValue({
+      id: 'job-emp-A',
+      employer_id: 'emp-A',
+      public_slug: 'job-emp-a',
+      title: 'Job',
+      is_active: true,
+    });
+    mockJobRepo.updateForTenant.mockResolvedValue({
+      id: 'job-emp-A',
+      employer_id: 'emp-A',
+      public_slug: 'job-emp-a',
+      title: 'Updated by Admin',
+      is_active: true,
+      created_at: '2026-01-01',
+      updated_at: '2026-01-02',
+    });
+
+    // Warm both emp-A and admin-1 caches
+    await service.getEmployerJobs('emp-A', 'employer');
+    await service.getEmployerJobs('admin-1', 'admin');
+    expect(mockJobRepo.findByEmployerId).toHaveBeenCalledTimes(2);
+
+    // Admin updates emp-A's job -> must invalidate emp-A's dashboard cache, not admin-1's
+    await service.updateJob('admin-1', 'job-emp-A', { title: 'Updated by Admin' }, 'admin');
+
+    await service.getEmployerJobs('admin-1', 'admin'); // still cached
+    expect(mockJobRepo.findByEmployerId).toHaveBeenCalledTimes(2);
+
+    await service.getEmployerJobs('emp-A', 'employer'); // invalidated, re-queries DB
+    expect(mockJobRepo.findByEmployerId).toHaveBeenCalledTimes(3);
+  });
 });
