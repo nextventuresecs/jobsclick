@@ -13,11 +13,13 @@ import {
   QUEUE_NAMES,
   DEFAULT_BULLMQ_RETRY_OPTIONS,
   PAYMENTS_BULLMQ_JOB_OPTIONS,
+  getQueueJobOptions,
 } from '@indian-job-portal/validation';
 import { createWorkerReadiness } from './health.js';
 import { validateEnv, EnvConfig } from './config/env.js';
 import { getWorkerOptions } from './config/worker-options.js';
 import { CANONICAL_SCHEDULERS } from './config/scheduler-matrix.js';
+import { retryStartupWithBackoff, gracefulDrain } from './config/lifecycle.js';
 import {
   initSentry,
   captureException,
@@ -30,7 +32,7 @@ import {
   BulkImportJobResult,
 } from './processors/import.processor.js';
 import {
-  inviteWaveProcessor,
+  createInviteWaveProcessor,
   InviteWaveJobData,
   InviteWaveJobResult,
 } from './processors/invite.processor.js';
@@ -40,7 +42,7 @@ import {
   PdfJobResult,
 } from './processors/pdf.processor.js';
 import {
-  broadcastProcessor,
+  createBroadcastProcessor,
   BroadcastBatchJobData,
   BroadcastBatchJobResult,
 } from './processors/broadcast.processor.js';
@@ -74,6 +76,10 @@ import {
   InvoiceOutboxJobData,
   InvoiceOutboxJobResult,
 } from './payments/invoice-outbox.processor.js';
+import {
+  createDispatchOutboxProcessor,
+  DispatchOutboxJobResult,
+} from './outbox/dispatch-outbox.processor.js';
 
 export { QUEUE_NAMES };
 export const DEFAULT_RETRY_OPTIONS = DEFAULT_BULLMQ_RETRY_OPTIONS;
@@ -117,6 +123,8 @@ export interface WorkerInstanceRegistry {
   expireQueue?: Queue;
   refundQueue?: Queue;
   invoiceOutboxQueue?: Queue;
+  erasureQueue: Queue;
+  dispatchOutboxQueue: Queue;
   connection: IORedis;
   waitUntilReady: () => Promise<void>;
   start: () => void;
@@ -140,62 +148,73 @@ export function startWorkerCluster(
   const alertsEnabled = !staging || env.ENABLE_P2_JOB_ALERTS === 'true';
   const paymentsEnabled = !staging || env.ENABLE_P2_PAYMENTS === 'true';
 
-  // Initialize Queues with standard 3x exponential retry options
+  // Initialize Queues with env-aware bounded retention (INFRA-11)
+  const envRecord = env as unknown as Record<string, string | undefined>;
   const importQueue = new Queue(QUEUE_NAMES.BULK_IMPORT, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.BULK_IMPORT, envRecord),
   });
 
   const inviteQueue = new Queue(QUEUE_NAMES.INVITE_WAVE, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.INVITE_WAVE, envRecord),
   });
 
   const pdfQueue = new Queue(QUEUE_NAMES.PDF_GENERATOR, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PDF_GENERATOR, envRecord),
   });
 
   const broadcastQueue = broadcastEnabled ? new Queue(QUEUE_NAMES.BROADCAST, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.BROADCAST, envRecord),
   }) : undefined;
 
   const alertsQueue = alertsEnabled ? new Queue(QUEUE_NAMES.ALERTS, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: DEFAULT_RETRY_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.ALERTS, envRecord),
   }) : undefined;
 
   const reconcileQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_RECONCILE, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_RECONCILE, envRecord),
   }) : undefined;
 
   const expireQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_EXPIRE, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_EXPIRE, envRecord),
   }) : undefined;
 
   const refundQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_REFUND, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_REFUND, envRecord),
   }) : undefined;
 
   const invoiceOutboxQueue = paymentsEnabled ? new Queue(QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, {
     connection: connOptions,
     ...prefixOpt,
-    defaultJobOptions: PAYMENTS_JOB_OPTIONS,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, envRecord),
   }) : undefined;
 
-  const envRecord = env as unknown as Record<string, string | undefined>;
+  const erasureQueue = new Queue(QUEUE_NAMES.PRIVACY_ERASURE, {
+    connection: connOptions,
+    ...prefixOpt,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PRIVACY_ERASURE, envRecord),
+  });
+
+  const dispatchOutboxQueue = new Queue(QUEUE_NAMES.DISPATCH_OUTBOX, {
+    connection: connOptions,
+    ...prefixOpt,
+    defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.DISPATCH_OUTBOX, envRecord),
+  });
   const baseWorkerOpts = { connection: connOptions, prefix: queuePrefix, autorun };
 
   // 1. Bulk Import Processor Worker (Streaming CSV & User Creation)
@@ -208,12 +227,15 @@ export function startWorkerCluster(
     getWorkerOptions(QUEUE_NAMES.BULK_IMPORT, envRecord, baseWorkerOpts),
   );
 
+  const boundInviteProcessor = createInviteWaveProcessor(connection);
+  const boundBroadcastProcessor = createBroadcastProcessor(connection);
+
   // 2. Invite Wave Processor Worker (SMS Dispatch with Cost Preview)
   const inviteWorker = new Worker<InviteWaveJobData, InviteWaveJobResult>(
     QUEUE_NAMES.INVITE_WAVE,
     wrapBullMQProcessor(QUEUE_NAMES.INVITE_WAVE, async (job) => {
       console.log(`[Worker - ${QUEUE_NAMES.INVITE_WAVE}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
-      return inviteWaveProcessor(job);
+      return boundInviteProcessor(job);
     }),
     getWorkerOptions(QUEUE_NAMES.INVITE_WAVE, envRecord, baseWorkerOpts),
   );
@@ -233,7 +255,7 @@ export function startWorkerCluster(
     QUEUE_NAMES.BROADCAST,
     wrapBullMQProcessor(QUEUE_NAMES.BROADCAST, async (job) => {
       console.log(`[Worker - ${QUEUE_NAMES.BROADCAST}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
-      return broadcastProcessor(job);
+      return boundBroadcastProcessor(job);
     }),
     getWorkerOptions(QUEUE_NAMES.BROADCAST, envRecord, baseWorkerOpts),
   ) : undefined;
@@ -295,11 +317,24 @@ export function startWorkerCluster(
     getWorkerOptions(QUEUE_NAMES.PRIVACY_ERASURE, envRecord, baseWorkerOpts),
   );
 
+  // Consolidated transactional outbox dispatcher (privacy-erasure, bulk-import, invite-wave)
+  const dispatchOutboxProcessor = createDispatchOutboxProcessor({
+    bulkImportQueue: importQueue,
+    inviteWaveQueue: inviteQueue,
+    privacyErasureQueue: erasureQueue,
+  });
+  const dispatchOutboxWorker = new Worker<{ batchLimit?: number }, DispatchOutboxJobResult>(
+    QUEUE_NAMES.DISPATCH_OUTBOX,
+    wrapBullMQProcessor(QUEUE_NAMES.DISPATCH_OUTBOX, async (job) => dispatchOutboxProcessor(job)),
+    getWorkerOptions(QUEUE_NAMES.DISPATCH_OUTBOX, envRecord, baseWorkerOpts),
+  );
+
   const workers = [
     { name: QUEUE_NAMES.BULK_IMPORT, instance: importWorker },
     { name: QUEUE_NAMES.INVITE_WAVE, instance: inviteWorker },
     { name: QUEUE_NAMES.PDF_GENERATOR, instance: pdfWorker },
     { name: QUEUE_NAMES.PRIVACY_ERASURE, instance: erasureWorker },
+    { name: QUEUE_NAMES.DISPATCH_OUTBOX, instance: dispatchOutboxWorker },
     { name: QUEUE_NAMES.BROADCAST, instance: broadcastWorker },
     { name: QUEUE_NAMES.ALERTS, instance: alertsWorker },
     { name: QUEUE_NAMES.PAYMENTS_RECONCILE, instance: reconcileWorker },
@@ -340,25 +375,29 @@ export function startWorkerCluster(
   });
 
   const close = async () => {
-    console.log('[Worker] Shutting down workers and queues...');
-    await Promise.allSettled([
-      ...workers.map(({ instance }) => instance.close()),
-      importQueue.close(),
-      inviteQueue.close(),
-      pdfQueue.close(),
-      broadcastQueue?.close(),
-      alertsQueue?.close(),
-      reconcileQueue?.close(),
-      expireQueue?.close(),
-      refundQueue?.close(),
-      invoiceOutboxQueue?.close(),
-    ]);
-    if (typeof connection.quit === 'function') {
-      try {
-        await connection.quit();
-      } catch {
-        // Ignore connection close errors
-      }
+    const shutdownTimeoutMs = Math.max(1000, Number(process.env['WORKER_SHUTDOWN_TIMEOUT_MS'] || 25_000));
+    console.log(`[Worker] Pausing workers and draining active jobs (deadline=${shutdownTimeoutMs}ms)...`);
+    const { timedOut } = await gracefulDrain({
+      workers: workers.map(({ instance }) => instance),
+      queues: [
+        importQueue,
+        inviteQueue,
+        pdfQueue,
+        broadcastQueue,
+        alertsQueue,
+        reconcileQueue,
+        expireQueue,
+        refundQueue,
+        invoiceOutboxQueue,
+        erasureQueue,
+        dispatchOutboxQueue,
+      ],
+      quitConnection: () =>
+        typeof connection.quit === 'function' ? connection.quit() : Promise.resolve(),
+      timeoutMs: shutdownTimeoutMs,
+    });
+    if (timedOut) {
+      console.warn('[Worker] Shutdown drain deadline reached; forcing Redis quit.');
     }
   };
 
@@ -381,6 +420,8 @@ export function startWorkerCluster(
     expireQueue,
     refundQueue,
     invoiceOutboxQueue,
+    erasureQueue,
+    dispatchOutboxQueue,
     connection,
     start: () => {
       console.log('[Worker] Active queues:', workers.map(({ name }) => name).join(', '));
@@ -407,14 +448,15 @@ export function startWorkerCluster(
 }
 
 export async function scheduleRepeatableJobs(
-  { reconcileQueue, expireQueue, invoiceOutboxQueue, broadcastQueue, connection }: Partial<Pick<
-    WorkerInstanceRegistry, 'reconcileQueue' | 'expireQueue' | 'invoiceOutboxQueue' | 'broadcastQueue' | 'connection'
+  { reconcileQueue, expireQueue, invoiceOutboxQueue, broadcastQueue, dispatchOutboxQueue, connection }: Partial<Pick<
+    WorkerInstanceRegistry, 'reconcileQueue' | 'expireQueue' | 'invoiceOutboxQueue' | 'broadcastQueue' | 'dispatchOutboxQueue' | 'connection'
   >>,
 ): Promise<void> {
   const queueByName = new Map<string, typeof reconcileQueue>([
     [QUEUE_NAMES.PAYMENTS_RECONCILE, reconcileQueue],
     [QUEUE_NAMES.PAYMENTS_EXPIRE, expireQueue],
     [QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, invoiceOutboxQueue],
+    [QUEUE_NAMES.DISPATCH_OUTBOX, dispatchOutboxQueue],
     [QUEUE_NAMES.BROADCAST, broadcastQueue],
   ]);
   const schedules = CANONICAL_SCHEDULERS.map((spec) => ({
@@ -476,11 +518,25 @@ async function main() {
 
   const registry = startWorkerCluster(env, undefined, false);
   activeRegistry = registry;
-  await registry.waitUntilReady();
+  const maxStartupWaitMs = Math.max(1000, Number(process.env['WORKER_STARTUP_MAX_WAIT_MS'] || 60_000));
+  await retryStartupWithBackoff(
+    async () => {
+      await registry.waitUntilReady();
+      if (env.NODE_ENV !== 'test') {
+        await scheduleRepeatableJobs(registry);
+      }
+    },
+    {
+      maxTotalWaitMs: maxStartupWaitMs,
+      onRetry: (attempt, delayMs, classification, err) => {
+        console.warn(
+          `[Worker Startup Retry] attempt=${attempt} kind=${classification.kind} reason=${classification.reason} delayMs=${delayMs} err=${err.message}`,
+        );
+      },
+    },
+  );
   console.log(`[Worker - BullMQ Mode] Successfully connected to queues: ${Object.values(QUEUE_NAMES).join(', ')}`);
-
   if (env.NODE_ENV !== 'test') {
-    await scheduleRepeatableJobs(registry);
     console.log('[Worker - BullMQ Mode] Successfully registered repeatable jobs (reconcile: 10m, expire: 1h, outbox: 1m, broadcast-watchdog: 15m)');
   }
 
@@ -505,26 +561,32 @@ async function main() {
   void heartbeat();
   const readinessTimer = setInterval(() => void heartbeat(), 10_000);
 
-  const shutdown = async () => {
-    shuttingDown = true;
-    clearInterval(readinessTimer);
-    fs.rmSync(readyFile, { force: true });
-    console.log('[Worker Readiness] unavailable');
-    if (activeRegistry) {
-      await activeRegistry.close();
-    }
-    process.exit(0);
+  let shutdownPromise: Promise<void> | null = null;
+  const shutdown = () => {
+    if (shutdownPromise) return shutdownPromise;
+    shutdownPromise = (async () => {
+      shuttingDown = true;
+      clearInterval(readinessTimer);
+      fs.rmSync(readyFile, { force: true });
+      console.log('[Worker Readiness] unavailable');
+      if (activeRegistry) {
+        await activeRegistry.close();
+      }
+      process.exit(0);
+    })();
+    return shutdownPromise;
   };
 
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
 }
 
 // Only auto-run main if not required/imported as module in tests
 if (process.env['NODE_ENV'] !== 'test' && !process.env['VITEST']) {
   void main().catch(async (err: unknown) => {
     const error = err instanceof Error ? err : new Error(String(err));
-    console.error(`[Worker Startup Error] ${error.message}`);
+    const reason = (error as { startupReason?: string }).startupReason ?? 'STARTUP_FAILED';
+    console.error(`[Worker Startup Error] [${reason}] ${error.message}`);
     captureException(error);
     await activeRegistry?.close();
     process.exit(1);

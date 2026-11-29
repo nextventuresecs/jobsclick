@@ -19,6 +19,7 @@ describe('Scheduling Ownership Matrix (INFRA-12)', () => {
       reconcileQueue: mockQueue,
       expireQueue: mockQueue,
       invoiceOutboxQueue: mockQueue,
+      dispatchOutboxQueue: mockQueue,
       broadcastQueue: mockQueue,
     });
 

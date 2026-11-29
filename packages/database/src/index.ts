@@ -472,6 +472,20 @@ export interface Database {
         ambiguous: boolean;
         candidate_district_ids: string[];
       }>;
+      dispatch_outbox: TableDefinition<{
+        id: string;
+        topic: 'privacy-erasure' | 'bulk-import' | 'invite-wave';
+        aggregate_id: string;
+        payload: Record<string, unknown>;
+        status: 'pending' | 'dispatched' | 'dead';
+        attempts: number;
+        max_attempts: number;
+        next_attempt_at: string;
+        last_error: string | null;
+        dispatched_at: string | null;
+        created_at: string;
+        updated_at: string;
+      }>;
     };
     Views: {
       public_business_profiles: ViewDefinition<{
@@ -623,6 +637,69 @@ export interface Database {
           p_offset?: number;
         };
         Returns: { jobs: Record<string, unknown>[]; total: number };
+      };
+      rpc_create_privacy_erasure_with_outbox: {
+        Args: { p_user_id: string; p_reason?: string | null };
+        Returns: {
+          request_id: string;
+          user_id: string;
+          status: string;
+          reason: string | null;
+          requested_at: string;
+          created: boolean;
+          outbox_id: string | null;
+        }[];
+      };
+      rpc_create_bulk_import_with_outbox: {
+        Args: {
+          p_batch_id: string;
+          p_created_by: string;
+          p_source: string;
+          p_entity_type: string;
+          p_total_rows: number;
+          p_storage_path: string;
+          p_institution_id?: string | null;
+        };
+        Returns: string;
+      };
+      rpc_create_invite_wave_with_outbox: {
+        Args: {
+          p_wave_id: string;
+          p_created_by: string;
+          p_batch_id: string;
+          p_wave_size: number;
+          p_cost_per_sms_inr: number;
+          p_total_cost_inr: number;
+        };
+        Returns: string;
+      };
+      rpc_claim_dispatch_outbox: {
+        Args: { p_limit?: number };
+        Returns: {
+          id: string;
+          topic: 'privacy-erasure' | 'bulk-import' | 'invite-wave';
+          aggregate_id: string;
+          payload: Record<string, unknown>;
+          attempts: number;
+          max_attempts: number;
+          created_at: string;
+        }[];
+      };
+      rpc_complete_dispatch_outbox: {
+        Args: { p_id: string };
+        Returns: undefined;
+      };
+      rpc_fail_dispatch_outbox: {
+        Args: { p_id: string; p_error: string };
+        Returns: string;
+      };
+      rpc_dispatch_outbox_metrics: {
+        Args: Record<string, never>;
+        Returns: {
+          pending_count: number;
+          dead_count: number;
+          oldest_pending_age_seconds: number;
+        }[];
       };
     };
   };

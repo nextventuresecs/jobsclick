@@ -31,6 +31,12 @@ export const CANONICAL_SCHEDULERS: readonly CanonicalScheduleSpec[] = [
     data: { batchLimit: 20 },
   },
   {
+    id: 'dispatch-outbox-periodic',
+    queueName: QUEUE_NAMES.DISPATCH_OUTBOX,
+    everyMs: 60_000,
+    data: { batchLimit: 20 },
+  },
+  {
     id: 'broadcast-watchdog',
     queueName: QUEUE_NAMES.BROADCAST,
     everyMs: 15 * 60_000,
