@@ -2,14 +2,21 @@
  * Admin/deploy-time utility to bump a cache namespace version (e.g. `loc` after seed updates).
  *
  * Usage:
- *   CACHE_ENABLED=true REDIS_URL_CACHE="..." pnpm --filter @indian-job-portal/api exec tsx ../../scripts/cache/bump-namespace.ts loc
+ *   APP_ENV=staging CACHE_ENABLED=true REDIS_URL_CACHE="..." pnpm --filter @indian-job-portal/api exec tsx ../../scripts/cache/bump-namespace.ts loc
  */
+import { buildCacheKey } from '../../apps/api/src/cache/cache.keys.js';
 import { CacheService } from '../../apps/api/src/cache/cache.service.js';
 import { CacheInvalidationService } from '../../apps/api/src/cache/cache-invalidation.service.js';
 
 const ALLOWED_DOMAINS = new Set(['loc', 'jobs']);
 
 async function main(): Promise<void> {
+  const appEnv = process.env['APP_ENV']?.trim();
+  if (!appEnv) {
+    console.error('APP_ENV must be set explicitly (e.g. APP_ENV=staging) to avoid bumping the wrong environment key.');
+    process.exit(1);
+  }
+
   const domain = process.argv[2]?.trim();
   if (!domain || !ALLOWED_DOMAINS.has(domain)) {
     console.error(`Usage: bump-namespace.ts <${[...ALLOWED_DOMAINS].join('|')}>`);
@@ -24,10 +31,11 @@ async function main(): Promise<void> {
   }
 
   const invalidation = new CacheInvalidationService(cache);
+  const fullKey = buildCacheKey({ domain: 'ns', version: 1, id: domain });
   try {
     const before = await invalidation.getNamespaceVersion(domain);
     const next = await invalidation.bumpNamespaceVersion(domain);
-    console.log(`Bumped namespace "${domain}" from v${before} to v${next}`);
+    console.log(`Bumped ${fullKey} from v${before} to v${next}`);
   } finally {
     await cache.onModuleDestroy();
   }
