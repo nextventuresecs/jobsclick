@@ -62,6 +62,10 @@ export class BulkController {
   @Roles('admin', 'intermediary', 'msme_admin')
   @Post('bulk/batches')
   async uploadCsv(@Body(new ZodValidationPipe(bulkUploadSchema)) body: BulkUploadDto, @CurrentUser() user: AuthenticatedUser) {
+    console.warn('[DEPRECATION] POST /bulk/batches (inline csvContent) is deprecated; migrate to POST /bulk/batches/file');
+    if (process.env['BULK_REJECT_LEGACY_CSV'] === 'true') {
+      throw new BadRequestException('LEGACY_CSV_UPLOAD_DEPRECATED');
+    }
     const csvContent = body.csvContent;
     return this.bulkService.processBulkImport(body, csvContent, user);
   }
@@ -71,6 +75,7 @@ export class BulkController {
   @UseGuards(QstashSignatureGuard)
   @UseInterceptors(QstashIdempotencyInterceptor)
   async handleImportBatchWebhook(@Body() payload: { batchId: string; source?: string; entityType?: 'student' | 'employer'; csvContent?: string }) {
+    console.warn('[DEPRECATION] POST /webhooks/qstash/import-batch is deprecated; BullMQ bulk-import is canonical');
     return this.bulkService.executeImportBatchJob(payload.batchId, payload);
   }
 

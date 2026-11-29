@@ -190,6 +190,7 @@ export class ImportProcessor {
         inputStream = Readable.from([Buffer.from(arrayBuffer)]);
       }
     } else if (csvContent !== undefined && csvContent !== null) {
+      console.warn(`[DEPRECATION] [ImportProcessor] Batch ${batchId} used legacy inline csvContent payload; migrate producer to storagePath`);
       inputStream = Readable.from([csvContent]);
     } else {
       throw new Error(`No CSV content, stream, or storage path provided for batch ${batchId}`);

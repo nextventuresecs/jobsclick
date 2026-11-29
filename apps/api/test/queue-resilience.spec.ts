@@ -195,7 +195,7 @@ describe('Redis, BullMQ & Health Readiness Production Hardening', () => {
 
   it('#124 enforces bounded removeOnComplete and removeOnFail retention on non-payment queues', () => {
     expect(DEFAULT_JOB_OPTIONS.removeOnComplete).toEqual({ age: 86400, count: 1000 });
-    expect(DEFAULT_JOB_OPTIONS.removeOnFail).toEqual({ age: 604800, count: 5000 });
+    expect(DEFAULT_JOB_OPTIONS.removeOnFail).toEqual({ age: 604800, count: 1000 });
   });
 
   it('INFRA-03 uses deterministic jobId for invite-wave jobs', async () => {

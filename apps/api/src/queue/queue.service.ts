@@ -8,7 +8,7 @@ import { FastifyAdapter } from '@bull-board/fastify';
 import {
   QUEUE_NAMES,
   DEFAULT_BULLMQ_RETRY_OPTIONS,
-  PAYMENTS_BULLMQ_JOB_OPTIONS,
+  getQueueJobOptions,
   resolveRedisConfig,
   getRedisClientOptions,
   formatRedisStartupLog,
@@ -115,32 +115,32 @@ export class QueueService implements OnModuleDestroy {
 
     this.bulkImportQueue = new Queue(QUEUE_NAMES.BULK_IMPORT, {
       connection: connOptions,
-      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.BULK_IMPORT),
     });
 
     this.inviteWaveQueue = new Queue(QUEUE_NAMES.INVITE_WAVE, {
       connection: connOptions,
-      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.INVITE_WAVE),
     });
 
     this.pdfGeneratorQueue = new Queue(QUEUE_NAMES.PDF_GENERATOR, {
       connection: connOptions,
-      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PDF_GENERATOR),
     });
 
     this.broadcastQueue = new Queue(QUEUE_NAMES.BROADCAST, {
       connection: connOptions,
-      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.BROADCAST),
     });
 
     this.alertsQueue = new Queue(QUEUE_NAMES.ALERTS, {
       connection: connOptions,
-      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.ALERTS),
     });
 
     this.privacyErasureQueue = new Queue(QUEUE_NAMES.PRIVACY_ERASURE, {
       connection: connOptions,
-      defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PRIVACY_ERASURE),
     });
 
     this.managedQueues = [
@@ -155,19 +155,19 @@ export class QueueService implements OnModuleDestroy {
     if (process.env['ENABLE_P2_PAYMENTS'] === 'true') {
       this.reconcileQueue = new Queue(QUEUE_NAMES.PAYMENTS_RECONCILE, {
         connection: connOptions,
-        defaultJobOptions: PAYMENTS_BULLMQ_JOB_OPTIONS,
+        defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_RECONCILE),
       });
       this.expireQueue = new Queue(QUEUE_NAMES.PAYMENTS_EXPIRE, {
         connection: connOptions,
-        defaultJobOptions: PAYMENTS_BULLMQ_JOB_OPTIONS,
+        defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_EXPIRE),
       });
       this.refundQueue = new Queue(QUEUE_NAMES.PAYMENTS_REFUND, {
         connection: connOptions,
-        defaultJobOptions: PAYMENTS_BULLMQ_JOB_OPTIONS,
+        defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_REFUND),
       });
       this.invoiceOutboxQueue = new Queue(QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX, {
         connection: connOptions,
-        defaultJobOptions: PAYMENTS_BULLMQ_JOB_OPTIONS,
+        defaultJobOptions: getQueueJobOptions(QUEUE_NAMES.PAYMENTS_INVOICE_OUTBOX),
       });
       this.managedQueues.push(
         { name: QUEUE_NAMES.PAYMENTS_RECONCILE, instance: this.reconcileQueue },
