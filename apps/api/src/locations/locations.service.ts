@@ -46,7 +46,7 @@ export class LocationsService {
   ) {}
 
   private isCacheActive(): boolean {
-    return Boolean(this.cacheService?.isEnabled());
+    return Boolean(this.cacheService?.isDomainEnabled('CACHE_REFERENCE_ENABLED'));
   }
 
   private getL1<T>(key: string): T | null {
@@ -75,7 +75,7 @@ export class LocationsService {
   }
 
   private async readThrough<T>(id: string, loader: () => Promise<T>): Promise<T> {
-    if (!this.cacheService || !this.cacheService.isEnabled()) {
+    if (!this.cacheService || !this.cacheService.isDomainEnabled('CACHE_REFERENCE_ENABLED')) {
       return loader();
     }
 

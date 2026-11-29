@@ -3,7 +3,7 @@ import { buildCacheKey } from './cache.keys.js';
 import { CacheService, type CacheGetOrSetOptions } from './cache.service.js';
 
 const NAMESPACE_TTL_SECONDS = 30 * 86_400; // 30 days
-const LOCAL_NS_MEMO_MS = 2_000; // 2s short local memo to avoid extra Redis hop per request
+const LOCAL_NS_MEMO_MS = 5_000; // 5s short local memo to avoid extra Redis hop per request
 
 /**
  * CACHE-04: Reusable cache invalidation framework.
@@ -15,6 +15,7 @@ const LOCAL_NS_MEMO_MS = 2_000; // 2s short local memo to avoid extra Redis hop 
 export class CacheInvalidationService {
   private readonly logger = new Logger(CacheInvalidationService.name);
   private readonly localNsMemo = new Map<string, { version: number; expiresAt: number }>();
+  private readonly inFlightVersioned = new Map<string, Promise<unknown>>();
 
   constructor(@Inject(CacheService) private readonly cacheService: CacheService) {}
 
@@ -93,14 +94,30 @@ export class CacheInvalidationService {
       return cached;
     }
 
-    const fresh = await loader();
-    // Re-check namespace version after loader completes to prevent stale repopulation
-    this.localNsMemo.delete(domain);
-    const nsAfter = await this.getNamespaceVersion(domain);
-    if (nsAfter === nsBefore) {
-      await this.cacheService.set(key, fresh, ttlSeconds, options);
+    const existing = this.inFlightVersioned.get(key) as Promise<T> | undefined;
+    if (existing) {
+      return existing;
     }
-    return fresh;
+
+    const pending = (async () => {
+      const fresh = await loader();
+      // Re-check namespace version after loader completes to prevent stale repopulation
+      this.localNsMemo.delete(domain);
+      const nsAfter = await this.getNamespaceVersion(domain);
+      if (nsAfter === nsBefore) {
+        await this.cacheService.set(key, fresh, ttlSeconds, options);
+      }
+      return fresh;
+    })();
+
+    this.inFlightVersioned.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.inFlightVersioned.get(key) === pending) {
+        this.inFlightVersioned.delete(key);
+      }
+    }
   }
 
   clearLocalMemo(domain?: string): void {
