@@ -20,7 +20,7 @@ interface UseEmployerWorkspaceProps {
   readonly addToast: (toast: { type: 'success' | 'error' | 'info'; title: string; message: string }) => void;
 }
 
-export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmployerWorkspaceProps) {
+export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast }: UseEmployerWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<'overview' | 'post-job' | 'manage-jobs' | 'applicants' | 'qr-code' | 'profile'>('overview');
   const [company, setCompany] = useState<CompanyItem>({
     id: user?.id || '',
@@ -66,15 +66,14 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
   });
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || 'http://localhost:3001';
-  const authHeader = accessToken ? `Bearer ${accessToken}` : '';
   const userId = user?.id || '';
 
   useEffect(() => {
     return loadEmployerWorkspaceData({
-      apiUrl, authHeader, userId, company,
+      apiUrl, authHeader: '', userId, company,
       setCompany, syncFromBusinessProfile, setCompanyJobs, setApplicants,
     });
-  }, [accessToken, user, company.id]);
+  }, [user, company.id]);
 
   const handlePostJob = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +100,7 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     }
 
     try {
-      const created = await postNewJobApi(apiUrl, authHeader, userId, validation.data);
+      const created = await postNewJobApi(apiUrl, '', userId, validation.data);
       if (!created || !created.id) {
         throw new Error('API did not return a valid job identifier.');
       }
@@ -144,7 +143,7 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     const previousApplicants = applicants;
     setApplicants((prev) => prev.map((a) => (a.id === appId ? { ...a, status: newStatus } : a)));
     try {
-      await updateAppStatusApi(apiUrl, authHeader, userId, appId, newStatus);
+      await updateAppStatusApi(apiUrl, '', userId, appId, newStatus);
       addToast({ type: 'info', title: 'Status Updated', message: `Candidate status set to "${newStatus}".` });
     } catch (err) {
       setApplicants(previousApplicants);
@@ -156,7 +155,7 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
   const handleSendInterviewInvite = async (appId: string) => {
     setIsSendingInvite(true);
     try {
-      const res = await sendInterviewInviteSmsApi(apiUrl, authHeader, userId, appId);
+      const res = await sendInterviewInviteSmsApi(apiUrl, '', userId, appId);
       addToast({
         type: 'success',
         title: 'Interview Invite Dispatched',
@@ -187,7 +186,7 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     const updated = getUpdatedCompany(company);
     setCompany(updated);
     try {
-      await updateBusinessProfileApi(apiUrl, authHeader, userId, updated);
+      await updateBusinessProfileApi(apiUrl, '', userId, updated);
       setIsEditingProfile(false);
       setIsOnboardingComplete(true);
       addToast({ type: 'success', title: 'Profile Updated Successfully', message: `${updated.name} profile saved.` });

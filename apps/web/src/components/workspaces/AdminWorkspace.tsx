@@ -24,7 +24,7 @@ import {
 
 export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: boolean }) {
   const t = useTranslations('AdminWorkspace');
-  const { user, accessToken } = useApp();
+  const { user } = useApp();
   const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
   const [auditLogs, setAuditLogs] = useState<readonly AuditLogEntryData[]>([]);
   const [jobs, setJobs] = useState<readonly JobItem[]>([]);
@@ -40,12 +40,11 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
     let isMounted = true;
     const abortCtrl = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || 'http://localhost:3001';
-    const authHeader = accessToken ? `Bearer ${accessToken}` : '';
-    const adminId = user?.id || 'admin_root';
 
-    // 1. Fetch Live Audit Logs
-    fetch(`${apiUrl}/admin/audit-logs`, {
-      headers: { Authorization: authHeader, 'x-user-id': adminId },
+    // 1. Fetch Live Audit Logs via BFF
+    fetch('/api/bff/admin/audit-logs', {
+      credentials: 'include',
+      cache: 'no-store',
       signal: abortCtrl.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -79,9 +78,10 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       })
       .catch(() => {});
 
-    // 3. Fetch Live Analytics Reports
-    fetch(`${apiUrl}/admin/reports/analytics`, {
-      headers: { Authorization: authHeader, 'x-user-id': adminId },
+    // 3. Fetch Live Analytics Reports via BFF
+    fetch('/api/bff/admin/reports/analytics', {
+      credentials: 'include',
+      cache: 'no-store',
       signal: abortCtrl.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -95,7 +95,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       isMounted = false;
       abortCtrl.abort();
     };
-  }, [accessToken, user?.id]);
+  }, [user?.id]);
 
   const filteredLogs = auditLogs.filter((l) => {
     if (!searchLog.trim()) return true;

@@ -17,16 +17,14 @@ interface ApiCandidateAppRow {
 }
 
 export async function fetchSeekerProfile(
-  apiUrl: string,
-  authHeader: string,
-  userId: string
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string
 ): Promise<Partial<SeekerProfileData> | null> {
   try {
-    const res = await fetch(`${apiUrl}/profiles/seeker/me`, {
-      headers: {
-        Authorization: authHeader,
-        'x-user-id': userId,
-      },
+    const res = await fetch('/api/bff/profiles/seeker/me', {
+      credentials: 'include',
+      cache: 'no-store',
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -68,16 +66,14 @@ export async function fetchSeekerProfile(
 }
 
 export async function fetchSeekerApplications(
-  apiUrl: string,
-  authHeader: string,
-  userId: string
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string
 ): Promise<ApplicationData[]> {
   try {
-    const res = await fetch(`${apiUrl}/jobs/applications/my`, {
-      headers: {
-        Authorization: authHeader,
-        'x-user-id': userId,
-      },
+    const res = await fetch('/api/bff/jobs/applications/my', {
+      credentials: 'include',
+      cache: 'no-store',
     });
     if (!res.ok) return [];
     const appsData = await res.json();
@@ -104,23 +100,22 @@ export async function fetchSeekerApplications(
 
 export async function saveSeekerProfile(
   apiUrl: string,
-  authHeader: string,
+  _authHeader: string,
   userId: string,
   payload: Record<string, unknown>
 ): Promise<{ success: boolean; completenessScore?: number }> {
   try {
-    const res = await fetch(`${apiUrl}/profiles/seeker/me`, {
+    const res = await fetch('/api/bff/profiles/seeker/me', {
       method: 'PUT',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: authHeader,
-        'x-user-id': userId,
       },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      const message = errData?.message || `Failed to save seeker profile (${res.status} ${res.statusText})`;
+      const message = errData?.message || errData?.error || `Failed to save seeker profile (${res.status} ${res.statusText})`;
       const error = new Error(message);
       Sentry.captureException(error, { extra: { apiUrl, status: res.status } });
       throw error;
