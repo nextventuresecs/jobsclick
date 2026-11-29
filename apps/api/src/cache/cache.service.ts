@@ -12,6 +12,12 @@ export const MAX_MGET_KEYS = 50;
 export const DEFAULT_OP_TIMEOUT_MS = 200;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 262_144; // 256 KB
 export const DEFAULT_JITTER_RATIO = 0.1;
+export const DEFAULT_MAX_DB_FALLBACK_CONCURRENCY = 20;
+
+export interface SwrEnvelope<T> {
+  readonly value: T;
+  readonly freshUntil: number;
+}
 
 export interface CacheEnvelope<T> {
   readonly v: number;
@@ -77,6 +83,9 @@ export class CacheService implements OnModuleDestroy {
   private readonly ownsClient: boolean;
   private readonly opTimeoutMs: number;
   private readonly maxPayloadBytes: number;
+  private readonly maxFallbackConcurrency = DEFAULT_MAX_DB_FALLBACK_CONCURRENCY;
+  private activeFallbacks = 0;
+  private readonly fallbackWaiters: Array<() => void> = [];
   private readonly inFlight = new Map<string, Promise<unknown>>();
   private readonly metrics = {
     hits: 0,
@@ -348,8 +357,98 @@ export class CacheService implements OnModuleDestroy {
 
     const flight = (async () => {
       try {
-        const fresh = await loader();
+        const fresh = await this.runBoundedFallback(loader);
         await this.set(key, fresh, ttlSeconds, options);
+        return fresh;
+      } finally {
+        this.inFlight.delete(key);
+      }
+    })();
+
+    this.inFlight.set(key, flight);
+    return flight;
+  }
+
+  /**
+   * CACHE-05: Bounded DB fallback concurrency limiter to prevent thundering-herd
+   * DB pool exhaustion when cache is cold or Redis is unavailable.
+   */
+  async runBoundedFallback<T>(loader: () => Promise<T>): Promise<T> {
+    if (this.activeFallbacks >= this.maxFallbackConcurrency) {
+      await new Promise<void>((resolve) => {
+        this.fallbackWaiters.push(resolve);
+      });
+    }
+    this.activeFallbacks++;
+    try {
+      return await loader();
+    } finally {
+      this.activeFallbacks--;
+      const next = this.fallbackWaiters.shift();
+      if (next) next();
+    }
+  }
+
+  /**
+   * CACHE-05: Stale-While-Revalidate read-through with coalescing and bounded DB concurrency.
+   * Stores `{ value, freshUntil }` with Redis TTL = `ttlSeconds + swrSeconds`.
+   */
+  async getOrSetSwr<T>(
+    key: string,
+    ttlSeconds: number,
+    swrSeconds: number,
+    loader: () => Promise<T>,
+    options?: CacheGetOrSetOptions,
+  ): Promise<T> {
+    if (!this.isEnabled() || options?.skipCache) {
+      return this.runBoundedFallback(loader);
+    }
+
+    const totalTtl = Math.max(1, ttlSeconds + swrSeconds);
+    const cached = await this.get<SwrEnvelope<T>>(key, options);
+    if (cached !== null) {
+      if (Date.now() > cached.freshUntil && !this.inFlight.has(key)) {
+        // Trigger one coalesced background refresh without blocking caller
+        const refresh = (async () => {
+          try {
+            const fresh = await this.runBoundedFallback(loader);
+            await this.set<SwrEnvelope<T>>(
+              key,
+              { value: fresh, freshUntil: Date.now() + ttlSeconds * 1000 },
+              totalTtl,
+              options,
+            );
+            return fresh;
+          } catch (err) {
+            this.logger.warn(
+              `SWR background refresh failed for "${key}": ${err instanceof Error ? err.message : String(err)}`,
+            );
+            return cached.value;
+          } finally {
+            this.inFlight.delete(key);
+          }
+        })();
+        this.inFlight.set(key, refresh);
+        void refresh;
+      }
+      return cached.value;
+    }
+
+    const existing = this.inFlight.get(key) as Promise<T> | undefined;
+    if (existing) {
+      this.metrics.coalesced++;
+      return existing;
+    }
+
+    const flight = (async () => {
+      try {
+        const fresh = await this.runBoundedFallback(loader);
+        await this.set<SwrEnvelope<T>>(
+          key,
+          { value: fresh, freshUntil: Date.now() + ttlSeconds * 1000 },
+          totalTtl,
+          options,
+        );
         return fresh;
       } finally {
         this.inFlight.delete(key);

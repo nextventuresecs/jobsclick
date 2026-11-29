@@ -1,5 +1,5 @@
-import { Inject, Injectable, NotFoundException, BadRequestException, ForbiddenException, ServiceUnavailableException, Logger } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { Inject, Injectable, Optional, NotFoundException, BadRequestException, ForbiddenException, ServiceUnavailableException, Logger } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   CreateJobInput,
   UpdateJobInput,
@@ -19,6 +19,34 @@ import { ApplicationRepository } from '../database/repositories/application.repo
 import { ProfileRepository } from '../database/repositories/profile.repository.js';
 import { UserRepository } from '../database/repositories/user.repository.js';
 import { LocationRepository } from '../database/repositories/location.repository.js';
+import { CacheService } from '../cache/cache.service.js';
+import { CacheInvalidationService } from '../cache/cache-invalidation.service.js';
+import { buildCacheKey } from '../cache/cache.keys.js';
+
+const JOB_DETAIL_TTL_SECONDS = 180; // 3 min (within 2-5 min policy)
+const JOB_LIST_TTL_SECONDS = 45; // 45s fresh + 45s bounded SWR
+const JOB_LIST_SWR_SECONDS = 45;
+
+export function isCacheableJobListQuery(filters: JobFilterInput): boolean {
+  const limit = filters.limit ?? 20;
+  const offset = filters.offset ?? 0;
+  const kwLen = filters.keyword?.trim().length ?? 0;
+  return offset <= 100 && limit <= 50 && kwLen <= 40;
+}
+
+export function buildNormalizedJobListHash(filters: JobFilterInput): string {
+  const normalized = {
+    keyword: filters.keyword ? filters.keyword.trim().toLowerCase().replace(/\s+/g, ' ') : undefined,
+    city: filters.city ? filters.city.trim().toLowerCase() : undefined,
+    category: filters.category ?? undefined,
+    employmentType: filters.employmentType ?? undefined,
+    minPay: filters.minPay ?? undefined,
+    companyId: filters.companyId?.trim() || undefined,
+    limit: filters.limit ?? 20,
+    offset: filters.offset ?? 0,
+  };
+  return createHash('sha256').update(JSON.stringify(normalized)).digest('hex').slice(0, 16);
+}
 import { SmsGateway } from '../auth/sms.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { createActorAuthorizationContext } from '../auth/authorization-context.js';
@@ -154,7 +182,20 @@ export class JobsService {
     @Inject(UserRepository) private readonly userRepository: UserRepository,
     @Inject(SmsGateway) private readonly smsGateway: SmsGateway,
     @Inject(LocationRepository) private readonly locationRepository: LocationRepository,
+    @Optional() @Inject(CacheService) private readonly cacheService?: CacheService,
+    @Optional() @Inject(CacheInvalidationService) private readonly invalidation?: CacheInvalidationService,
   ) {}
+
+  private async invalidateJobCaches(publicSlug?: string | null): Promise<void> {
+    if (!this.cacheService?.isEnabled()) return;
+    if (publicSlug) {
+      const detailKey = buildCacheKey({ domain: 'job', version: 1, id: publicSlug });
+      await (this.invalidation
+        ? this.invalidation.invalidateKeys([detailKey])
+        : this.cacheService.del(detailKey));
+    }
+    await this.invalidation?.bumpNamespaceVersion('jobs');
+  }
 
   private async resolveLocationRefs(
     stateCode?: number | null,
@@ -206,34 +247,51 @@ export class JobsService {
     };
 
     await this.jobRepository.create(row);
+    await this.invalidateJobCaches(row.public_slug);
     return mapJobRowToRecord(row);
   }
 
   // ID-02: Public job list returns opaque slugs, no internal database or employer IDs
   async getJobs(filters: JobFilterInput): Promise<{ jobs: PublicJobRecord[]; total: number }> {
-    const { jobs: rows, total } = await this.jobRepository.findMany({
-      keyword: filters.keyword,
-      city: filters.city,
-      category: filters.category,
-      employmentType: filters.employmentType,
-      minPay: filters.minPay,
-      companyId: filters.companyId,
-      limit: filters.limit,
-      offset: filters.offset,
-    });
+    const loadFromDb = async (): Promise<{ jobs: PublicJobRecord[]; total: number }> => {
+      const { jobs: rows, total } = await this.jobRepository.findMany({
+        keyword: filters.keyword,
+        city: filters.city,
+        category: filters.category,
+        employmentType: filters.employmentType,
+        minPay: filters.minPay,
+        companyId: filters.companyId,
+        limit: filters.limit,
+        offset: filters.offset,
+      });
 
-    const publicJobs: PublicJobRecord[] = [];
-    for (const row of rows) {
-      const companySlug =
-        (row as unknown as { company_slug?: string }).company_slug ||
-        (row.employer_id ? (await this.profileRepository.findBusinessProfileByUserId(row.employer_id))?.public_slug : undefined);
-      publicJobs.push(mapJobRowToPublicRecord(row, companySlug));
+      const nowMs = Date.now();
+      const publishedRows = rows.filter(
+        (row) => row.is_active && (!row.expiry_date || new Date(row.expiry_date).getTime() > nowMs),
+      );
+
+      const publicJobs: PublicJobRecord[] = [];
+      for (const row of publishedRows) {
+        const companySlug =
+          (row as unknown as { company_slug?: string }).company_slug ||
+          (row.employer_id ? (await this.profileRepository.findBusinessProfileByUserId(row.employer_id))?.public_slug : undefined);
+        publicJobs.push(mapJobRowToPublicRecord(row, companySlug));
+      }
+
+      return {
+        jobs: publicJobs,
+        total,
+      };
+    };
+
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
+      return loadFromDb();
     }
 
-    return {
-      jobs: publicJobs,
-      total,
-    };
+    const ns = this.invalidation ? await this.invalidation.getNamespaceVersion('jobs') : 1;
+    const hash = buildNormalizedJobListHash(filters);
+    const key = buildCacheKey({ domain: 'jobs', version: ns, id: hash });
+    return this.cacheService.getOrSetSwr(key, JOB_LIST_TTL_SECONDS, JOB_LIST_SWR_SECONDS, loadFromDb);
   }
 
   // ID-02: Employer job list carries public_slug on each job record
@@ -244,12 +302,21 @@ export class JobsService {
 
   // ID-02: Public job details looked up exclusively by public_slug
   async getJobBySlug(slug: string): Promise<PublicJobRecord> {
-    const row = await this.jobRepository.findByPublicSlug(slug);
-    if (!row) {
-      throw new NotFoundException('Job not found');
+    const loadFromDb = async (): Promise<PublicJobRecord> => {
+      const row = await this.jobRepository.findByPublicSlug(slug);
+      if (!row || !row.is_active || (row.expiry_date && new Date(row.expiry_date).getTime() <= Date.now())) {
+        throw new NotFoundException('Job not found');
+      }
+      const bizProfile = await this.profileRepository.findBusinessProfileByUserId(row.employer_id);
+      return mapJobRowToPublicRecord(row, bizProfile?.public_slug);
+    };
+
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED')) {
+      return loadFromDb();
     }
-    const bizProfile = await this.profileRepository.findBusinessProfileByUserId(row.employer_id);
-    return mapJobRowToPublicRecord(row, bizProfile?.public_slug);
+
+    const key = buildCacheKey({ domain: 'job', version: 1, id: slug });
+    return this.cacheService.getOrSet(key, JOB_DETAIL_TTL_SECONDS, loadFromDb);
   }
 
   async getJobById(id: string): Promise<JobRecord> {
@@ -293,6 +360,7 @@ export class JobsService {
       updated_by: employerId,
     });
 
+    await this.invalidateJobCaches(updated?.public_slug ?? existing.public_slug);
     return mapJobRowToRecord(updated!);
   }
 
@@ -303,6 +371,7 @@ export class JobsService {
     }
     const ctx = createActorAuthorizationContext(employerId, role || 'employer');
     await this.jobRepository.softDeleteForTenant(ctx, jobId);
+    await this.invalidateJobCaches(existing.public_slug);
     return { success: true };
   }
 
@@ -315,7 +384,7 @@ export class JobsService {
     if (!jobRow) {
       throw new NotFoundException('Job not found');
     }
-    if (!jobRow.is_active) {
+    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
       throw new BadRequestException('Job is no longer active');
     }
     const jobId = jobRow.id;
@@ -510,6 +579,7 @@ export class JobsService {
       userRole,
     });
 
+    await this.invalidateJobCaches(result.job.public_slug);
     return {
       success: true,
       job: mapJobRowToRecord(result.job),
