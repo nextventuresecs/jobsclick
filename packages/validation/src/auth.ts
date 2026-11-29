@@ -97,9 +97,24 @@ export const BACKEND_TO_CLIENT_ROLE_MAP: Record<UserRole, ClientRole> = {
   admin: 'platform_admin',
 } as const;
 
+const LEGACY_TO_BACKEND_ROLE_MAP: Record<string, UserRole> = {
+  institution_admin: 'intermediary',
+  institution: 'intermediary',
+} as const;
+
+const LEGACY_TO_CLIENT_ROLE_MAP: Record<string, ClientRole> = {
+  institution: 'institution',
+  institution_admin: 'institution',
+  msme_dept: 'msme_dept',
+  platform_admin: 'platform_admin',
+} as const;
+
 export function toBackendRole(clientRole: ClientRole | string): UserRole {
   if (clientRole in CLIENT_TO_BACKEND_ROLE_MAP) {
     return CLIENT_TO_BACKEND_ROLE_MAP[clientRole as ClientRole];
+  }
+  if (clientRole in LEGACY_TO_BACKEND_ROLE_MAP) {
+    return LEGACY_TO_BACKEND_ROLE_MAP[clientRole]!;
   }
   if (
     clientRole === 'job_seeker' ||
@@ -117,8 +132,9 @@ export function toClientRole(backendRole: string): ClientRole {
   if (backendRole in BACKEND_TO_CLIENT_ROLE_MAP) {
     return BACKEND_TO_CLIENT_ROLE_MAP[backendRole as UserRole];
   }
-  if (backendRole === 'institution_admin') return 'institution';
-  if (backendRole === 'platform_admin') return 'platform_admin';
+  if (backendRole in LEGACY_TO_CLIENT_ROLE_MAP) {
+    return LEGACY_TO_CLIENT_ROLE_MAP[backendRole]!;
+  }
   return 'jobseeker';
 }
 
