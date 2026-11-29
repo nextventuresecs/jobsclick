@@ -583,11 +583,3 @@ export function createInviteWaveProcessor(
   const processor = new InviteProcessor(sharedRedis, customSupabase);
   return (job: Job<InviteWaveJobData>) => processor.process(job);
 }
-
-let lazyInviteProcessor: InviteProcessor | null = null;
-export const inviteWaveProcessor = (job: Job<InviteWaveJobData>) => {
-  if (!lazyInviteProcessor) {
-    lazyInviteProcessor = new InviteProcessor();
-  }
-  return lazyInviteProcessor.process(job);
-};
