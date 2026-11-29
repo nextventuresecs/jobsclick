@@ -384,7 +384,7 @@ export class JobsService {
     if (!jobRow) {
       throw new NotFoundException('Job not found');
     }
-    if (!jobRow.is_active) {
+    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
       throw new BadRequestException('Job is no longer active');
     }
     const jobId = jobRow.id;
