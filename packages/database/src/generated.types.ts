@@ -640,6 +640,52 @@ export type Database = {
           },
         ]
       }
+      dispatch_outbox: {
+        Row: {
+          aggregate_id: string
+          attempts: number
+          created_at: string
+          dispatched_at: string | null
+          id: string
+          last_error: string | null
+          max_attempts: number
+          next_attempt_at: string
+          payload: NonNullable<Json>
+          status: string
+          topic: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          aggregate_id: string
+          attempts?: number
+          created_at?: string
+          dispatched_at?: string | null
+          id?: string
+          last_error?: string | null
+          max_attempts?: number
+          next_attempt_at?: string
+          payload?: NonNullable<Json>
+          status?: string
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          aggregate_id?: string
+          attempts?: number
+          created_at?: string
+          dispatched_at?: string | null
+          id?: string
+          last_error?: string | null
+          max_attempts?: number
+          next_attempt_at?: string
+          payload?: NonNullable<Json>
+          status?: string
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       districts: {
         Row: {
           effective_from: string | null
@@ -1836,6 +1882,34 @@ export type Database = {
           },
         ]
       }
+      qstash_deliveries: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          locked_until: string | null
+          message_id: string
+          result: Json | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          locked_until?: string | null
+          message_id: string
+          result?: Json | null
+          status: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          locked_until?: string | null
+          message_id?: string
+          result?: Json | null
+          status?: string
+        }
+        Relationships: []
+      }
       resume_pdf_erasure: {
         Row: {
           completed_at: string | null
@@ -2085,6 +2159,21 @@ export type Database = {
           phone: string
         }[]
       }
+      claim_qstash_delivery: {
+        Args: { p_lock_seconds?: number; p_message_id: string }
+        Returns: {
+          cached_result: Json
+          claim_state: string
+        }[]
+      }
+      cleanup_qstash_deliveries: {
+        Args: { p_older_than_hours?: number }
+        Returns: number
+      }
+      complete_qstash_delivery: {
+        Args: { p_message_id: string; p_result: Json }
+        Returns: boolean
+      }
       generate_public_slug: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -2120,6 +2209,10 @@ export type Database = {
         Args: { p_batch_id: string; p_stale_minutes?: number }
         Returns: number
       }
+      release_qstash_delivery: {
+        Args: { p_message_id: string }
+        Returns: undefined
+      }
       rpc_apply_refund: {
         Args: {
           p_event_id?: string
@@ -2134,6 +2227,18 @@ export type Database = {
         Returns: Json
       }
       rpc_check_stuck_outbox: { Args: { p_minutes?: number }; Returns: number }
+      rpc_claim_dispatch_outbox: {
+        Args: { p_limit?: number }
+        Returns: {
+          aggregate_id: string
+          attempts: number
+          created_at: string
+          id: string
+          max_attempts: number
+          payload: Json
+          topic: string
+        }[]
+      }
       rpc_claim_outbox_batch: {
         Args: { p_limit?: number }
         Returns: {
@@ -2149,9 +2254,60 @@ export type Database = {
         Args: { p_inst: string; p_profile_ids: string[] }
         Returns: number
       }
+      rpc_complete_dispatch_outbox: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       rpc_complete_outbox: {
         Args: { p_attempts: number; p_done?: boolean; p_id: string }
         Returns: undefined
+      }
+      rpc_create_bulk_import_with_outbox: {
+        Args: {
+          p_batch_id: string
+          p_created_by: string
+          p_entity_type: string
+          p_institution_id?: string
+          p_source: string
+          p_storage_path: string
+          p_total_rows: number
+        }
+        Returns: string
+      }
+      rpc_create_invite_wave_with_outbox: {
+        Args: {
+          p_batch_id: string
+          p_cost_per_sms_inr: number
+          p_created_by: string
+          p_total_cost_inr: number
+          p_wave_id: string
+          p_wave_size: number
+        }
+        Returns: string
+      }
+      rpc_create_privacy_erasure_with_outbox: {
+        Args: { p_reason?: string; p_user_id: string }
+        Returns: {
+          created: boolean
+          outbox_id: string
+          reason: string
+          request_id: string
+          requested_at: string
+          status: string
+          user_id: string
+        }[]
+      }
+      rpc_dispatch_outbox_metrics: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          dead_count: number
+          oldest_pending_age_seconds: number
+          pending_count: number
+        }[]
+      }
+      rpc_fail_dispatch_outbox: {
+        Args: { p_error: string; p_id: string }
+        Returns: string
       }
       rpc_get_balance: { Args: { p_user_id: string }; Returns: number }
       rpc_issue_invoice: {
