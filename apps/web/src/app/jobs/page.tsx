@@ -15,12 +15,12 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
 import { SaveSearchAlertModal } from '../../components/jobs/SaveSearchAlertModal';
+import { JobsFilterPanel, type SectorGroup } from '../../components/jobs/JobsFilterPanel';
 import type { JobItem } from '../../data/sampleJobs';
 import { mapApiJobToJobItem, type ApiJobPayload } from '../../lib/job-mapper';
 
@@ -34,6 +34,35 @@ const CATEGORIES = [
   'technology', 'manufacturing', 'sales_operations',
   'logistics_supply', 'creative_services', 'healthcare_services',
 ] as const;
+
+type CoreCategory = (typeof CATEGORIES)[number];
+
+const EXTENDED_SECTORS = {
+  finance_banking: { label: 'Banking, Finance & Insurance', parent: 'sales_operations' },
+  accounting_audit: { label: 'Accounting, Audit & Taxation', parent: 'sales_operations' },
+  hr_admin: { label: 'Human Resources & Administration', parent: 'sales_operations' },
+  bpo_support: { label: 'BPO, Call Centre & Customer Support', parent: 'sales_operations' },
+  retail_ecommerce: { label: 'Retail, Store Ops & E-Commerce', parent: 'sales_operations' },
+  construction_infra: { label: 'Construction, Civil & Real Estate', parent: 'manufacturing' },
+  automotive_ev: { label: 'Automotive, EV & Maintenance', parent: 'manufacturing' },
+  telecom_networking: { label: 'Telecom, Hardware & Networking', parent: 'technology' },
+  education_training: { label: 'Education, Training & EdTech', parent: 'creative_services' },
+  media_marketing: { label: 'Digital Marketing, Media & PR', parent: 'creative_services' },
+  hospitality_travel: { label: 'Hospitality, Food & Travel', parent: 'healthcare_services' },
+  pharma_biotech: { label: 'Pharma, Biotech & Diagnostics', parent: 'healthcare_services' },
+  agriculture_agritech: { label: 'Agriculture, Dairy & AgriTech', parent: 'logistics_supply' },
+} as const satisfies Record<string, { readonly label: string; readonly parent: CoreCategory }>;
+
+type ExtendedSectorKey = keyof typeof EXTENDED_SECTORS;
+
+function isCoreCategory(value: string): value is CoreCategory {
+  return (CATEGORIES as readonly string[]).includes(value);
+}
+
+function isExtendedSector(value: string): value is ExtendedSectorKey {
+  return Object.prototype.hasOwnProperty.call(EXTENDED_SECTORS, value);
+}
+
 const EMPLOYMENT_LABELS = {
   'Full-time': 'fullTime',
   'Part-time': 'partTime',
@@ -45,7 +74,6 @@ const MIN_PAY_CHOICES = [10000, 20000, 35000];
 const PAGE_SIZE = 20;
 const focusClass = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
 const fieldClass = 'min-h-12 w-full min-w-0 rounded-xl border border-surface-border bg-white px-3.5 text-base text-charcoal placeholder:text-gray-muted motion-safe:transition-colors focus-visible:border-brand-orange ' + focusClass;
-const selectClass = 'h-12 w-full min-w-0 cursor-pointer rounded-xl border border-surface-border bg-surface-muted px-3.5 py-0 text-sm font-medium leading-[46px] text-charcoal motion-safe:transition-colors hover:border-gray-300 focus-visible:border-brand-orange focus-visible:bg-white ' + focusClass;
 
 function param(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
@@ -63,7 +91,13 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
   const date = new Intl.DateTimeFormat(locale + '-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
   const keyword = param(resolvedSearchParams?.keyword);
   const city = param(resolvedSearchParams?.city);
-  const category = CATEGORIES.find((key) => key === param(resolvedSearchParams?.category)) ?? '';
+  const rawCategory = param(resolvedSearchParams?.category);
+  const category = isCoreCategory(rawCategory) || isExtendedSector(rawCategory) ? rawCategory : '';
+  const apiCategory = isCoreCategory(category)
+    ? category
+    : isExtendedSector(category)
+      ? EXTENDED_SECTORS[category].parent
+      : '';
   const type = employmentTypeSchema.safeParse(param(resolvedSearchParams?.employmentType));
   const employmentType = type.success ? type.data : '';
   const rawPay = Number(param(resolvedSearchParams?.minPay));
@@ -73,6 +107,49 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
   const offset = (pageNumber - 1) * PAGE_SIZE;
   const filters = { keyword, city, category, employmentType, minPay: minPay ? String(minPay) : '' };
   const active = Object.values(filters).some(Boolean);
+  const activeFilterCount = [category, employmentType, filters.minPay].filter(Boolean).length;
+  const sectorGroups: readonly SectorGroup[] = [
+    {
+      label: 'Core MSME & Tech Sectors',
+      options: CATEGORIES.map((key) => ({ value: key, label: categoryT(key) })),
+    },
+    {
+      label: 'Banking, Corporate & Support',
+      options: [
+        { value: 'finance_banking', label: EXTENDED_SECTORS.finance_banking.label },
+        { value: 'accounting_audit', label: EXTENDED_SECTORS.accounting_audit.label },
+        { value: 'hr_admin', label: EXTENDED_SECTORS.hr_admin.label },
+        { value: 'bpo_support', label: EXTENDED_SECTORS.bpo_support.label },
+        { value: 'retail_ecommerce', label: EXTENDED_SECTORS.retail_ecommerce.label },
+      ],
+    },
+    {
+      label: 'Engineering, Services & Growth',
+      options: [
+        { value: 'construction_infra', label: EXTENDED_SECTORS.construction_infra.label },
+        { value: 'automotive_ev', label: EXTENDED_SECTORS.automotive_ev.label },
+        { value: 'telecom_networking', label: EXTENDED_SECTORS.telecom_networking.label },
+        { value: 'education_training', label: EXTENDED_SECTORS.education_training.label },
+        { value: 'media_marketing', label: EXTENDED_SECTORS.media_marketing.label },
+        { value: 'hospitality_travel', label: EXTENDED_SECTORS.hospitality_travel.label },
+        { value: 'pharma_biotech', label: EXTENDED_SECTORS.pharma_biotech.label },
+        { value: 'agriculture_agritech', label: EXTENDED_SECTORS.agriculture_agritech.label },
+      ],
+    },
+  ];
+  const employmentOptions = Object.entries(EMPLOYMENT_LABELS).map(([value, labelKey]) => ({
+    value,
+    label: t(labelKey),
+  }));
+  const minPayOptions = [
+    ...(minPay > 0 && !MIN_PAY_CHOICES.includes(minPay)
+      ? [{ value: String(minPay), label: t('payFrom', { min: number.format(minPay) }) }]
+      : []),
+    ...MIN_PAY_CHOICES.map((value) => ({
+      value: String(value),
+      label: t('payFrom', { min: number.format(value) }),
+    })),
+  ];
   const href = (values: Record<string, string | number>) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(values)) {
@@ -88,7 +165,7 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
     const query = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
     if (keyword) query.set('keyword', keyword);
     if (city) query.set('city', city);
-    if (category) query.set('category', category);
+    if (apiCategory) query.set('category', apiCategory);
     if (employmentType) query.set('employmentType', employmentType);
     if (minPay) query.set('minPay', String(minPay));
     const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
@@ -112,10 +189,16 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
     jobs = null;
   }
 
+  const categoryLabel = isCoreCategory(category)
+    ? categoryT(category)
+    : isExtendedSector(category)
+      ? EXTENDED_SECTORS[category].label
+      : '';
+
   const activeFilters = [
     { key: 'keyword', label: keyword },
     { key: 'city', label: city },
-    { key: 'category', label: category ? categoryT(category) : '' },
+    { key: 'category', label: categoryLabel },
     { key: 'employmentType', label: employmentType ? t('selectedType', { type: t(EMPLOYMENT_LABELS[employmentType]) }) : '' },
     { key: 'minPay', label: minPay ? t('payFrom', { min: number.format(minPay) }) : '' },
   ];
@@ -200,98 +283,26 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
               </Button>
             </div>
 
-            <fieldset className="border-t border-surface-border pt-4">
-              <legend className="sr-only">{t('filterLabel')}</legend>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-gray-text">
-                  <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 text-brand-orange" />
-                  <span>{t('filterLabel')}</span>
-                </div>
-                {active && (
-                  <Link
-                    href={jobsPath}
-                    className={'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-brand-orange hover:bg-brand-orange-subtle ' + focusClass}
-                  >
-                    <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-                    {t('resetFilters')}
-                  </Link>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
-                <div>
-                  <label htmlFor="jobs-category" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
-                    {t('sectorsLabel').replace(/:$/, '')}
-                  </label>
-                  <select id="jobs-category" name="category" defaultValue={category} className={selectClass}>
-                    <option value="">{t('allCategories')}</option>
-                    {CATEGORIES.map((key) => <option key={key} value={key}>{categoryT(key)}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="jobs-type" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
-                    {t('jobTypeLabel').replace(/:$/, '')}
-                  </label>
-                  <select id="jobs-type" name="employmentType" defaultValue={employmentType} className={selectClass}>
-                    <option value="">{t('allTypes')}</option>
-                    {Object.entries(EMPLOYMENT_LABELS).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="jobs-pay" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
-                    {t('minimumPay')}
-                  </label>
-                  <select id="jobs-pay" name="minPay" defaultValue={filters.minPay} className={selectClass}>
-                    <option value="">{t('anyPay')}</option>
-                    {minPay > 0 && !MIN_PAY_CHOICES.includes(minPay) && <option value={minPay}>{t('payFrom', { min: number.format(minPay) })}</option>}
-                    {MIN_PAY_CHOICES.map((value) => <option key={value} value={value}>{t('payFrom', { min: number.format(value) })}</option>)}
-                  </select>
-                </div>
-                <button
-                  type="submit"
-                  className={
-                    'inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-charcoal-dark px-5 text-sm font-semibold text-white shadow-xs motion-safe:transition-colors hover:bg-black lg:w-auto ' +
-                    focusClass
-                  }
-                >
-                  {t('applyFilters')}
-                </button>
-              </div>
-            </fieldset>
-
-            {/* Quick Sector Pills (consistent with Home & Institutions) */}
-            <div className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-3.5">
-              <Link
-                href={href({ ...filters, category: '' })}
-                className={`inline-flex min-h-10 items-center rounded-full px-3.5 text-xs font-semibold motion-safe:transition-colors ${focusClass} ${
-                  !category
-                    ? 'bg-brand-orange text-white shadow-xs'
-                    : 'bg-gray-soft text-charcoal hover:bg-gray-light'
-                }`}
-              >
-                {t('allCategories')}
-              </Link>
-              {CATEGORIES.map((key) => {
-                const isSelected = category === key;
-                const theme = CATEGORY_CONFIGS[key];
-                return (
-                  <Link
-                    key={key}
-                    href={href({ ...filters, category: isSelected ? '' : key })}
-                    className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium motion-safe:transition-colors ${focusClass} ${
-                      isSelected
-                        ? 'border-brand-orange bg-brand-orange text-white shadow-xs'
-                        : 'border-surface-border bg-surface-muted text-charcoal hover:border-brand-orange/40 hover:bg-brand-orange-subtle'
-                    }`}
-                  >
-                    <span aria-hidden="true" className={isSelected ? 'text-white' : theme.text}>
-                      {theme.icon}
-                    </span>
-                    <span>{categoryT(key)}</span>
-                  </Link>
-                );
-              })}
-            </div>
+            <JobsFilterPanel
+              filterLabel={t('filterLabel')}
+              sectorsLabel={t('sectorsLabel').replace(/:$/, '')}
+              allCategoriesLabel={t('allCategories')}
+              jobTypeLabel={t('jobTypeLabel').replace(/:$/, '')}
+              allTypesLabel={t('allTypes')}
+              minimumPayLabel={t('minimumPay')}
+              anyPayLabel={t('anyPay')}
+              applyFiltersLabel={t('applyFilters')}
+              resetFiltersLabel={t('resetFilters')}
+              jobsPath={jobsPath}
+              selectedCategory={category}
+              selectedEmploymentType={employmentType}
+              selectedMinPay={filters.minPay}
+              activeFilterCount={activeFilterCount}
+              hasActiveSearchOrFilter={active}
+              sectorGroups={sectorGroups}
+              employmentOptions={employmentOptions}
+              minPayOptions={minPayOptions}
+            />
           </form>
         </div>
       </section>
