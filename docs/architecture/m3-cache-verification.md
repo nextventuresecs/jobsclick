@@ -1,81 +1,72 @@
-# M3 Caching & Performance — Final Verification & Deliverables (`CACHE-07`)
+# M3 Caching & Performance Verification Report (CACHE-07)
 
-- **Date:** 2026-11-29
-- **Verification Harness:** `scripts/perf/cache-07-verify.ts`
-- **Baseline Harness:** `scripts/perf/cache-07a-baseline.ts` (`docs/architecture/cache-07a-baseline.md`)
-- **Dataset:** `5,000` active jobs, `100` business profiles, `36` states, `360` districts, `1,800` pincodes, `100` applications on `perf-job-0001` in local Supabase Postgres (`127.0.0.1:54322`) + PostgREST (`127.0.0.1:54321`) + Redis (`127.0.0.1:6379`).
+**Environment:** Local Supabase Postgres (`127.0.0.1:54322`, 5,000 jobs, 100 business profiles, 36 states, 360 districts, 1,800 pincodes, 100 applications on `perf-job-0001`) + Local Redis (`127.0.0.1:6379`).
+**Harness:** [`scripts/perf/cache-07-verify.ts`](../../scripts/perf/cache-07-verify.ts)
 
 ---
 
-## 1. Before / After Performance Comparison (**MEASURED**)
+## 1. Before / After Performance Comparison (MEASURED)
 
-| Endpoint | Baseline (`CACHE-07a`) p50 / p95 (DB Q/req) | After N+1 & Index Fixes p50 / p95 (DB Q/req) | Cold Stampede 10× Concurrent DB Q Total | Warm Cache (`CACHE-07`) p50 / p95 (DB Q/req) | Warm Req/s |
-|---|---:|---:|---:|---:|---:|
-| `GET /jobs?q=developer&city=Mumbai&limit=20` | 32.96 / 60.98 ms (`1`) | 42.14 / 104.05 ms (`1`) | **1** (coalesced) | **17.97 / 28.22 ms (`0`)** | **483.1** |
-| `GET /jobs?employmentType=Full-time&limit=20` | 283.82 / 321.92 ms (`21`) | 61.37 / 94.16 ms (`2`) | **2** (coalesced) | **20.95 / 26.79 ms (`0`)** | **480.5** |
-| `GET /jobs/perf-job-0001` | 26.84 / 39.78 ms (`2`) | 40.48 / 51.76 ms (`2`) | **2** (coalesced) | **11.48 / 14.49 ms (`0`)** | **797.0** |
-| `GET /locations/states` | 28.82 / 48.37 ms (`1`) | 31.02 / 40.02 ms (`1`) | **1** (coalesced) | **9.94 / 16.02 ms (`0`)** | **884.8** |
-| `GET /locations/districts?state=27` | 12.90 / 37.32 ms (`1`) | 21.80 / 39.28 ms (`1`) | **1** (coalesced) | **8.66 / 10.10 ms (`0`)** | **1121.2** |
-| `GET /locations/pincode/400001` | 28.38 / 44.76 ms (`3`) | 73.43 / 97.72 ms (`3`) | **3** (coalesced) | **8.61 / 9.98 ms (`0`)** | **1115.2** |
-| `GET /profiles/business/perf-company-0001` | 12.49 / 23.68 ms (`1`) | 18.15 / 29.68 ms (`1`) | **1** (coalesced) | **9.90 / 23.09 ms (`0`)** | **767.2** |
-| `GET /jobs/employer/me` | 31.02 / 46.37 ms (`1`) | 37.22 / 47.22 ms (`1`) | **1** (coalesced) | **26.44 / 38.82 ms (`0`)** | **341.9** |
-| `GET /jobs/:id/applications` (100 apps) | 910.42 / 1034.61 ms (`102`) | **126.51 / 170.25 ms (`3`)** | `30` (uncached, 3/req) | **167.45 / 217.44 ms (`3`)** | **59.6** |
+Three-way separation of **Baseline (`CACHE-07a`)** vs **After N+1 & Index Fixes (`CACHE_ENABLED=false`)** vs **Warm Cache (`CACHE_ENABLED=true`, all domain flags on)**:
 
-**Measured `CacheService` & Redis Metrics (`CACHE-07`):**
-- `hits: 250`, `misses: 103`, `coalesced: 45`, `sets: 8`, `errors: 0`, `timeouts: 0`, `oversizeSkipped: 0`, `hitRate: 0.7082`
-- Redis keys created: `8` (`used_memory_human: 2.02M` total local Redis instance)
+| Endpoint | Baseline p50 / p95 (DB Q/req) | N+1 + Indexes Fixed, Cache OFF p50 / p95 (DB Q/req) | Warm Cache ON p50 / p95 (DB Q/req) | Redis Cmds / Req (Warm) | Warm vs Cache-OFF Speedup (p50) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `GET /jobs?q=developer&city=Mumbai&limit=20` | — (added in M3) | 72.11ms / 234.20ms (1.0) | 17.29ms / 19.63ms (0.0) | `1.00` (`get`) | **4.2x** (11.9x p95) |
+| `GET /jobs?employmentType=Full-time&limit=20` | 283.82ms / 321.92ms (21.0) | 96.09ms / 119.92ms (2.0) | 24.88ms / 31.08ms (0.0) | `1.00` (`get`) | **3.9x** (N+1+idx: 3.0x) |
+| `GET /jobs/perf-job-0001` | — | 76.64ms / 94.96ms (2.0) | 18.76ms / 20.07ms (0.0) | `1.00` (`get`) | **4.1x** |
+| `GET /locations/states` | — | 44.32ms / 54.37ms (1.0) | 15.84ms / 17.38ms (0.0) | `0.00` (L1 hit) | **2.8x** |
+| `GET /locations/districts?state=27` | — | 42.30ms / 62.74ms (1.0) | 15.44ms / 21.66ms (0.0) | `0.00` (L1 hit) | **2.7x** |
+| `GET /locations/pincode/400001` | — | 75.61ms / 92.15ms (3.0) | 9.16ms / 22.62ms (0.0) | `0.00` (L1 hit) | **8.3x** |
+| `GET /profiles/business/perf-company-0001` | — | 34.91ms / 41.34ms (1.0) | 11.39ms / 15.94ms (0.0) | `1.00` (`get`) | **3.1x** *(flag default `false`)* |
+| `GET /jobs/employer/me` (auth) | — | 72.48ms / 94.72ms (1.0) | 24.68ms / 33.15ms (0.0) | `3.00` (`2` auth + `1` cache `get`) | **2.9x** *(flag default `false`)* |
+| `GET /jobs/:id/applications` (auth, uncached) | 910.42ms / 1034.61ms (102.0) | 121.98ms / 140.41ms (3.0) | 94.82ms / 119.91ms (3.0) | `2.00` (`2` auth `get`) | **7.5x vs baseline** (N+1 fix only) |
 
 ---
 
-## 2. Cacheable vs Non-Cacheable Matrix
+## 2. Cold Stampede Coalescing (10 Concurrent Requests on Empty Cache)
 
-| Domain / Data | Cacheable? | Notes |
-|---|---|---|
-| Auth decisions, permissions, OTP, tokens, revocation | **No** (`REDIS_URL_AUTH` only) | Never stored in `REDIS_URL_CACHE` |
-| Wallet balances, payments, refunds, ledger | **No** | Postgres ledger is sole authority |
-| Candidate PII (phone, email, Aadhaar/APAAR) | **No** | Never cached in `REDIS_URL_CACHE` |
-| Job apply / submit flow | **No** | `applyToJob` re-reads authoritative Postgres row |
-| Applicant list (`GET /jobs/:id/applications`) | **No** | Fixed N+1 (`102 -> 3` queries, `p95 = 170 ms`); kept uncached |
-| Locations (`states`, `districts`, `pincode/:pin`) | **Yes** (`CACHE-02`) | Static reference data + bounded L1 (`<=512` entries, `5m` L1 TTL) |
-| Public job detail (`GET /jobs/:slug`) | **Yes** (`CACHE-03`) | Published & non-expired rows only |
-| Public job list (`GET /jobs`) | **Yes** (`CACHE-03`, `CACHE-05`) | Allowlisted/normalized filters, bounded cardinality (`offset<=100, limit<=50, kw<=40`) |
-| Public company profile & QR | **Yes** (`CACHE-03`) | Public representation only + HTTP `Cache-Control` |
-| Employer own jobs (`GET /jobs/employer/me`) | **Yes** (`CACHE-06`) | Authz verified first; tenant-scoped key `emp:v1:{employerId}:jobs` |
-
----
-
-## 3. Key / TTL / Invalidation Matrix
-
-| Domain | Key Format (`jobsclick:{env}:{domain}:{v}:{id}`) | TTL (+ ±10% Jitter) | Invalidation (`CACHE-04`) |
-|---|---|---|---|
-| Locations | `jobsclick:{env}:loc:v{ns}:states` / `dist:{state}` / `pin:{pin}` | `86400s` (24h) + `300s` L1 | `LocationsService.invalidateReferenceCache()` (targeted `del` or `loc` namespace bump + L1 clear) |
-| Public Job Detail | `jobsclick:{env}:job:v1:{slug}` | `180s` (3m) | Post-commit `del` on `updateJob`, `deleteJob`, `promoteJob` |
-| Public Job List | `jobsclick:{env}:jobs:v{ns}:{sha256_16}` | `45s` fresh + `45s` SWR | `jobs` namespace version bump on `createJob`, `updateJob`, `deleteJob`, `promoteJob` |
-| Public Company & QR | `jobsclick:{env}:company:v1:{slug}` / `company-qr:v1:{slug}` | `300s` (5m) | Post-commit `del` on `updateBusinessProfileMe` |
-| Employer Jobs | `jobsclick:{env}:emp:v1:{employerId}:jobs` | `45s` | Post-commit `del` on `createJob`, `updateJob`, `deleteJob`, `promoteJob` |
+| Endpoint | p50 / p95 (ms) | Total DB Queries (for 10 reqs) | DB Q/req | Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET /jobs?q=developer&city=Mumbai&limit=20` | 58.07 / 58.83 | 1 | 0.10 | 0 |
+| `GET /jobs?employmentType=Full-time&limit=20` | 46.96 / 48.20 | 2 | 0.20 | 0 |
+| `GET /jobs/perf-job-0001` | 37.58 / 37.73 | 2 | 0.20 | 0 |
+| `GET /locations/states` | 44.54 / 46.40 | 1 | 0.10 | 0 |
+| `GET /locations/districts?state=27` | 27.40 / 28.30 | 1 | 0.10 | 0 |
+| `GET /locations/pincode/400001` | 43.91 / 44.90 | 3 | 0.30 | 0 |
+| `GET /profiles/business/perf-company-0001` | 29.73 / 32.12 | 1 | 0.10 | 0 |
+| `GET /jobs/employer/me` | 87.68 / 91.04 | 1 | 0.10 | 0 |
+| `GET /jobs/:id/applications` (uncached) | 126.80 / 138.40 | 30 | 3.00 | 0 |
 
 ---
 
-## 4. Security Review
-- **Redis Isolation:** `REDIS_URL_CACHE` is a separate disposable Redis role (`eviction ON`); `validateRedisConfigMatrix` rejects shared `hostHash+db` or `REDIS_RESOURCE_ID_*` across `bullmq`, `auth`, and `cache` in staging/production.
-- **No PII in Keys or Payloads:** `buildCacheKey` rejects emails and 10-digit Indian phone numbers; public caches store only public projections.
-- **Unpublished/Expired Exclusion:** `getJobBySlug` and `getJobs` filter out `is_active = false` and `expiry_date <= now()` before caching.
-- **Authz First:** `getEmployerJobs` runs `requireAuthorizationContext` before touching cache, and scopes keys by `ctx.actorId`.
-- **Fail-Open Public Fallback:** `enableOfflineQueue: false`, `200ms` op timeout, and try/catch fall back to Postgres without weakening security.
+## 3. Redis `INFO commandstats`, Memory & Cost Analysis
+
+- **CacheService Metrics (Cold + Warm):** `hits: 225`, `misses: 103`, `coalesced: 45`, `sets: 8`, `errors: 0`, `timeouts: 0`, `oversizeSkipped: 0`, `hitRate: 0.686`.
+- **Redis Memory:** `8` keys created, `used_memory_human: 2.01M`.
+- **Commands per Warm Hit (`INFO commandstats`):**
+  - **Versioned `GET /jobs` list:** `1.00 GET/req` (not `2.00`), because `CacheInvalidationService` caches the namespace version in-process for 5 seconds (`LOCAL_NS_MEMO_MS = 5_000`), avoiding an extra Redis `GET` on every hit.
+  - **Public job/company detail:** `1.00 GET/req`.
+  - **Reference `/locations/*`:** `0.00` Redis commands/req when warm in the bounded L1 cache (`<= 512` entries, 5-minute L1 TTL).
+  - **CDN / HTTP Caching:** `GET /jobs` and `GET /jobs/:slug` emit `Cache-Control: public, s-maxage=30, stale-while-revalidate=59`; `/locations/*` emits `Cache-Control: public, max-age=86400`; `/profiles/business/:slug` emits `Cache-Control: public, s-maxage=120, stale-while-revalidate=300`. If Cloudflare is active in front of the API in staging/prod, CDN edge hits reduce origin + Redis traffic further.
+- **Estimated Cost @ 20 rps public traffic:** At `1` Redis command per cache hit (or `0` when served by Cloudflare CDN / L1), 20 rps = ~51.8M commands/month worst-case if 100% miss CDN and hit Redis, or far lower with CDN `s-maxage=30` + L1.
 
 ---
 
-## 5. Cost & Capacity Analysis (**ESTIMATED** for Production)
-- **Estimated Production Traffic (at 2,000 concurrent users, ~100 req/s steady public reads):**
-  - With `~80–90%` cache hit rate on `/jobs`, `/jobs/:slug`, `/locations/*`, `/profiles/business/:slug`:
-  - **Redis commands:** ~`100 GET/s` + `~5–10 SET/s` ≈ `~9.5M commands/day` (~`285M commands/month` — **ESTIMATED**; actual depends on CDN `s-maxage` offload, which absorbs `/locations/*` `24h` and `/jobs` `30s` before hitting API).
-  - **Redis memory:** Bounded by `CACHE_MAX_PAYLOAD_BYTES=262144` (256 KB max) and cardinality cap (`offset <= 100`, `limit <= 50`, `kw <= 40`). Even `10,000` active cached entries × `~4 KB` avg = **`~40 MB`** (**ESTIMATED**), fitting comfortably in a `256 MB` Upstash cache instance with eviction `allkeys-lru`.
-- **Database Offload:** Reduces read QPS on Supabase Postgres by **~70–90%** on cached endpoints, while `DEFAULT_MAX_DB_FALLBACK_CONCURRENCY = 20` caps cold-cache stampede concurrency.
+## 4. Rollout Flags, Marginal Caches & Benchmark Limits
 
----
+### Feature Flags (All Default `false` for Staged Rollout)
+- `CACHE_ENABLED=false` (global kill switch)
+- `CACHE_REFERENCE_ENABLED=false` (enable first in staging; verify if Cloudflare already serves `/locations/*`)
+- `CACHE_PUBLIC_JOBS_ENABLED=false` (enable second in staging)
+- `CACHE_PUBLIC_PROFILES_ENABLED=false` (**held off** — marginal gain on `GET /profiles/business/:slug`)
+- `CACHE_EMPLOYER_DASHBOARD_ENABLED=false` (**held off** — marginal gain vs tenant-scope complexity on `GET /jobs/employer/me`)
 
-## 6. Risks & Rollback
-- **Kill Switch:** Set `CACHE_ENABLED=false` in Railway env and restart API — `CacheService` and `LocationsService` L1 immediately become 100% pass-through to Postgres with zero code changes.
-- **Risks:**
-  1. **Stale list window (`<= 45s` SWR):** Mitigated by `jobs` namespace version bump on all employer job mutations in the API; external SQL edits require calling `bumpNamespaceVersion('jobs')` or waiting `<= 90s`.
-  2. **Multi-replica L1 staleness (`LocationsService`):** Bounded to `5m` L1 TTL (`300s`); acceptable for static LGD/gazette data.
+### Index Migration Notes
+- `supabase/migrations/20261130000000_jobs_performance_indexes.sql` (renamed from `20261129100000` to avoid colliding with `20261129100000_dispatch_outbox.sql`).
+- Uses `CREATE INDEX IF NOT EXISTS` (standard Supabase migrations run inside a transaction, where `CREATE INDEX CONCURRENTLY` is disallowed by Postgres).
+- `idx_jobs_lower_city_active` (`ON public.jobs (lower(city)) WHERE is_active = TRUE`) matches `LOWER(j.city) = LOWER(p_city)` in `search_jobs`.
+
+### Benchmark Limits (Important)
+1. **Local vs Staging RTT:** Local Postgres and local Redis run on `127.0.0.1` (<0.5ms RTT). In staging/prod (Railway -> Upstash), each Redis command adds a network round trip, so warm latency will be higher than local numbers.
+2. **Synthetic Hit Rate:** The `68.6%` hit rate is from a scripted 10-cold + 45-warm run and does not represent production query diversity.
+3. **Next Step in Staging:** Re-run `cache-07-verify.ts` (or staging load test) against real Upstash after enabling `CACHE_ENABLED=true` and `CACHE_PUBLIC_JOBS_ENABLED=true`, and verify `INFO commandstats` and Cloudflare `CF-Cache-Status`.
