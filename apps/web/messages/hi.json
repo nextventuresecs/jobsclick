@@ -533,7 +533,12 @@
     "scanToVerify": "आधिकारिक पोर्टल पर उम्मीदवार क्रेडेंशियल सत्यापित करने हेतु स्कैन करें",
     "toastProfileSaved": "प्रोफ़ाइल सहेजी गई",
     "toastProfileSavedDesc": "आपकी उम्मीदवार प्रोफ़ाइल और ट्रेड प्रमाणपत्र अद्यतित हैं।",
-    "toastValidationError": "सत्यापन त्रुटि"
+    "toastValidationError": "सत्यापन त्रुटि",
+    "sponsoredBadge": "प्रायोजित छात्र • 0 क्रेडिट",
+    "sponsoredCardTitle": "संस्थागत प्रायोजन सक्रिय है",
+    "sponsoredCardDesc": "आपके आवेदन {institution} द्वारा बिना किसी क्रेडिट कटौती के प्रायोजित हैं।",
+    "sponsoredValidUntil": "{date} तक मान्य",
+    "sponsoredZeroCreditBadge": "0 क्रेडिट / आवेदन"
   },
   "EmployerWorkspace": {
     "title": "एमएसएमई नियोक्ता पोर्टल",
@@ -1140,5 +1145,10 @@
     "errorUnauthenticated": "खाता मिटाने का अनुरोध करने के लिए कृपया साइन इन करें।",
     "errorGeneric": "हम आपका अनुरोध नहीं भेज सके। कृपया पुनः प्रयास करें।",
     "retry": "पुनः प्रयास करें"
+  },
+  "JobsApply": {
+    "costSponsored": "0 क्रेडिट • {institution} द्वारा प्रायोजित",
+    "costStandard": "आवेदन शुल्क: 1 क्रेडिट",
+    "yourInstitution": "आपका संस्थान"
   }
 }

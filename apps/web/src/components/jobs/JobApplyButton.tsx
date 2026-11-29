@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import { Button } from '@indian-job-portal/ui';
-import { CheckCircle2, Send } from 'lucide-react';
+import { CheckCircle2, Send, ShieldCheck } from 'lucide-react';
 
 export interface JobApplyButtonProps {
   readonly jobId: string;
@@ -26,9 +27,50 @@ export function JobApplyButton({
   label = 'Apply Now',
   hasAlreadyApplied = false,
 }: JobApplyButtonProps) {
+  const tApply = useTranslations('JobsApply');
   const { currentUserRole, isAuthenticated, openAuthModal, addToast } = useApp();
   const [hasApplied, setHasApplied] = useState(hasAlreadyApplied);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sponsorshipInfo, setSponsorshipInfo] = useState<{
+    loaded: boolean;
+    isSponsored: boolean;
+    institution: string | null;
+  }>({ loaded: false, isSponsored: false, institution: null });
+
+  useEffect(() => {
+    if (!isAuthenticated || currentUserRole !== 'jobseeker') {
+      setSponsorshipInfo({ loaded: false, isSponsored: false, institution: null });
+      return;
+    }
+
+    let active = true;
+    fetch('/api/bff/profiles/seeker/me', {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setSponsorshipInfo({
+          loaded: true,
+          isSponsored: Boolean(data.isSponsored),
+          institution:
+            typeof data.sponsoredByInstitution === 'string' && data.sponsoredByInstitution.trim()
+              ? data.sponsoredByInstitution
+              : typeof data.enrolledViaInstitution === 'string' && data.enrolledViaInstitution.trim()
+                ? data.enrolledViaInstitution
+                : null,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setSponsorshipInfo((prev) => ({ ...prev, loaded: true }));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, currentUserRole]);
 
   const handleApply = async () => {
     if (!isAuthenticated) {
@@ -107,22 +149,45 @@ export function JobApplyButton({
   }
 
   return (
-    <Button
-      type="button"
-      variant="primary"
-      size={size}
-      disabled={isSubmitting}
-      onClick={handleApply}
-      className={`font-bold shadow-sm inline-flex items-center gap-2 ${className}`}
-    >
-      {isSubmitting ? (
-        <span>Submitting...</span>
-      ) : (
-        <>
-          <Send className="w-4 h-4" />
-          <span>{label}</span>
-        </>
+    <div className="space-y-1.5">
+      <Button
+        type="button"
+        variant="primary"
+        size={size}
+        disabled={isSubmitting}
+        onClick={handleApply}
+        className={`font-bold shadow-sm inline-flex items-center gap-2 ${className}`}
+      >
+        {isSubmitting ? (
+          <span>Submitting...</span>
+        ) : (
+          <>
+            <Send className="w-4 h-4" />
+            <span>{label}</span>
+          </>
+        )}
+      </Button>
+      {sponsorshipInfo.loaded && (
+        <p
+          data-testid="apply-cost-summary"
+          className={`flex items-center justify-center gap-1.5 text-xs font-medium ${
+            sponsorshipInfo.isSponsored ? 'text-emerald-700' : 'text-gray-600'
+          }`}
+        >
+          {sponsorshipInfo.isSponsored ? (
+            <>
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>
+                {tApply('costSponsored', {
+                  institution: sponsorshipInfo.institution || tApply('yourInstitution'),
+                })}
+              </span>
+            </>
+          ) : (
+            <span>{tApply('costStandard')}</span>
+          )}
+        </p>
       )}
-    </Button>
+    </div>
   );
 }

@@ -43,6 +43,10 @@ export interface SeekerProfileData {
   readonly dpdpConsentGiven: boolean;
   readonly isOnboardingComplete: boolean;
   readonly enrolledViaInstitution?: string;
+  readonly isSponsored?: boolean;
+  readonly sponsorshipId?: string | null;
+  readonly sponsorshipExpiresAt?: string | null;
+  readonly sponsoredByInstitution?: string | null;
 }
 
 export interface ApplicationData {

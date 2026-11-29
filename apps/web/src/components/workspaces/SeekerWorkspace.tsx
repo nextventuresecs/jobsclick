@@ -79,6 +79,9 @@ export function SeekerWorkspace() {
           myApplications={myApplications}
           recommendedJobs={recommendedJobs}
           onNavigateToApplications={() => setActiveTab('applications')}
+          isSponsored={profile.isSponsored}
+          sponsoredByInstitution={profile.sponsoredByInstitution ?? profile.enrolledViaInstitution ?? null}
+          sponsorshipExpiresAt={profile.sponsorshipExpiresAt ?? null}
         />
       )}
 

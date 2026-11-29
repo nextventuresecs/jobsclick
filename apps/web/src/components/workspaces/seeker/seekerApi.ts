@@ -59,6 +59,13 @@ export async function fetchSeekerProfile(
       dpdpConsentGiven: data.dpdpConsentGiven,
       completionPercentage: data.completenessScore,
       isOnboardingComplete: true,
+      enrolledViaInstitution:
+        data.enrolledViaInstitution ??
+        (data.seekerType === 'student' ? data.institution : undefined),
+      isSponsored: Boolean(data.isSponsored),
+      sponsorshipId: data.sponsorshipId ?? null,
+      sponsorshipExpiresAt: data.sponsorshipExpiresAt ?? null,
+      sponsoredByInstitution: data.sponsoredByInstitution ?? null,
     };
   } catch {
     return null;
