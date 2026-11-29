@@ -6,6 +6,7 @@ import {
   fetchEmployerJobs,
   fetchJobApplications,
 } from './employerApi';
+import { isCompanyOnboardingComplete } from './employerOnboarding';
 
 function getIsoDate(dateStr?: string): string {
   if (dateStr) {
@@ -37,6 +38,7 @@ interface LoaderParams {
   company: CompanyItem;
   companyJobs?: JobItem[];
   setCompany: React.Dispatch<React.SetStateAction<CompanyItem>>;
+  setIsOnboardingComplete?: React.Dispatch<React.SetStateAction<boolean>>;
   syncFromBusinessProfile: (busProfile: BusinessProfileSyncPayload) => void;
   setCompanyJobs: React.Dispatch<React.SetStateAction<JobItem[]>>;
   setApplicants: React.Dispatch<React.SetStateAction<readonly ApplicationData[]>>;
@@ -44,12 +46,13 @@ interface LoaderParams {
 
 export function loadEmployerWorkspaceData({
   apiUrl, authHeader, userId, company,
-  setCompany, syncFromBusinessProfile, setCompanyJobs, setApplicants,
+  setCompany, setIsOnboardingComplete, syncFromBusinessProfile, setCompanyJobs, setApplicants,
 }: LoaderParams) {
   let isMounted = true;
 
   fetchBusinessProfile(apiUrl, authHeader, userId).then((busProfile) => {
-    if (busProfile && isMounted && busProfile.companyName) {
+    if (!isMounted) return;
+    if (busProfile && busProfile.companyName) {
       setCompany((prev) => ({
         ...prev,
         slug: busProfile.slug || prev.slug,
@@ -66,6 +69,16 @@ export function loadEmployerWorkspaceData({
         enterpriseSize: (busProfile.companySize as CompanyItem['enterpriseSize']) || prev.enterpriseSize,
       }));
       syncFromBusinessProfile(busProfile);
+      setIsOnboardingComplete?.(
+        isCompanyOnboardingComplete({
+          name: busProfile.companyName,
+          sector: busProfile.sector,
+          city: busProfile.city,
+          district: busProfile.district,
+        }),
+      );
+    } else {
+      setIsOnboardingComplete?.(false);
     }
   });
 
@@ -74,7 +87,7 @@ export function loadEmployerWorkspaceData({
     const apiJobs: JobItem[] = jobsData.jobs.map((j: {
       id: string; slug?: string; title: string; category: JobItem['category']; employmentType?: JobItem['employmentType'];
       experienceLevel?: JobItem['experienceLevel']; minPay?: number; maxPay?: number; openings?: number;
-      city?: string; district?: string; state?: string; skills?: string[]; description?: string; createdAt?: string;
+      city?: string; district?: string; state?: string; skills?: string[]; description?: string; createdAt?: string; isActive?: boolean;
     }) => ({
       id: j.id, slug: j.slug, title: j.title, companyName: company.name, companyId: company.id, companySlug: company.slug,
       location: `${j.city || ''}, ${j.district || j.city || ''}`, district: j.district || j.city || '',
@@ -82,7 +95,7 @@ export function loadEmployerWorkspaceData({
       salaryMin: j.minPay || 0, salaryMax: j.maxPay || 0, openings: j.openings || 1,
       experienceLevel: j.experienceLevel || '1-2 Years', skills: j.skills || [], description: j.description || '',
       requirements: ['Vocational certificate or relevant technical experience', 'Factory compliance and safety standard adherence'],
-      postedDate: getIsoDate(j.createdAt), expiryDate: '', status: 'active',
+      postedDate: getIsoDate(j.createdAt), expiryDate: '', status: j.isActive === false ? 'draft' : 'active',
       applicantCount: 0, isUrgent: false,
     }));
 

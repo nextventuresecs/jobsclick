@@ -49,17 +49,21 @@ export async function fetchEmployerJobs(
   _apiUrl: string,
   _authHeader: string,
   _userId: string,
-  companyId?: string,
+  _companyId?: string,
 ) {
   try {
-    const url = companyId
-      ? `/api/bff/jobs?companyId=${encodeURIComponent(companyId)}`
-      : '/api/bff/jobs';
-    const res = await fetch(url, {
+    const res = await fetch('/api/bff/jobs/employer/me', {
       credentials: 'include',
       cache: 'no-store',
     });
-    return res.ok ? await res.json() : null;
+    if (!res.ok) return null;
+    const data = await res.json();
+    const jobs = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.jobs)
+        ? data.jobs
+        : [];
+    return { jobs };
   } catch {
     return null;
   }

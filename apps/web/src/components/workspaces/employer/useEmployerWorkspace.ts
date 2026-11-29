@@ -13,6 +13,7 @@ import { useCompanyProfileState } from './useCompanyProfileState';
 import { useJobPostFormState } from './useJobPostFormState';
 import { postNewJobApi, updateAppStatusApi, updateBusinessProfileApi, sendInterviewInviteSmsApi } from './employerApi';
 import { loadEmployerWorkspaceData } from './loadEmployerWorkspaceData';
+import { isCompanyOnboardingComplete } from './employerOnboarding';
 
 interface UseEmployerWorkspaceProps {
   readonly user: { id?: string } | null;
@@ -41,7 +42,7 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     activeJobsCount: 0,
     logoUrl: '/images/companies/company-placeholder.svg',
   });
-  const [isOnboardingComplete, setIsOnboardingComplete] = useState(true);
+  const [isOnboardingComplete, setIsOnboardingComplete] = useState(false);
   const [viewingApplicant, setViewingApplicant] = useState<ApplicationData | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
@@ -71,12 +72,22 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
   useEffect(() => {
     return loadEmployerWorkspaceData({
       apiUrl, authHeader: '', userId, company,
-      setCompany, syncFromBusinessProfile, setCompanyJobs, setApplicants,
+      setCompany, setIsOnboardingComplete, syncFromBusinessProfile, setCompanyJobs, setApplicants,
     });
   }, [user, company.id]);
 
   const handlePostJob = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnboardingComplete) {
+      addToast({
+        type: 'error',
+        title: 'Complete Company Profile Required',
+        message: 'Please complete your company name, sector, city, and district before posting a job.',
+      });
+      setActiveTab('profile');
+      setIsEditingProfile(true);
+      return;
+    }
     postJobState.setFormErrors([]);
     const parsedSkills = postJobState.skillsInput.split(',').map((s) => s.trim()).filter(Boolean);
     const jobPayload = {
@@ -188,7 +199,7 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     try {
       await updateBusinessProfileApi(apiUrl, '', userId, updated);
       setIsEditingProfile(false);
-      setIsOnboardingComplete(true);
+      setIsOnboardingComplete(isCompanyOnboardingComplete(updated));
       addToast({ type: 'success', title: 'Profile Updated Successfully', message: `${updated.name} profile saved.` });
     } catch (err) {
       setCompany(previousCompany);
