@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Header,
   Put,
   Post,
   Body,
@@ -99,6 +100,7 @@ export class ProfilesController {
 
   @Public()
   @Get('business/:slug')
+  @Header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600')
   async getBusinessProfilePublic(@Param('slug') slug: string) {
     if (isUuid(slug)) {
       throw new NotFoundException('Business profile not found');
@@ -109,6 +111,7 @@ export class ProfilesController {
   // QR Code Generation for Company Profile Page (EMP-03 / ID-02)
   @Public()
   @Get('business/:slug/qr')
+  @Header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600')
   async getBusinessQr(@Param('slug') slug: string) {
     if (isUuid(slug)) {
       throw new NotFoundException('Business profile not found');

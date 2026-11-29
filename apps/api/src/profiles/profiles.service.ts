@@ -13,6 +13,11 @@ import {
   type ContactViewerRole,
 } from '@indian-job-portal/validation';
 import { ProfileRepository } from '../database/repositories/profile.repository.js';
+import { CacheService } from '../cache/cache.service.js';
+import { CacheInvalidationService } from '../cache/cache-invalidation.service.js';
+import { buildCacheKey } from '../cache/cache.keys.js';
+
+const COMPANY_PUBLIC_TTL_SECONDS = 300; // 5 min (within 5-15 min policy)
 import { UserRepository } from '../database/repositories/user.repository.js';
 import { QueueService } from '../queue/queue.service.js';
 import { AuditLogRepository } from '../database/repositories/audit-log.repository.js';
@@ -104,6 +109,8 @@ export class ProfilesService {
     @Optional() @Inject(QueueService) private readonly queueService?: QueueService,
     @Optional() @Inject(SUPABASE_CLIENT) private readonly supabase?: SupabaseClient<Database>,
     @Optional() @Inject(AuditLogRepository) private readonly auditLogRepo?: AuditLogRepository,
+    @Optional() @Inject(CacheService) private readonly cacheService?: CacheService,
+    @Optional() @Inject(CacheInvalidationService) private readonly invalidation?: CacheInvalidationService,
   ) {}
 
   private async resolveLocationRefs(
@@ -392,6 +399,14 @@ export class ProfilesService {
 
     await this.profileRepository.saveBusinessProfile(row);
 
+    if (this.cacheService?.isEnabled()) {
+      const keys = [
+        buildCacheKey({ domain: 'company', version: 1, id: row.public_slug }),
+        buildCacheKey({ domain: 'company-qr', version: 1, id: row.public_slug }),
+      ];
+      await (this.invalidation ? this.invalidation.invalidateKeys(keys) : this.cacheService.del(...keys));
+    }
+
     return {
       id,
       slug: row.public_slug,
@@ -407,44 +422,60 @@ export class ProfilesService {
   // ID-02: Public company profile looks up by public_slug.
   // Returns slug and company details; strictly strips internal id, userId, phone, email.
   async getBusinessProfilePublic(slug: string): Promise<BusinessPublicRecord> {
-    const profile = await this.profileRepository.findBusinessProfileByPublicSlug(slug);
-    if (!profile) {
-      throw new NotFoundException('Business profile not found');
-    }
-    return {
-      slug: profile.public_slug,
-      companyName: profile.company_name,
-      ownershipType: profile.ownership_type as BusinessProfileInput['ownershipType'],
-      companySize: (profile.company_size || 'Small') as BusinessProfileInput['companySize'],
-      sector: profile.sector || '',
-      address: profile.address || '',
-      city: profile.city || 'Indore',
-      district: profile.district || 'Indore',
-      state: profile.state || undefined,
-      logoUrl: profile.logo_url || undefined,
-      website: profile.website || undefined,
+    const loadFromDb = async (): Promise<BusinessPublicRecord> => {
+      const profile = await this.profileRepository.findBusinessProfileByPublicSlug(slug);
+      if (!profile) {
+        throw new NotFoundException('Business profile not found');
+      }
+      return {
+        slug: profile.public_slug,
+        companyName: profile.company_name,
+        ownershipType: profile.ownership_type as BusinessProfileInput['ownershipType'],
+        companySize: (profile.company_size || 'Small') as BusinessProfileInput['companySize'],
+        sector: profile.sector || '',
+        address: profile.address || '',
+        city: profile.city || 'Indore',
+        district: profile.district || 'Indore',
+        state: profile.state || undefined,
+        logoUrl: profile.logo_url || undefined,
+        website: profile.website || undefined,
+      };
     };
+
+    if (!this.cacheService?.isEnabled()) {
+      return loadFromDb();
+    }
+    const key = buildCacheKey({ domain: 'company', version: 1, id: slug });
+    return this.cacheService.getOrSet(key, COMPANY_PUBLIC_TTL_SECONDS, loadFromDb);
   }
 
   // EMP-03 / ID-02: Generate QR code for business profile using public_slug
   async generateBusinessQr(slug: string): Promise<{ slug: string; qrDataUrl: string }> {
-    const profile = await this.profileRepository.findBusinessProfileByPublicSlug(slug);
-    if (!profile) {
-      throw new NotFoundException('Business profile not found');
+    const loadFromDb = async (): Promise<{ slug: string; qrDataUrl: string }> => {
+      const profile = await this.profileRepository.findBusinessProfileByPublicSlug(slug);
+      if (!profile) {
+        throw new NotFoundException('Business profile not found');
+      }
+      const webUrl = process.env['WEB_URL'] || 'http://localhost:3000';
+      const profileUrl = `${webUrl}/company/${profile.public_slug}`;
+      try {
+        const QRCode = await import('qrcode');
+        const qrDataUrl = await (QRCode.default || QRCode).toDataURL(profileUrl);
+        return { slug: profile.public_slug, qrDataUrl };
+      } catch {
+        return {
+          slug: profile.public_slug,
+          qrDataUrl:
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        };
+      }
+    };
+
+    if (!this.cacheService?.isEnabled()) {
+      return loadFromDb();
     }
-    const webUrl = process.env['WEB_URL'] || 'http://localhost:3000';
-    const profileUrl = `${webUrl}/company/${profile.public_slug}`;
-    try {
-      const QRCode = await import('qrcode');
-      const qrDataUrl = await (QRCode.default || QRCode).toDataURL(profileUrl);
-      return { slug: profile.public_slug, qrDataUrl };
-    } catch {
-      return {
-        slug: profile.public_slug,
-        qrDataUrl:
-          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      };
-    }
+    const key = buildCacheKey({ domain: 'company-qr', version: 1, id: slug });
+    return this.cacheService.getOrSet(key, COMPANY_PUBLIC_TTL_SECONDS, loadFromDb);
   }
 
   async getInstitutionStudents(
