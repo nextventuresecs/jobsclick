@@ -49,6 +49,7 @@ export interface CacheRedisLike {
   set(key: string, value: string, expiryMode: 'EX', time: number): Promise<unknown>;
   del(...keys: string[]): Promise<number>;
   mget(...keys: string[]): Promise<Array<string | null>>;
+  incr?(key: string): Promise<number>;
   quit?(): Promise<unknown>;
   disconnect?(): void;
   on?(event: string, listener: (...args: unknown[]) => void): unknown;
@@ -259,6 +260,16 @@ export class CacheService implements OnModuleDestroy {
     } catch (err) {
       this.recordError(err);
       return 0;
+    }
+  }
+
+  async incr(key: string): Promise<number | null> {
+    if (!this.isEnabled() || !this.client || typeof this.client.incr !== 'function') return null;
+    try {
+      return await this.withTimeout(this.client.incr(key));
+    } catch (err) {
+      this.recordError(err);
+      return null;
     }
   }
 
