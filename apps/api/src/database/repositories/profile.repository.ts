@@ -54,6 +54,50 @@ export class ProfileRepository {
     return Object.values(profiles).find((p) => p.user_id === userId) || null;
   }
 
+  /** Batch-fetch seeker profiles keyed by user_id to eliminate N+1 loops. */
+  async findSeekerProfilesByUserIds(userIds: string[]): Promise<Map<string, JobSeekerProfileRow>> {
+    const uniqueIds = [...new Set(userIds.filter(Boolean))];
+    const result = new Map<string, JobSeekerProfileRow>();
+    if (uniqueIds.length === 0) return result;
+
+    if (!this.isTestMode) {
+      const CHUNK_SIZE = 200;
+      let succeeded = true;
+      for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+        const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+        try {
+          const { data, error } = await this.supabase
+            .from('job_seeker_profiles')
+            .select('*')
+            .in('user_id', chunk);
+          if (error) {
+            throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+          }
+          for (const row of (data ?? []) as unknown as JobSeekerProfileRow[]) {
+            result.set(row.user_id, row);
+          }
+        } catch (err) {
+          succeeded = false;
+          if (isStrictEnv() || err instanceof InternalServerErrorException) {
+            throw err instanceof InternalServerErrorException
+              ? err
+              : new InternalServerErrorException('DATABASE_ERROR');
+          }
+        }
+      }
+      if (succeeded) return result;
+    }
+
+    const idSet = new Set(uniqueIds);
+    const profiles = this.persistentStore.getTable<JobSeekerProfileRow>('job_seeker_profiles');
+    for (const p of Object.values(profiles)) {
+      if (idSet.has(p.user_id)) {
+        result.set(p.user_id, p);
+      }
+    }
+    return result;
+  }
+
   async findSeekerProfileById(id: string): Promise<JobSeekerProfileRow | null> {
     if (!this.isTestMode) {
       try {
@@ -190,6 +234,50 @@ export class ProfileRepository {
     }
     const profiles = this.persistentStore.getTable<BusinessProfileRow>('business_profiles');
     return Object.values(profiles).find((p) => p.user_id === userId) || null;
+  }
+
+  /** Batch-fetch business profiles keyed by user_id to eliminate N+1 loops. */
+  async findBusinessProfilesByUserIds(userIds: string[]): Promise<Map<string, BusinessProfileRow>> {
+    const uniqueIds = [...new Set(userIds.filter(Boolean))];
+    const result = new Map<string, BusinessProfileRow>();
+    if (uniqueIds.length === 0) return result;
+
+    if (!this.isTestMode) {
+      const CHUNK_SIZE = 200;
+      let succeeded = true;
+      for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+        const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+        try {
+          const { data, error } = await this.supabase
+            .from('business_profiles')
+            .select('*')
+            .in('user_id', chunk);
+          if (error) {
+            throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+          }
+          for (const row of (data ?? []) as unknown as BusinessProfileRow[]) {
+            result.set(row.user_id, row);
+          }
+        } catch (err) {
+          succeeded = false;
+          if (isStrictEnv() || err instanceof InternalServerErrorException) {
+            throw err instanceof InternalServerErrorException
+              ? err
+              : new InternalServerErrorException('DATABASE_ERROR');
+          }
+        }
+      }
+      if (succeeded) return result;
+    }
+
+    const idSet = new Set(uniqueIds);
+    const profiles = this.persistentStore.getTable<BusinessProfileRow>('business_profiles');
+    for (const p of Object.values(profiles)) {
+      if (idSet.has(p.user_id)) {
+        result.set(p.user_id, p);
+      }
+    }
+    return result;
   }
 
   async findBusinessProfileById(id: string): Promise<BusinessProfileRow | null> {
