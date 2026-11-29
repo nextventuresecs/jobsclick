@@ -10,6 +10,7 @@ import { mapApiJobToJobItem, type ApiJobPayload } from '../../lib/job-mapper';
 import { CategoryBadge } from '@indian-job-portal/ui';
 import { MsmeBroadcastConsole } from "./admin/MsmeBroadcastConsole";
 import { DistrictReports } from "./admin/DistrictReports";
+import { BulkEmployerOnboardPanel } from "./admin/BulkEmployerOnboardPanel";
 import {
   Radio,
   BarChart2,
@@ -20,12 +21,13 @@ import {
   TrendingUp,
   Search,
   Lock,
+  Upload,
 } from 'lucide-react';
 
 export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: boolean }) {
   const t = useTranslations('AdminWorkspace');
   const { user } = useApp();
-  const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'bulk-onboard' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
   const [auditLogs, setAuditLogs] = useState<readonly AuditLogEntryData[]>([]);
   const [jobs, setJobs] = useState<readonly JobItem[]>([]);
   const [analytics, setAnalytics] = useState<{
@@ -138,6 +140,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           { id: 'overview', label: t('tabOverview'), icon: TrendingUp },
           { id: 'broadcast', label: t('tabBroadcast'), icon: Radio },
           { id: 'reports', label: t('tabReports'), icon: BarChart2 },
+          { id: 'bulk-onboard', label: t('tabBulkOnboard'), icon: Upload },
           { id: 'jobs', label: `${t('tabJobs')} (${jobs.length})`, icon: Briefcase },
           { id: 'businesses', label: `${t('tabBusinesses')} (${SAMPLE_COMPANIES.length})`, icon: Building },
           { id: 'audit', label: `${t('tabAudit')} (${auditLogs.length})`, icon: History },
@@ -298,6 +301,9 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
 
       {/* TAB: DISTRICT EMPLOYMENT REPORTS */}
       {activeTab === 'reports' && <DistrictReports />}
+
+      {/* TAB: MSME BULK EMPLOYER ONBOARDING */}
+      {activeTab === 'bulk-onboard' && <BulkEmployerOnboardPanel headingLevel="h2" />}
 
       {/* TAB: AUDIT LOG (Hard Invariant #6) */}
       {activeTab === 'audit' && (
