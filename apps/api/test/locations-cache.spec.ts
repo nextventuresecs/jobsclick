@@ -20,7 +20,8 @@ describe('CACHE-02 + CACHE-04: Locations Reference Cache & Invalidation', () => 
   beforeEach(() => {
     vi.resetAllMocks();
     process.env = { ...origEnv };
-    delete process.env['CACHE_ENABLED'];
+    process.env['CACHE_ENABLED'] = 'true';
+    process.env['CACHE_REFERENCE_ENABLED'] = 'true';
   });
 
   afterEach(() => {
