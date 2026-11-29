@@ -4,7 +4,6 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Button, CATEGORY_CONFIGS, getCategoryCardBorderClass } from '@indian-job-portal/ui';
 import { employmentTypeSchema, type EmploymentType } from '@indian-job-portal/validation';
 import {
-  AlertCircle,
   ArrowRight,
   Briefcase,
   Building2,
@@ -46,6 +45,7 @@ const MIN_PAY_CHOICES = [10000, 20000, 35000];
 const PAGE_SIZE = 20;
 const focusClass = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
 const fieldClass = 'min-h-12 w-full min-w-0 rounded-xl border border-surface-border bg-white px-3.5 text-base text-charcoal placeholder:text-gray-muted motion-safe:transition-colors focus-visible:border-brand-orange ' + focusClass;
+const selectClass = 'h-12 w-full min-w-0 cursor-pointer rounded-xl border border-surface-border bg-surface-muted px-3.5 py-0 text-sm font-medium leading-[46px] text-charcoal motion-safe:transition-colors hover:border-gray-300 focus-visible:border-brand-orange focus-visible:bg-white ' + focusClass;
 
 function param(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
@@ -153,7 +153,7 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
             aria-label={t('heading')}
             className="space-y-5 rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-6"
           >
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_auto] sm:items-end">
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.25fr)_auto] sm:items-end">
               <div>
                 <label htmlFor="jobs-keyword" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
                   {t('keywordLabel')}
@@ -203,8 +203,8 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
             <fieldset className="border-t border-surface-border pt-4">
               <legend className="sr-only">{t('filterLabel')}</legend>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-2 text-sm font-semibold text-charcoal-dark">
-                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-brand-orange" />
+                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-gray-text">
+                  <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 text-brand-orange" />
                   <span>{t('filterLabel')}</span>
                 </div>
                 {active && (
@@ -220,38 +220,78 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
                 <div>
-                  <label htmlFor="jobs-category" className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    {t('sectorsLabel')}
+                  <label htmlFor="jobs-category" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
+                    {t('sectorsLabel').replace(/:$/, '')}
                   </label>
-                  <select id="jobs-category" name="category" defaultValue={category} className={fieldClass}>
+                  <select id="jobs-category" name="category" defaultValue={category} className={selectClass}>
                     <option value="">{t('allCategories')}</option>
                     {CATEGORIES.map((key) => <option key={key} value={key}>{categoryT(key)}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="jobs-type" className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    {t('jobTypeLabel')}
+                  <label htmlFor="jobs-type" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
+                    {t('jobTypeLabel').replace(/:$/, '')}
                   </label>
-                  <select id="jobs-type" name="employmentType" defaultValue={employmentType} className={fieldClass}>
+                  <select id="jobs-type" name="employmentType" defaultValue={employmentType} className={selectClass}>
                     <option value="">{t('allTypes')}</option>
                     {Object.entries(EMPLOYMENT_LABELS).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="jobs-pay" className="mb-1.5 block text-xs font-semibold text-charcoal">
+                  <label htmlFor="jobs-pay" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">
                     {t('minimumPay')}
                   </label>
-                  <select id="jobs-pay" name="minPay" defaultValue={filters.minPay} className={fieldClass}>
+                  <select id="jobs-pay" name="minPay" defaultValue={filters.minPay} className={selectClass}>
                     <option value="">{t('anyPay')}</option>
                     {minPay > 0 && !MIN_PAY_CHOICES.includes(minPay) && <option value={minPay}>{t('payFrom', { min: number.format(minPay) })}</option>}
                     {MIN_PAY_CHOICES.map((value) => <option key={value} value={value}>{t('payFrom', { min: number.format(value) })}</option>)}
                   </select>
                 </div>
-                <Button type="submit" variant="outline" className="min-h-12 w-full rounded-xl lg:w-auto">
+                <button
+                  type="submit"
+                  className={
+                    'inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-charcoal-dark px-5 text-sm font-semibold text-white shadow-xs motion-safe:transition-colors hover:bg-black lg:w-auto ' +
+                    focusClass
+                  }
+                >
                   {t('applyFilters')}
-                </Button>
+                </button>
               </div>
             </fieldset>
+
+            {/* Quick Sector Pills (consistent with Home & Institutions) */}
+            <div className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-3.5">
+              <Link
+                href={href({ ...filters, category: '' })}
+                className={`inline-flex min-h-10 items-center rounded-full px-3.5 text-xs font-semibold motion-safe:transition-colors ${focusClass} ${
+                  !category
+                    ? 'bg-brand-orange text-white shadow-xs'
+                    : 'bg-gray-soft text-charcoal hover:bg-gray-light'
+                }`}
+              >
+                {t('allCategories')}
+              </Link>
+              {CATEGORIES.map((key) => {
+                const isSelected = category === key;
+                const theme = CATEGORY_CONFIGS[key];
+                return (
+                  <Link
+                    key={key}
+                    href={href({ ...filters, category: isSelected ? '' : key })}
+                    className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium motion-safe:transition-colors ${focusClass} ${
+                      isSelected
+                        ? 'border-brand-orange bg-brand-orange text-white shadow-xs'
+                        : 'border-surface-border bg-surface-muted text-charcoal hover:border-brand-orange/40 hover:bg-brand-orange-subtle'
+                    }`}
+                  >
+                    <span aria-hidden="true" className={isSelected ? 'text-white' : theme.text}>
+                      {theme.icon}
+                    </span>
+                    <span>{categoryT(key)}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </form>
         </div>
       </section>
@@ -297,9 +337,9 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
           )}
 
           {jobs === null ? (
-            <div className="rounded-2xl border border-surface-border bg-white p-8 text-center shadow-card sm:p-10">
-              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-error">
-                <AlertCircle aria-hidden="true" className="h-6 w-6" />
+            <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center shadow-xs sm:p-10">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-orange-subtle text-brand-orange">
+                <Briefcase aria-hidden="true" className="h-6 w-6" />
               </div>
               <h3 className="text-lg font-bold text-charcoal-dark">{t('searchUnavailable')}</h3>
               <p className="mx-auto mt-2 max-w-md text-sm text-gray-text">{t('searchUnavailableHelp')}</p>

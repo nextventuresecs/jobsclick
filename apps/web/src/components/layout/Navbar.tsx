@@ -65,7 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
   return (
     <header className="sticky top-0 z-40 border-b border-surface-border bg-white/95 backdrop-blur-md">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between gap-2 sm:gap-4">
+        <div className="flex h-16 items-center justify-between gap-2 xl:gap-4">
           {/* Zone 1: Brand Wordmark */}
           <Link
             href={localHref('/')}
@@ -76,14 +76,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
           </Link>
 
           {/* Zone 2: Navigation Links */}
-          <nav className="hidden items-center gap-1.5 text-sm font-medium xl:flex 2xl:gap-2">
+          <nav className="hidden items-center gap-0.5 text-[13px] font-medium lg:flex xl:gap-1.5 xl:text-sm">
             {NAV_LINKS.map(({ path, labelKey }) => {
               const active = isActive(path);
               return (
                 <Link
                   key={path}
                   href={localHref(path)}
-                  className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 py-2 transition-colors duration-150 ${focusRing} ${
+                  className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 py-2 transition-colors duration-150 xl:px-3 ${focusRing} ${
                     active
                       ? 'bg-brand-orange-subtle font-semibold text-brand-orange'
                       : 'text-gray-text hover:bg-gray-soft hover:text-brand-orange'
@@ -96,7 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
           </nav>
 
           {/* Zone 3: Actions (Language, Role Switcher, Auth) */}
-          <div className="hidden shrink-0 items-center gap-3 xl:flex">
+          <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-3">
             <LanguageSwitcher />
 
             {app?.isAuthenticated && app?.currentUserRole && (
@@ -140,7 +140,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
                   type="button"
                   onClick={() => handleOpenAuth('jobseeker')}
                   className={
-                    'min-h-11 cursor-pointer rounded-lg px-3.5 py-2 text-sm font-medium text-gray-text transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark ' +
+                    'min-h-11 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-2 text-[13px] font-medium text-gray-text transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark xl:px-3.5 xl:text-sm ' +
                     focusRing
                   }
                 >
@@ -151,7 +151,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
                   variant="primary"
                   size="sm"
                   onClick={() => handleOpenAuth('employer')}
-                  className="inline-flex items-center gap-1.5 font-semibold shadow-xs"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap px-3 font-semibold shadow-xs xl:px-4"
                 >
                   <Briefcase aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>{t('postJob')}</span>
@@ -161,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
           </div>
 
           {/* Mobile menu trigger & Language */}
-          <div className="flex shrink-0 items-center gap-1 xl:hidden">
+          <div className="flex shrink-0 items-center gap-1 lg:hidden">
             <LanguageSwitcher />
             <button
               type="button"
@@ -190,11 +190,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
           <div
             aria-hidden="true"
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-x-0 top-16 bottom-0 z-30 bg-charcoal-dark/25 backdrop-blur-xs xl:hidden"
+            className="fixed inset-x-0 top-16 bottom-0 z-30 bg-charcoal-dark/25 backdrop-blur-xs lg:hidden"
           />
           <nav
             id="mobile-navigation"
-            className="relative z-40 max-h-[calc(100dvh-4rem)] space-y-2 overflow-y-auto border-b border-surface-border bg-white px-4 pt-3 pb-6 shadow-lg xl:hidden"
+            className="relative z-40 max-h-[calc(100dvh-4rem)] space-y-2 overflow-y-auto border-b border-surface-border bg-white px-4 pt-3 pb-6 shadow-lg lg:hidden"
           >
             {NAV_LINKS.map(({ path, labelKey }) => {
               const active = isActive(path);
