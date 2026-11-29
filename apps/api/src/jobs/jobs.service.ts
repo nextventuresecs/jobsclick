@@ -289,7 +289,7 @@ export class JobsService {
       };
     };
 
-    if (!this.cacheService?.isEnabled() || !isCacheableJobListQuery(filters)) {
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
       return loadFromDb();
     }
 
@@ -327,7 +327,7 @@ export class JobsService {
       return mapJobRowToPublicRecord(row, bizProfile?.public_slug);
     };
 
-    if (!this.cacheService?.isEnabled()) {
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED')) {
       return loadFromDb();
     }
 

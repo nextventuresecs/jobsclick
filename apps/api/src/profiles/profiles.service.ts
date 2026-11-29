@@ -442,7 +442,7 @@ export class ProfilesService {
       };
     };
 
-    if (!this.cacheService?.isEnabled()) {
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_PROFILES_ENABLED')) {
       return loadFromDb();
     }
     const key = buildCacheKey({ domain: 'company', version: 1, id: slug });
@@ -471,7 +471,7 @@ export class ProfilesService {
       }
     };
 
-    if (!this.cacheService?.isEnabled()) {
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_PROFILES_ENABLED')) {
       return loadFromDb();
     }
     const key = buildCacheKey({ domain: 'company-qr', version: 1, id: slug });

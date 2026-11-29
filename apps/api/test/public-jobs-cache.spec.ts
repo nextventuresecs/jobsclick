@@ -54,7 +54,9 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
       districtNameEn: null,
     });
     process.env = { ...origEnv };
-    delete process.env['CACHE_ENABLED'];
+    process.env['CACHE_ENABLED'] = 'true';
+    process.env['CACHE_PUBLIC_JOBS_ENABLED'] = 'true';
+    process.env['CACHE_PUBLIC_PROFILES_ENABLED'] = 'true';
   });
 
   afterEach(() => {
