@@ -8,6 +8,14 @@ import { uploadBulkRoster } from '../src/lib/bulk-upload';
 
 vi.mock('../src/components/layout/Navbar', () => ({ Navbar: () => null }));
 vi.mock('../src/components/layout/Footer', () => ({ Footer: () => null }));
+vi.mock('../src/context/AppContext', () => ({
+  useApp: () => ({
+    user: { id: 'msme-admin-1', role: 'msme_admin' },
+    isAuthenticated: true,
+    isLoadingSession: false,
+    openAuthModal: vi.fn(),
+  }),
+}));
 
 afterEach(() => vi.unstubAllGlobals());
 
