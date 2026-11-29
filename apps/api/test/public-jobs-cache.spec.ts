@@ -259,4 +259,19 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
     expect(loader).toHaveBeenCalledTimes(2);
     expect(await cache.getOrSetSwr('jobsclick:test:jobs:v1:swr', 1, 5, loader)).toBe('val-2');
   });
+
+  it('rejects applyToJob when job is expired even if is_active is true', async () => {
+    const { jobsService } = await setupServices();
+    mockJobRepo.findByPublicSlug.mockResolvedValue({
+      id: 'job-expired-1',
+      public_slug: 'expired-job',
+      employer_id: 'emp-1',
+      title: 'Expired Role',
+      is_active: true,
+      expiry_date: '2020-01-01T00:00:00.000Z',
+    });
+
+    await expect(jobsService.applyToJob('seeker-1', 'expired-job')).rejects.toThrow(BadRequestException);
+    expect(mockWalletService.deductForJobApplication).not.toHaveBeenCalled();
+  });
 });
