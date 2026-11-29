@@ -151,8 +151,11 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
 
   const handleDownloadInvoice = () => {
     if (!completedOrder) return;
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-    window.open(`${apiUrl}/wallet/invoice/${completedOrder.paymentId}/html`, '_blank');
+    window.open(
+      `/api/bff/wallet/invoice/${encodeURIComponent(completedOrder.paymentId)}/html`,
+      '_blank',
+      'noopener,noreferrer',
+    );
   };
 
   return (

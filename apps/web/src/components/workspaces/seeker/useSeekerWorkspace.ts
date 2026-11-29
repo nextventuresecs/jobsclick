@@ -45,7 +45,7 @@ const defaultEmptySeekerProfile: SeekerProfileData = {
 
 export function useSeekerWorkspace() {
   const t = useTranslations('SeekerWorkspace');
-  const { user, accessToken, addToast } = useApp();
+  const { user, addToast } = useApp();
   const [activeTab, setActiveTab] = useState<'overview' | 'applications' | 'profile' | 'cv-preview'>('overview');
   const [profile, setProfile] = useState<SeekerProfileData>(defaultEmptySeekerProfile);
   const [applications, setApplications] = useState<readonly ApplicationData[]>([]);
@@ -62,7 +62,7 @@ export function useSeekerWorkspace() {
   // Mount effect to fetch remote profile, applications, credit balance, & live recommendations
   useEffect(() => {
     let isMounted = true;
-    if (!user?.id && !accessToken) {
+    if (!user?.id) {
       return () => { isMounted = false; };
     }
 
@@ -70,8 +70,7 @@ export function useSeekerWorkspace() {
       process.env.NEXT_PUBLIC_API_URL ||
       process.env.API_URL ||
       'http://localhost:3001';
-    const authHeader = accessToken ? `Bearer ${accessToken}` : '';
-    const userId = user?.id || '';
+    const userId = user.id;
 
     const loadRecommendations = (category?: string) => {
       const categoryParam = category ? `?category=${encodeURIComponent(category)}` : '';
@@ -86,7 +85,7 @@ export function useSeekerWorkspace() {
     };
 
     // 1. Fetch Seeker Profile & trigger recommendations
-    fetchSeekerProfile(apiUrl, authHeader, userId).then((data) => {
+    fetchSeekerProfile(apiUrl, '', userId).then((data) => {
       if (!isMounted) return;
       if (data) {
         setProfile((prev) => ({
@@ -108,7 +107,7 @@ export function useSeekerWorkspace() {
     });
 
     // 2. Fetch Seeker Applications
-    fetchSeekerApplications(apiUrl, authHeader, userId).then((mappedApps) => {
+    fetchSeekerApplications(apiUrl, '', userId).then((mappedApps) => {
       if (!isMounted) return;
       setApplications(mappedApps);
     });
@@ -128,7 +127,7 @@ export function useSeekerWorkspace() {
     return () => {
       isMounted = false;
     };
-  }, [accessToken, user?.id]);
+  }, [user?.id]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,7 +169,7 @@ export function useSeekerWorkspace() {
       return;
     }
 
-    if (!accessToken || !user?.id) {
+    if (!user?.id) {
       addToast({
         type: 'error',
         title: 'Authentication Required',
@@ -183,11 +182,10 @@ export function useSeekerWorkspace() {
       process.env.NEXT_PUBLIC_API_URL ||
       process.env.API_URL ||
       'http://localhost:3001';
-    const authHeader = `Bearer ${accessToken}`;
     const userId = user.id;
 
     try {
-      const saveResult = await saveSeekerProfile(apiUrl, authHeader, userId, validationResult.data);
+      const saveResult = await saveSeekerProfile(apiUrl, '', userId, validationResult.data);
       const completeness = saveResult.completenessScore ?? 100;
 
       setProfile((prev) => ({

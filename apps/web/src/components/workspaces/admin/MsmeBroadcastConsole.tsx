@@ -3,7 +3,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
-import { useApp } from '../../../context/AppContext';
 import {
   Send,
   Radio,
@@ -84,7 +83,6 @@ interface CostPreviewResponse {
 
 export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) {
   const t = useTranslations('MsmeBroadcast');
-  const { accessToken } = useApp();
 
   const [filters, setFilters] = useState<BroadcastFiltersState>({
     district: 'All Districts',
@@ -108,7 +106,6 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
   useEffect(() => {
     let isMounted = true;
     setIsQuoteLoading(true);
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
     const reqBody = {
       filters: {
@@ -120,11 +117,11 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
       variables: { message: customNotice },
     };
 
-    fetch(`${apiUrl}/admin/broadcast/preview`, {
+    fetch('/api/bff/admin/broadcast/preview', {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: JSON.stringify(reqBody),
     })
@@ -143,7 +140,7 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
     return () => {
       isMounted = false;
     };
-  }, [filters, selectedTemplateId, customNotice, accessToken]);
+  }, [filters, selectedTemplateId, customNotice]);
 
   // Selected DLT template
   const currentTemplate = useMemo(() => {
@@ -219,12 +216,11 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
         });
         setDispatchSuccessId(res.campaignId);
       } else {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-        const response = await fetch(`${apiUrl}/admin/broadcast/dispatch`, {
+        const response = await fetch('/api/bff/admin/broadcast/dispatch', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
           },
           body: JSON.stringify({
             filters: {

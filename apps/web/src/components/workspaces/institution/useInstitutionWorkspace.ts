@@ -51,7 +51,7 @@ export type InstitutionWorkspaceTab =
   | 'cms'
   | 'inquiries';
 
-export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInstitutionWorkspaceProps) {
+export function useInstitutionWorkspace({ user, accessToken: _accessToken, addToast }: UseInstitutionWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<InstitutionWorkspaceTab>('overview');
   const [institution, setInstitution] =
     useState<InstitutionProfileData>(INITIAL_INSTITUTION_PROFILE);
@@ -78,18 +78,12 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
   // Mount effect to fetch remote institution profile, students, corporate tie-ups & placement pipeline
   useEffect(() => {
     let isMounted = true;
-    if (!user?.id || !accessToken) return;
+    if (!user?.id) return;
 
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL ||
-      process.env.API_URL ||
-      'http://localhost:3001';
-    const authHeader = `Bearer ${accessToken}`;
-    const userId = user.id;
-
-    // 1. Fetch Institution Profile
-    fetch(`${apiUrl}/profiles/institution/me`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 1. Fetch Institution Profile via BFF
+    fetch('/api/bff/profiles/institution/me', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -121,9 +115,10 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       })
       .catch(() => {});
 
-    // 2. Fetch Students Roster
-    fetch(`${apiUrl}/profiles/institution/students`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 2. Fetch Students Roster via BFF
+    fetch('/api/bff/profiles/institution/students', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -146,9 +141,10 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       })
       .catch(() => {});
 
-    // 3. Fetch Corporate Tie-Ups
-    fetch(`${apiUrl}/placement/tie-ups`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 3. Fetch Corporate Tie-Ups via BFF
+    fetch('/api/bff/placement/tie-ups', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -157,9 +153,10 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       })
       .catch(() => {});
 
-    // 4. Fetch Placement Applications Pipeline
-    fetch(`${apiUrl}/placement/pipeline`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 4. Fetch Placement Applications Pipeline via BFF
+    fetch('/api/bff/placement/pipeline', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -171,7 +168,7 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
     return () => {
       isMounted = false;
     };
-  }, [accessToken, user?.id, institution.id]);
+  }, [user?.id, institution.id]);
 
     const bulkUpload = useBulkUploadState(institution.institutionName, addToast);
   const filteredStudents = filterStudentsList(
@@ -275,7 +272,7 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       return;
     }
 
-    if (!accessToken || !user?.id) {
+    if (!user?.id) {
       addToast({
         type: 'error',
         title: 'Authentication Required',
@@ -284,19 +281,12 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       return;
     }
 
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL ||
-      process.env.API_URL ||
-      'http://localhost:3001';
-    const authHeader = `Bearer ${accessToken}`;
-
     try {
-      const res = await fetch(`${apiUrl}/profiles/institution/me`, {
+      const res = await fetch('/api/bff/profiles/institution/me', {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: authHeader,
-          'x-user-id': user.id,
         },
         body: JSON.stringify(validationResult.data),
       });

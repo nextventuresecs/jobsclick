@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
-import { useApp } from '../../context/AppContext';
 import { Button } from '@indian-job-portal/ui';
 import { Bell, CheckCircle, AlertCircle, X } from 'lucide-react';
 
@@ -19,8 +18,6 @@ export function SaveSearchAlertModal({
   currentCategory = '',
 }: SaveSearchAlertModalProps) {
   const t = useTranslations('JobsPage');
-  const { accessToken } = useApp();
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState(
     currentKeyword || currentCity
@@ -39,11 +36,11 @@ export function SaveSearchAlertModal({
     setErrorMsg('');
 
     try {
-      const res = await fetch(`${apiUrl}/jobs/alerts`, {
+      const res = await fetch('/api/bff/jobs/alerts', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({
           title: title.trim(),
