@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { JobsClickLogo, Button } from '@indian-job-portal/ui';
-import { LanguageSwitcher } from '../language-switcher';
 import { Menu, X, ShieldCheck, Briefcase, LayoutDashboard, LogOut } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { ClientRole } from '@indian-job-portal/validation';
@@ -95,10 +94,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
             })}
           </nav>
 
-          {/* Zone 3: Actions (Language, Role Switcher, Auth) */}
+          {/* Zone 3: Actions (Role Switcher, Auth) */}
           <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-3">
-            <LanguageSwitcher />
-
             {app?.isAuthenticated && app?.currentUserRole && (
               <div
                 className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-950"
@@ -160,9 +157,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
             )}
           </div>
 
-          {/* Mobile menu trigger & Language */}
+          {/* Mobile menu trigger */}
           <div className="flex shrink-0 items-center gap-1 lg:hidden">
-            <LanguageSwitcher />
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
