@@ -14,6 +14,7 @@ import { WalletModule } from './wallet/wallet.module.js';
 import { PlacementModule } from './placement/placement.module.js';
 import { EmailModule } from './email/email.module.js';
 import { LocationsModule } from './locations/locations.module.js';
+import { CacheModule } from './cache/cache.module.js';
 import { FeatureFlagGuard } from './auth/guards/feature-flag.guard.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/guards/roles.guard.js';
@@ -28,6 +29,7 @@ import { HttpExceptionFilter } from './common/http-exception.filter.js';
       },
     ]),
     DatabaseModule,
+    CacheModule,
     HealthModule,
     AuthModule,
     EmailModule,

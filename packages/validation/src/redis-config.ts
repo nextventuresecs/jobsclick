@@ -181,15 +181,17 @@ export function resolveRedisConfig(
  */
 export function validateRedisConfigMatrix(
   env: Record<string, string | undefined>,
-  options?: { requireAuth?: boolean; requireBullmq?: boolean },
+  options?: { requireAuth?: boolean; requireBullmq?: boolean; requireCache?: boolean },
 ): string[] {
   const errors: string[] = [];
   const strict = isStrictEnv(env);
   const requireBullmq = options?.requireBullmq ?? true;
   const requireAuth = options?.requireAuth ?? true;
+  const requireCache = options?.requireCache ?? Boolean(env['REDIS_URL_CACHE']?.trim());
 
   let bullmqCfg: ResolvedRedisConfig | null = null;
   let authCfg: ResolvedRedisConfig | null = null;
+  let cacheCfg: ResolvedRedisConfig | null = null;
 
   if (requireBullmq) {
     try {
@@ -207,20 +209,40 @@ export function validateRedisConfigMatrix(
     }
   }
 
-  if (env['REDIS_URL_CACHE']?.trim()) {
+  if (requireCache) {
     try {
-      resolveRedisConfig(env, 'cache');
+      cacheCfg = resolveRedisConfig(env, 'cache');
     } catch (err) {
       errors.push(err instanceof Error ? err.message : String(err));
     }
   }
 
-  if (strict && bullmqCfg && authCfg && !bullmqCfg.isMock && !authCfg.isMock) {
-    if (bullmqCfg.resourceId && authCfg.resourceId && bullmqCfg.resourceId === authCfg.resourceId) {
-      errors.push('REDIS_RESOURCE_ID_BULLMQ and REDIS_RESOURCE_ID_AUTH must differ in production/staging');
+  if (strict) {
+    const active: Array<{ cfg: ResolvedRedisConfig; urlEnv: string; idEnv: string }> = [];
+    if (bullmqCfg && !bullmqCfg.isMock) {
+      active.push({ cfg: bullmqCfg, urlEnv: 'REDIS_URL_BULLMQ', idEnv: 'REDIS_RESOURCE_ID_BULLMQ' });
     }
-    if (bullmqCfg.hostHash === authCfg.hostHash && bullmqCfg.db === authCfg.db) {
-      errors.push('REDIS_URL_BULLMQ and REDIS_URL_AUTH must not target the same Redis host and database in production/staging');
+    if (authCfg && !authCfg.isMock) {
+      active.push({ cfg: authCfg, urlEnv: 'REDIS_URL_AUTH', idEnv: 'REDIS_RESOURCE_ID_AUTH' });
+    }
+    if (cacheCfg && !cacheCfg.isMock) {
+      active.push({ cfg: cacheCfg, urlEnv: 'REDIS_URL_CACHE', idEnv: 'REDIS_RESOURCE_ID_CACHE' });
+    }
+
+    for (let i = 0; i < active.length; i++) {
+      for (let j = i + 1; j < active.length; j++) {
+        const a = active[i];
+        const b = active[j];
+        if (!a || !b) continue;
+        if (a.cfg.resourceId && b.cfg.resourceId && a.cfg.resourceId === b.cfg.resourceId) {
+          errors.push(`${a.idEnv} and ${b.idEnv} must differ in production/staging`);
+        }
+        if (a.cfg.hostHash === b.cfg.hostHash && a.cfg.db === b.cfg.db) {
+          errors.push(
+            `${a.urlEnv} and ${b.urlEnv} must not target the same Redis host and database in production/staging`,
+          );
+        }
+      }
     }
   }
 
