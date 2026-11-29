@@ -347,6 +347,34 @@ export class AdminService {
     if (!this.privacyErasureRepo || !this.queueService) {
       throw new ServiceUnavailableException({ code: 'ERASURE_UNAVAILABLE' });
     }
+    const useDurableOutbox =
+      process.env['OUTBOX_DURABLE_DISPATCH'] === 'true' || process.env['OUTBOX_DURABLE_DISPATCH'] === '1';
+
+    if (useDurableOutbox) {
+      const { request, created, outboxId } = await this.privacyErasureRepo.createOrGetActiveWithOutbox(
+        userId,
+        reason || null,
+      );
+      if (created) {
+        await this.recordAuditLog(userId, 'PRIVACY_DELETION_REQUESTED', { requestId: request.id });
+      }
+      if (request.status === 'pending' && outboxId) {
+        try {
+          await this.queueService.publishPrivacyErasureJob({
+            requestId: request.id,
+            userId,
+            jobId: outboxId,
+          });
+          await this.privacyErasureRepo.completeOutbox(outboxId);
+        } catch (err) {
+          this.logger.warn(
+            `Durable outbox fallback: privacy-erasure ${request.id} persisted in outbox ${outboxId} after immediate enqueue failure (${err instanceof Error ? err.message : String(err)})`,
+          );
+        }
+      }
+      return { id: request.id, status: request.status, requestedAt: request.requested_at };
+    }
+
     const { request, created } = await this.privacyErasureRepo.createOrGetActive(userId, reason || null);
     if (created) {
       // Reason is free text and may contain PII; keep it out of the audit log.

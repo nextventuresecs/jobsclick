@@ -233,6 +233,61 @@ export class BulkService {
         return record;
       }
 
+      const useDurableOutbox =
+        process.env['OUTBOX_DURABLE_DISPATCH'] === 'true' || process.env['OUTBOX_DURABLE_DISPATCH'] === '1';
+
+      if (useDurableOutbox) {
+        const { data: outboxId, error: rpcError } = await this.supabase.rpc(
+          'rpc_create_bulk_import_with_outbox',
+          {
+            p_batch_id: batchId,
+            p_created_by: actor!.id,
+            p_source: input.source,
+            p_entity_type: input.entityType || 'student',
+            p_total_rows: rowCount,
+            p_storage_path: storagePath,
+            p_institution_id: institutionId,
+          },
+        );
+        if (rpcError || !outboxId) {
+          throw new BadRequestException(`Failed to create batch record: ${rpcError?.message}`);
+        }
+
+        try {
+          await this.queueService.publishBulkImportJob({
+            batchId,
+            source: input.source,
+            entityType: input.entityType,
+            storagePath,
+            institutionId,
+            jobId: outboxId,
+          });
+          await this.supabase.rpc('rpc_complete_dispatch_outbox', { p_id: outboxId });
+        } catch (err) {
+          this.logger.warn(
+            `Durable outbox fallback: bulk-import ${batchId} persisted in outbox ${outboxId} after immediate enqueue failure (${err instanceof Error ? err.message : String(err)})`,
+          );
+        }
+
+        return {
+          id: batchId,
+          createdBy: actor!.id,
+          institutionId,
+          source: input.source,
+          entityType: input.entityType || 'student',
+          totalRows: rowCount,
+          processedRows: 0,
+          validRows: 0,
+          errorRows: 0,
+          status: 'queued',
+          qstashMessageId: null,
+          failureReason: null,
+          createdAt: now,
+          startedAt: null,
+          completedAt: null,
+        };
+      }
+
       const { data: batch, error: insertError } = await this.supabase
         .from('bulk_import_batches')
         .insert({
@@ -553,6 +608,54 @@ export class BulkService {
     const now = new Date().toISOString();
 
     let wave: Record<string, unknown> | null = null;
+    const useDurableOutbox =
+      process.env['OUTBOX_DURABLE_DISPATCH'] === 'true' || process.env['OUTBOX_DURABLE_DISPATCH'] === '1';
+
+    if (!this.isTestMode && useDurableOutbox) {
+      const { data: outboxId, error: rpcError } = await this.supabase.rpc(
+        'rpc_create_invite_wave_with_outbox',
+        {
+          p_wave_id: waveId,
+          p_created_by: actor!.id,
+          p_batch_id: input.batchId,
+          p_wave_size: input.waveSize,
+          p_cost_per_sms_inr: input.costPerSmsInr,
+          p_total_cost_inr: preview.totalCostInr,
+        },
+      );
+      if (rpcError || !outboxId) {
+        throw new BadRequestException(`Failed to create wave record: ${rpcError?.message}`);
+      }
+
+      try {
+        await this.queueService.publishInviteWaveJob({
+          waveId,
+          batchId: input.batchId,
+          waveSize: input.waveSize,
+          costPerSmsInr: input.costPerSmsInr,
+          jobId: outboxId,
+        });
+        await this.supabase.rpc('rpc_complete_dispatch_outbox', { p_id: outboxId });
+      } catch (err) {
+        this.logger.warn(
+          `Durable outbox fallback: invite-wave ${waveId} persisted in outbox ${outboxId} after immediate enqueue failure (${err instanceof Error ? err.message : String(err)})`,
+        );
+      }
+
+      return {
+        id: waveId,
+        createdBy: actor!.id,
+        batchId: input.batchId,
+        waveSize: input.waveSize,
+        costPerSmsInr: input.costPerSmsInr,
+        totalCostInr: preview.totalCostInr,
+        sentCount: 0,
+        failedCount: 0,
+        status: 'dispatched',
+        createdAt: now,
+      };
+    }
+
     if (!this.isTestMode) {
       const { data: storedWave, error: insertError } = await this.supabase
         .from('invite_waves')

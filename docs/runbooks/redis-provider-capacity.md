@@ -20,10 +20,19 @@ Centralized in `apps/worker/src/config/worker-options.ts` (gated by `WORKER_TUNE
 - **Constraints:** `lockDuration` must exceed the longest event-loop/heartbeat gap (`pdf-generator` cold renders can take ~12s), and `stalledInterval >= lockDuration`. PDF concurrency remains `10` until production memory profiling justifies lowering it.
 - **Rollback:** Set `WORKER_TUNED_POLLING=false` (or unset) to revert immediately to BullMQ defaults.
 
+### 2.2 Queue Retention & Payload Policy (`INFRA-11`)
+- `getQueueJobOptions(queueName, env)` (`packages/validation/src/queues.ts`) enforces BOTH `age` and `count` on `removeOnComplete` and `removeOnFail` across all queues (including `PAYMENTS_*` queues):
+  - **Staging:** `removeOnComplete: { age: 3600, count: 100 }`, `removeOnFail: { age: 86400, count: 200 }`.
+  - **Production:** `removeOnComplete: { age: 86400, count: 1000 }`, `removeOnFail: { age: 604800, count: 1000 }`.
+- Legacy inline `csvContent` upload (`POST /bulk/batches`) and QStash `import-batch` webhook are deprecated (log warning; set `BULK_REJECT_LEGACY_CSV=true` after one release to reject). `import.processor.ts` remains compatible with in-flight `csvContent` jobs for one release.
+- **Rollback:** Set `BULK_REJECT_LEGACY_CSV=false` (default) to re-allow legacy inline CSV uploads.
+
 ## 3. Railway Restart & Healthcheck Policy
 
 - **API (`apps/api`):** HTTP readiness/liveness via `/health` and `/health/ready`; Railway should use `ON_FAILURE` restart policy with bounded retries.
-- **Worker (`apps/worker`):** Private service (no public HTTP ingress). Readiness is tracked via `WORKER_READY_FILE` (`apps/worker/src/main.ts:518-550`) and throttled Redis `EVAL` probe (`60s` healthy / `10s` failing, `3s` timeout in `apps/worker/src/health.ts`). Graceful shutdown handles `SIGTERM`/`SIGINT` by closing all BullMQ `Worker` and `Queue` instances.
+- **Worker (`apps/worker`):** Private service (no public HTTP ingress). Readiness is tracked via `WORKER_READY_FILE` (`apps/worker/src/main.ts:518-550`), `apps/worker/Dockerfile` `HEALTHCHECK`, and throttled Redis `EVAL` probe (`60s` healthy / `10s` failing, `3s` timeout in `apps/worker/src/health.ts`).
+- **Startup & Shutdown (`INFRA-08`):** `apps/worker/src/config/lifecycle.ts` classifies startup errors into `permanent` (`REDIS_QUOTA_EXHAUSTED`, `REDIS_AUTH_FAILED`, `REDIS_CLUSTER_CROSSSLOT`, `INVALID_CONFIGURATION` — exit `1` once, no hot loop) vs `transient` (bounded exponential backoff + jitter up to `WORKER_STARTUP_MAX_WAIT_MS=60000`). `workers.run()` is not called until `waitUntilReady()` and `scheduleRepeatableJobs()` succeed. On `SIGTERM`/`SIGINT`, all workers are paused immediately, active jobs drain up to `WORKER_SHUTDOWN_TIMEOUT_MS=25000` (inside Railway's default `30s` `terminationGracePeriod`), queues close, and Redis `quit()`s cleanly.
+- **Railway Settings (`REQUIRES HUMAN ACTION`):** Verify `ON_FAILURE` restart policy (`maxRetries >= 3`), `healthcheckPath` on API (`/health`), Docker `HEALTHCHECK` on worker (`apps/worker/Dockerfile`), and `terminationGracePeriod >= 30s` (> `WORKER_SHUTDOWN_TIMEOUT_MS`).
 
 ## 4. Human Action Checklist (REQUIRES HUMAN ACTION)
 

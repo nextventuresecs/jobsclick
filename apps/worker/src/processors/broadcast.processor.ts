@@ -395,6 +395,25 @@ export class BroadcastProcessor {
   }
 }
 
+export function createBroadcastProcessor(
+  sharedRedis: IORedis,
+  customSupabase?: SupabaseClient | null,
+): (job: Job<BroadcastBatchJobData>) => Promise<BroadcastBatchJobResult> {
+  const processor = new BroadcastProcessor(sharedRedis, customSupabase);
+  return async (job: Job<BroadcastBatchJobData>): Promise<BroadcastBatchJobResult> => {
+    if (job.name === 'broadcast-watchdog') {
+      return broadcastProcessor(job, sharedRedis);
+    }
+    const result = await processor.process(job);
+    if (result.status === 'failed') {
+      throw new Error(
+        `Broadcast batch ${result.batchIndex} for campaign ${result.campaignId} failed with ${result.failedCount} failures`,
+      );
+    }
+    return result;
+  };
+}
+
 export const broadcastProcessor = async (
   job: Job<BroadcastBatchJobData>,
   customRedis?: IORedis | null,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStaging } from './runtime-env.js';
 
 /**
  * Canonical BullMQ queue registry shared between apps/api, Bull-Board, and apps/worker.
@@ -15,6 +16,7 @@ export const QUEUE_NAMES = {
   PAYMENTS_REFUND: 'payments-refund',
   PAYMENTS_INVOICE_OUTBOX: 'payments-invoice-outbox',
   PRIVACY_ERASURE: 'privacy-erasure',
+  DISPATCH_OUTBOX: 'dispatch-outbox',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -39,7 +41,7 @@ export const DEFAULT_BULLMQ_RETRY_OPTIONS = {
     delay: 1000,
   },
   removeOnComplete: { age: 86400, count: 1000 },
-  removeOnFail: { age: 604800, count: 5000 },
+  removeOnFail: { age: 604800, count: 1000 },
 };
 
 export const PAYMENTS_BULLMQ_JOB_OPTIONS = {
@@ -49,8 +51,68 @@ export const PAYMENTS_BULLMQ_JOB_OPTIONS = {
     delay: 1000,
   },
   removeOnComplete: { age: 86400, count: 1000 },
-  removeOnFail: { age: 604800 },
+  removeOnFail: { age: 604800, count: 1000 },
 };
+
+export interface QueueRetentionPolicy {
+  removeOnComplete: { age: number; count: number };
+  removeOnFail: { age: number; count: number };
+}
+
+/**
+ * Env-aware BullMQ retention policy (INFRA-11 / B11):
+ * - staging: completed 1h / 100, failed 24h / 200
+ * - production/default: completed 24h / 1000, failed 7d / 1000
+ * Every queue enforces BOTH age AND count caps.
+ */
+export function resolveQueueRetention(
+  env: Record<string, string | undefined> = process.env,
+): QueueRetentionPolicy {
+  if (isStaging(env)) {
+    return {
+      removeOnComplete: { age: 3600, count: 100 },
+      removeOnFail: { age: 86400, count: 200 },
+    };
+  }
+  return {
+    removeOnComplete: { age: 86400, count: 1000 },
+    removeOnFail: { age: 604800, count: 1000 },
+  };
+}
+
+export function getQueueJobOptions(
+  queueName: QueueName,
+  env: Record<string, string | undefined> = process.env,
+) {
+  const base = P2_PAYMENT_QUEUE_NAMES.includes(queueName as (typeof P2_PAYMENT_QUEUE_NAMES)[number])
+    ? PAYMENTS_BULLMQ_JOB_OPTIONS
+    : DEFAULT_BULLMQ_RETRY_OPTIONS;
+  const retention = resolveQueueRetention(env);
+  return {
+    ...base,
+    ...retention,
+  };
+}
+
+const PII_PAYLOAD_KEYS = new Set(['phone', 'email', 'csvContent', 'fullName', 'recipients']);
+
+/**
+ * Strips PII / inline CSV fields from job payloads for failed-job diagnostics & DPDP compliance.
+ */
+export function sanitizeFailedJobData(data: unknown): Record<string, unknown> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return {};
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    if (PII_PAYLOAD_KEYS.has(key)) {
+      out[key] = '[REDACTED]';
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
 
 export const generatePdfTaskPayloadSchema = z.object({
   seekerId: z.string().min(1).max(128),
