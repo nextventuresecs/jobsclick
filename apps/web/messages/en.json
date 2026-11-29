@@ -353,7 +353,14 @@
     "batchSuccess": "Bulk Enterprise Batch Successfully Queued",
     "batchError": "Failed to Queue Batch",
     "retry": "Try Again",
-    "uploadAnother": "Upload Another Batch"
+    "uploadAnother": "Upload Another Batch",
+    "accessDeniedTitle": "Access Restricted to MSME & Platform Admins",
+    "accessDeniedDesc": "Bulk employer onboarding is restricted to authorized MSME Department and platform administrator accounts.",
+    "signInRequiredTitle": "Sign In Required",
+    "signInRequiredDesc": "Please sign in with an authorized MSME Department or administrator account to upload employer rosters.",
+    "signInButton": "Sign In as MSME Admin",
+    "backToWorkspace": "Back to Workspace",
+    "backToHome": "Back to Home"
   },
   "AdminWorkspace": {
     "titleMsme": "MSME Department Regional Facilitation Centre",
@@ -401,7 +408,8 @@
     "integrityVerified": "Integrity: Verified",
     "byActor": "By:",
     "tabBroadcast": "MSME Broadcast",
-    "tabReports": "District Reports"
+    "tabReports": "District Reports",
+    "tabBulkOnboard": "Bulk Onboard Employers"
   },
   "SeekerWorkspace": {
     "profileStep": "Step {step} of {total}",
