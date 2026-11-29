@@ -7,6 +7,7 @@ import { SeekerWorkspace } from '../../components/workspaces/SeekerWorkspace';
 import { EmployerWorkspace } from '../../components/workspaces/EmployerWorkspace';
 import { InstitutionWorkspace } from '../../components/workspaces/InstitutionWorkspace';
 import { AdminWorkspace } from '../../components/workspaces/AdminWorkspace';
+import { resolveWorkspaceKind } from './workspace-role';
 
 function WorkspaceSkeleton() {
   return (
@@ -50,22 +51,22 @@ export default function WorkspacePage() {
   }
 
   let workspaceContent: React.ReactNode;
-  switch (user.role) {
-    case 'job_seeker':
+  switch (resolveWorkspaceKind(user.role)) {
+    case 'seeker':
       workspaceContent = <SeekerWorkspace />;
       break;
     case 'employer':
       workspaceContent = <EmployerWorkspace />;
       break;
-    case 'intermediary':
+    case 'institution':
       workspaceContent = <InstitutionWorkspace />;
       break;
     case 'msme_admin':
+      workspaceContent = <AdminWorkspace isMsmeDept />;
+      break;
     case 'admin':
       workspaceContent = <AdminWorkspace />;
       break;
-    default:
-      return <WorkspaceSkeleton />;
   }
 
   return (

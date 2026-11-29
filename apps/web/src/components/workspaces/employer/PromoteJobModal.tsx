@@ -24,8 +24,7 @@ export function PromoteJobModal({
   onPromoted,
 }: PromoteJobModalProps) {
   const t = useTranslations('EmployerWorkspace');
-  const { accessToken, user } = useApp();
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+  const { user } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [isRechargeOpen, setIsRechargeOpen] = useState(false);
   const [durationDays, setDurationDays] = useState<7 | 14 | 30>(7);
@@ -38,21 +37,21 @@ export function PromoteJobModal({
     setErrorMsg('');
 
     try {
-      const res = await fetch(`${apiUrl}/jobs/${jobId}/promote`, {
+      const res = await fetch(`/api/bff/jobs/${encodeURIComponent(jobId)}/promote`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({ durationDays }),
       });
 
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
-        if (errorData?.code === 'INSUFFICIENT_CREDITS' || errorData?.statusCode === 402) {
+        if (errorData?.code === 'INSUFFICIENT_CREDITS' || errorData?.statusCode === 402 || res.status === 402) {
           throw new Error(t('insufficientCredits') || 'Insufficient wallet credits. Please recharge your wallet.');
         }
-        throw new Error(errorData?.message || 'Promotion failed');
+        throw new Error(errorData?.message || errorData?.error || 'Promotion failed');
       }
 
       setStatus('success');

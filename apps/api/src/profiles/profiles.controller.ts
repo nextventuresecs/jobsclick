@@ -22,12 +22,14 @@ import {
   businessProfileSchema,
   institutionProfileSchema,
   institutionCmsSchema,
+  quickAddStudentSchema,
   createInstitutionInquirySchema,
   updateInquiryStatusSchema,
   JobSeekerProfileInput,
   BusinessProfileInput,
   InstitutionProfileInput,
   InstitutionCmsInput,
+  QuickAddStudentInput,
   CreateInstitutionInquiryInput,
   UpdateInquiryStatusInput,
   isUuid,
@@ -124,6 +126,16 @@ export class ProfilesController {
   @Get('institution/students')
   async getInstitutionStudents(@CurrentUser() user: AuthUser) {
     return this.profilesService.getInstitutionStudents(user.id, user.role);
+  }
+
+  @Roles('institution', 'intermediary', 'admin')
+  @Post('institution/students')
+  async createInstitutionStudent(
+    @CurrentUser() user: AuthUser,
+    @Body() body: QuickAddStudentInput,
+  ) {
+    const validated = quickAddStudentSchema.parse(body);
+    return this.profilesService.addInstitutionStudent(user.id, validated, user.role);
   }
 
   @Get('institution/me')

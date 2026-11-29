@@ -128,7 +128,20 @@ export const institutionProfileSchema = z.object({
   about: z.string().max(2000).optional(),
 });
 
+export const quickAddStudentSchema = z.object({
+  studentName: z.string().trim().min(2, 'Student name is required').max(120),
+  rollNumber: z.string().trim().min(1, 'Roll number is required').max(64),
+  phone: z
+    .string()
+    .trim()
+    .transform((val) => val.replace(/\D/g, '').slice(-10))
+    .refine((val) => /^[6-9]\d{9}$/.test(val), 'Must be a valid 10-digit Indian mobile number'),
+  stream: z.string().trim().max(120).optional(),
+  passingYear: z.string().trim().regex(/^\d{4}$/, 'Passing year must be a 4-digit year').optional(),
+});
+
 export type InstitutionType = z.infer<typeof institutionTypeSchema>;
 export type JobSeekerProfileInput = z.infer<typeof jobSeekerProfileSchema>;
 export type BusinessProfileInput = z.infer<typeof businessProfileSchema>;
 export type InstitutionProfileInput = z.infer<typeof institutionProfileSchema>;
+export type QuickAddStudentInput = z.infer<typeof quickAddStudentSchema>;

@@ -15,7 +15,7 @@ import { institutionProfileSchema } from '@indian-job-portal/validation';
 import { useInstitutionProfileState } from './useInstitutionProfileState';
 import { useBulkUploadState } from './useBulkUploadState';
 import { parseCsvContent, downloadCsvTemplate } from './csvParser';
-import { createQuickStudent, filterStudentsList } from './studentUtils';
+import { filterStudentsList } from './studentUtils';
 
 interface ApiStudentRow {
   readonly id: string;
@@ -27,6 +27,9 @@ interface ApiStudentRow {
   readonly graduation_year?: string;
   readonly skills?: readonly string[];
   readonly source?: string;
+  readonly sponsorship_id?: string | null;
+  readonly isSponsored?: boolean;
+  readonly rollNumber?: string;
   readonly created_at?: string;
 }
 
@@ -51,7 +54,7 @@ export type InstitutionWorkspaceTab =
   | 'cms'
   | 'inquiries';
 
-export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInstitutionWorkspaceProps) {
+export function useInstitutionWorkspace({ user, accessToken: _accessToken, addToast }: UseInstitutionWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<InstitutionWorkspaceTab>('overview');
   const [institution, setInstitution] =
     useState<InstitutionProfileData>(INITIAL_INSTITUTION_PROFILE);
@@ -78,18 +81,12 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
   // Mount effect to fetch remote institution profile, students, corporate tie-ups & placement pipeline
   useEffect(() => {
     let isMounted = true;
-    if (!user?.id || !accessToken) return;
+    if (!user?.id) return;
 
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL ||
-      process.env.API_URL ||
-      'http://localhost:3001';
-    const authHeader = `Bearer ${accessToken}`;
-    const userId = user.id;
-
-    // 1. Fetch Institution Profile
-    fetch(`${apiUrl}/profiles/institution/me`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 1. Fetch Institution Profile via BFF
+    fetch('/api/bff/profiles/institution/me', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -121,9 +118,10 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       })
       .catch(() => {});
 
-    // 2. Fetch Students Roster
-    fetch(`${apiUrl}/profiles/institution/students`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 2. Fetch Students Roster via BFF
+    fetch('/api/bff/profiles/institution/students', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -146,9 +144,10 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       })
       .catch(() => {});
 
-    // 3. Fetch Corporate Tie-Ups
-    fetch(`${apiUrl}/placement/tie-ups`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 3. Fetch Corporate Tie-Ups via BFF
+    fetch('/api/bff/placement/tie-ups', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -157,9 +156,10 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       })
       .catch(() => {});
 
-    // 4. Fetch Placement Applications Pipeline
-    fetch(`${apiUrl}/placement/pipeline`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    // 4. Fetch Placement Applications Pipeline via BFF
+    fetch('/api/bff/placement/pipeline', {
+      credentials: 'include',
+      cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -171,7 +171,7 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
     return () => {
       isMounted = false;
     };
-  }, [accessToken, user?.id, institution.id]);
+  }, [user?.id, institution.id]);
 
     const bulkUpload = useBulkUploadState(institution.institutionName, addToast);
   const filteredStudents = filterStudentsList(
@@ -197,7 +197,7 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
 
   const handleScheduleWave = bulkUpload.handleScheduleWave;
 
-  const handleQuickAddStudent = (e: React.FormEvent) => {
+  const handleQuickAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickStudentName.trim() || !quickRollNumber.trim() || !quickPhone.trim()) {
       addToast({
@@ -217,24 +217,55 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       return;
     }
 
-    const newStudent = createQuickStudent(
-      institution.id,
-      quickStudentName,
-      quickRollNumber,
-      cleanPhone,
-      quickStream,
-      quickPassingYear,
-    );
-    setStudents([newStudent, ...students]);
-    setQuickStudentName('');
-    setQuickRollNumber('');
-    setQuickPhone('');
-    setIsAddingStudent(false);
-    addToast({
-      type: 'success',
-      title: 'Student Registered',
-      message: `${newStudent.studentName} enrolled in invited state.`,
-    });
+    try {
+      const res = await fetch('/api/bff/profiles/institution/students', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentName: quickStudentName.trim(),
+          rollNumber: quickRollNumber.trim(),
+          phone: cleanPhone,
+          stream: quickStream.trim() || undefined,
+          passingYear: quickPassingYear.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || errData.code || 'Failed to register student.');
+      }
+      const created: ApiStudentRow = await res.json();
+      const newStudent: StudentRecordData = {
+        id: created.id,
+        institutionId: created.institution_id || institution.id,
+        studentName: created.full_name || quickStudentName.trim(),
+        rollNumber: created.rollNumber || quickRollNumber.trim(),
+        phone: created.phone || `+91 ${cleanPhone}`,
+        stream: created.qualification || quickStream,
+        passingYear: created.graduation_year || quickPassingYear,
+        profileCompleted: false,
+        placementStatus: 'Available',
+        state: 'invited',
+        invitedAt: created.created_at?.split('T')[0] ?? new Date().toISOString().split('T')[0],
+      };
+      setStudents([newStudent, ...students]);
+      setQuickStudentName('');
+      setQuickRollNumber('');
+      setQuickPhone('');
+      setIsAddingStudent(false);
+      addToast({
+        type: 'success',
+        title: 'Student Registered',
+        message: `${newStudent.studentName} enrolled in invited state.`,
+      });
+    } catch (err) {
+      Sentry.captureException(err);
+      addToast({
+        type: 'error',
+        title: 'Student Registration Failed',
+        message: err instanceof Error ? err.message : 'Failed to register student.',
+      });
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -275,7 +306,7 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       return;
     }
 
-    if (!accessToken || !user?.id) {
+    if (!user?.id) {
       addToast({
         type: 'error',
         title: 'Authentication Required',
@@ -284,19 +315,12 @@ export function useInstitutionWorkspace({ user, accessToken, addToast }: UseInst
       return;
     }
 
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL ||
-      process.env.API_URL ||
-      'http://localhost:3001';
-    const authHeader = `Bearer ${accessToken}`;
-
     try {
-      const res = await fetch(`${apiUrl}/profiles/institution/me`, {
+      const res = await fetch('/api/bff/profiles/institution/me', {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: authHeader,
-          'x-user-id': user.id,
         },
         body: JSON.stringify(validationResult.data),
       });

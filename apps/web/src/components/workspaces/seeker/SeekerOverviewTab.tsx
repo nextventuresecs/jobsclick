@@ -16,18 +16,26 @@ import {
   ArrowRight,
   CreditCard,
   AlertCircle,
+  GraduationCap,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface SeekerOverviewTabProps {
   readonly myApplications: readonly ApplicationData[];
   readonly recommendedJobs: readonly JobItem[];
   readonly onNavigateToApplications: () => void;
+  readonly isSponsored?: boolean;
+  readonly sponsoredByInstitution?: string | null;
+  readonly sponsorshipExpiresAt?: string | null;
 }
 
 export function SeekerOverviewTab({
   myApplications,
   recommendedJobs,
   onNavigateToApplications,
+  isSponsored = false,
+  sponsoredByInstitution = null,
+  sponsorshipExpiresAt = null,
 }: SeekerOverviewTabProps) {
   const t = useTranslations('SeekerWorkspace');
   const tWallet = useTranslations('wallet');
@@ -38,10 +46,42 @@ export function SeekerOverviewTab({
     (a) => a.status === 'shortlisted' || a.status === 'under_review'
   ).length;
 
-  const freeAppsExhausted = myApplications.length >= 10 && (balance ?? 0) <= 0;
+  const freeAppsExhausted = !isSponsored && myApplications.length >= 10 && (balance ?? 0) <= 0;
+  const formattedExpiry = sponsorshipExpiresAt
+    ? new Date(sponsorshipExpiresAt).toLocaleDateString()
+    : null;
 
   return (
     <div className="space-y-6">
+      {/* Institutional Sponsorship Banner */}
+      {isSponsored && (
+        <div
+          data-testid="seeker-sponsorship-card"
+          className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <GraduationCap className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm font-bold text-emerald-950">{t('sponsoredCardTitle')}</h2>
+              <p className="text-xs text-emerald-800 mt-0.5">
+                {t('sponsoredCardDesc', {
+                  institution: sponsoredByInstitution || t('typeStudent'),
+                })}
+              </p>
+              {formattedExpiry && (
+                <p className="text-[11px] font-medium text-emerald-700 mt-1">
+                  {t('sponsoredValidUntil', { date: formattedExpiry })}
+                </p>
+              )}
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-emerald-200 text-emerald-800 text-xs font-bold rounded-xl shrink-0">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span>{t('sponsoredZeroCreditBadge')}</span>
+          </span>
+        </div>
+      )}
+
       {/* 10 Free Applications Exhausted Alert */}
       {freeAppsExhausted && (
         <div className="p-4 bg-orange-50 border border-orange-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in">
@@ -95,14 +135,21 @@ export function SeekerOverviewTab({
                 {isBalanceLoading ? '...' : `${balance ?? 0}`}
               </p>
             </div>
+            {isSponsored && (
+              <p className="text-[11px] font-semibold text-emerald-700 mt-1">
+                {t('sponsoredZeroCreditBadge')}
+              </p>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => setIsRechargeOpen(true)}
-            className="mt-2 min-h-9 text-left text-xs font-bold text-sky-700 hover:text-sky-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded"
-          >
-            + {tWallet('rechargeButton')}
-          </button>
+          {!isSponsored && (
+            <button
+              type="button"
+              onClick={() => setIsRechargeOpen(true)}
+              className="mt-2 min-h-9 text-left text-xs font-bold text-sky-700 hover:text-sky-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded"
+            >
+              + {tWallet('rechargeButton')}
+            </button>
+          )}
         </div>
       </div>
 

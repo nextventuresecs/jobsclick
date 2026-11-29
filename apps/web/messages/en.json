@@ -353,7 +353,14 @@
     "batchSuccess": "Bulk Enterprise Batch Successfully Queued",
     "batchError": "Failed to Queue Batch",
     "retry": "Try Again",
-    "uploadAnother": "Upload Another Batch"
+    "uploadAnother": "Upload Another Batch",
+    "accessDeniedTitle": "Access Restricted to MSME & Platform Admins",
+    "accessDeniedDesc": "Bulk employer onboarding is restricted to authorized MSME Department and platform administrator accounts.",
+    "signInRequiredTitle": "Sign In Required",
+    "signInRequiredDesc": "Please sign in with an authorized MSME Department or administrator account to upload employer rosters.",
+    "signInButton": "Sign In as MSME Admin",
+    "backToWorkspace": "Back to Workspace",
+    "backToHome": "Back to Home"
   },
   "AdminWorkspace": {
     "titleMsme": "MSME Department Regional Facilitation Centre",
@@ -401,7 +408,8 @@
     "integrityVerified": "Integrity: Verified",
     "byActor": "By:",
     "tabBroadcast": "MSME Broadcast",
-    "tabReports": "District Reports"
+    "tabReports": "District Reports",
+    "tabBulkOnboard": "Bulk Onboard Employers"
   },
   "SeekerWorkspace": {
     "profileStep": "Step {step} of {total}",
@@ -525,7 +533,12 @@
     "scanToVerify": "Scan to verify candidate credentials on official portal",
     "toastProfileSaved": "Profile Saved",
     "toastProfileSavedDesc": "Your candidate profile & trade certifications are up to date.",
-    "toastValidationError": "Validation Error"
+    "toastValidationError": "Validation Error",
+    "sponsoredBadge": "Sponsored Student • 0 Credits",
+    "sponsoredCardTitle": "Institutional Sponsorship Active",
+    "sponsoredCardDesc": "Your applications are sponsored by {institution} with zero credit deductions.",
+    "sponsoredValidUntil": "Valid until {date}",
+    "sponsoredZeroCreditBadge": "0 Credits / Application"
   },
   "EmployerWorkspace": {
     "title": "MSME Employer Portal",
@@ -1132,5 +1145,10 @@
     "errorUnauthenticated": "Please sign in to request account erasure.",
     "errorGeneric": "We could not submit your request. Please try again.",
     "retry": "Try again"
+  },
+  "JobsApply": {
+    "costSponsored": "0 Credits • Sponsored by {institution}",
+    "costStandard": "Application cost: 1 Credit",
+    "yourInstitution": "your institution"
   }
 }

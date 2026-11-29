@@ -33,10 +33,11 @@ export interface ApiAppRow {
   };
 }
 
-export async function fetchBusinessProfile(apiUrl: string, authHeader: string, userId: string) {
+export async function fetchBusinessProfile(_apiUrl: string, _authHeader: string, _userId: string) {
   try {
-    const res = await fetch(`${apiUrl}/profiles/business/me`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    const res = await fetch('/api/bff/profiles/business/me', {
+      credentials: 'include',
+      cache: 'no-store',
     });
     return res.ok ? await res.json() : null;
   } catch {
@@ -45,33 +46,39 @@ export async function fetchBusinessProfile(apiUrl: string, authHeader: string, u
 }
 
 export async function fetchEmployerJobs(
-  apiUrl: string,
-  authHeader: string,
-  userId: string,
-  companyId?: string,
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string,
+  _companyId?: string,
 ) {
   try {
-    const url = companyId
-      ? `${apiUrl}/jobs?companyId=${encodeURIComponent(companyId)}`
-      : `${apiUrl}/jobs`;
-    const res = await fetch(url, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    const res = await fetch('/api/bff/jobs/employer/me', {
+      credentials: 'include',
+      cache: 'no-store',
     });
-    return res.ok ? await res.json() : null;
+    if (!res.ok) return null;
+    const data = await res.json();
+    const jobs = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.jobs)
+        ? data.jobs
+        : [];
+    return { jobs };
   } catch {
     return null;
   }
 }
 
 export async function fetchJobApplications(
-  apiUrl: string,
-  authHeader: string,
-  userId: string,
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string,
   jobId: string
 ): Promise<ApiAppRow[]> {
   try {
-    const res = await fetch(`${apiUrl}/jobs/${jobId}/applications`, {
-      headers: { Authorization: authHeader, 'x-user-id': userId },
+    const res = await fetch(`/api/bff/jobs/${encodeURIComponent(jobId)}/applications`, {
+      credentials: 'include',
+      cache: 'no-store',
     });
     return res.ok ? await res.json() : [];
   } catch {
@@ -79,16 +86,17 @@ export async function fetchJobApplications(
   }
 }
 
-export async function postNewJobApi(apiUrl: string, authHeader: string, userId: string, payload: unknown) {
+export async function postNewJobApi(_apiUrl: string, _authHeader: string, userId: string, payload: unknown) {
   try {
-    const res = await fetch(`${apiUrl}/jobs`, {
+    const res = await fetch('/api/bff/jobs', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: authHeader, 'x-user-id': userId },
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      const errMsg = errBody?.message || `Failed to create job posting (HTTP ${res.status})`;
+      const errMsg = errBody?.message || errBody?.error || `Failed to create job posting (HTTP ${res.status})`;
       throw new Error(errMsg);
     }
     return await res.json();
@@ -99,21 +107,22 @@ export async function postNewJobApi(apiUrl: string, authHeader: string, userId: 
 }
 
 export async function updateAppStatusApi(
-  apiUrl: string,
-  authHeader: string,
-  userId: string,
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string,
   appId: string,
   status: ApplicationStatus
 ) {
   try {
-    const res = await fetch(`${apiUrl}/jobs/applications/${appId}/status`, {
+    const res = await fetch(`/api/bff/jobs/applications/${encodeURIComponent(appId)}/status`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: authHeader, 'x-user-id': userId },
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
     });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      const errMsg = errBody?.message || `Failed to update application status (HTTP ${res.status})`;
+      const errMsg = errBody?.message || errBody?.error || `Failed to update application status (HTTP ${res.status})`;
       throw new Error(errMsg);
     }
   } catch (err) {
@@ -123,15 +132,16 @@ export async function updateAppStatusApi(
 }
 
 export async function updateBusinessProfileApi(
-  apiUrl: string,
-  authHeader: string,
+  _apiUrl: string,
+  _authHeader: string,
   userId: string,
   company: CompanyItem
 ) {
   try {
-    const res = await fetch(`${apiUrl}/profiles/business/me`, {
+    const res = await fetch('/api/bff/profiles/business/me', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: authHeader, 'x-user-id': userId },
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         companyName: company.name,
         ownershipType: company.ownershipType,
@@ -164,7 +174,7 @@ export async function updateBusinessProfileApi(
     });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      const errMsg = errBody?.message || `Failed to save business profile (HTTP ${res.status})`;
+      const errMsg = errBody?.message || errBody?.error || `Failed to save business profile (HTTP ${res.status})`;
       throw new Error(errMsg);
     }
     return await res.json().catch(() => ({ success: true }));
@@ -175,23 +185,22 @@ export async function updateBusinessProfileApi(
 }
 
 export async function sendInterviewInviteSmsApi(
-  apiUrl: string,
-  authHeader: string,
+  _apiUrl: string,
+  _authHeader: string,
   userId: string,
   appId: string
 ): Promise<{ success: boolean; message: string }> {
   try {
-    const res = await fetch(`${apiUrl}/jobs/applications/${appId}/interview-invite`, {
+    const res = await fetch(`/api/bff/jobs/applications/${encodeURIComponent(appId)}/interview-invite`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: authHeader,
-        'x-user-id': userId,
       },
     });
     if (!res.ok) {
       const errBody = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      const errMsg = (errBody['message'] as string) || `Failed to send interview invite (HTTP ${res.status})`;
+      const errMsg = (errBody['message'] as string) || (errBody['error'] as string) || `Failed to send interview invite (HTTP ${res.status})`;
       throw new Error(errMsg);
     }
     return (await res.json()) as { success: boolean; message: string };
