@@ -153,6 +153,12 @@ export class CacheService implements OnModuleDestroy {
       });
       this.client = redis;
       this.ownsClient = true;
+      // Initiate background connect at startup so first-wave requests do not hit enableOfflineQueue:false
+      void redis.connect().catch((err) => {
+        this.logger.warn(
+          `Cache Redis initial connect failed (will retry / fallback to DB): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
     } catch (err) {
       this.logger.warn(
         `Cache Redis initialization failed; falling back to DB pass-through: ${err instanceof Error ? err.message : String(err)}`,
@@ -171,13 +177,21 @@ export class CacheService implements OnModuleDestroy {
 
   private isFlagEnabled(): boolean {
     const raw = process.env['CACHE_ENABLED'];
-    if (raw === undefined || raw.trim() === '') return true;
+    if (raw === undefined || raw.trim() === '') return false;
     const norm = raw.trim().toLowerCase();
     return norm === 'true' || norm === '1' || norm === 'yes';
   }
 
   isEnabled(): boolean {
     return this.isFlagEnabled() && this.client !== null;
+  }
+
+  isDomainEnabled(envVarName: string): boolean {
+    if (!this.isEnabled()) return false;
+    const raw = process.env[envVarName];
+    if (raw === undefined || raw.trim() === '') return false;
+    const norm = raw.trim().toLowerCase();
+    return norm === 'true' || norm === '1' || norm === 'yes';
   }
 
   private async withTimeout<T>(op: Promise<T>): Promise<T> {

@@ -297,7 +297,7 @@ export class JobsService {
       };
     };
 
-    if (!this.cacheService?.isEnabled() || !isCacheableJobListQuery(filters)) {
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
       return loadFromDb();
     }
 
@@ -316,7 +316,7 @@ export class JobsService {
       return rows.map(mapJobRowToRecord);
     };
 
-    if (!this.cacheService?.isEnabled()) {
+    if (!this.cacheService?.isDomainEnabled('CACHE_EMPLOYER_DASHBOARD_ENABLED')) {
       return loadFromDb();
     }
 
@@ -335,7 +335,7 @@ export class JobsService {
       return mapJobRowToPublicRecord(row, bizProfile?.public_slug);
     };
 
-    if (!this.cacheService?.isEnabled()) {
+    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED')) {
       return loadFromDb();
     }
 
@@ -459,6 +459,12 @@ export class JobsService {
       this.logger.warn(`Applicant profile missing for user ${applicantId}; using generic applicant metadata without mock fallbacks`);
     }
 
+    if (this.cacheService?.isEnabled() && this.invalidation) {
+      await this.invalidation.invalidateKeys([
+        buildCacheKey({ domain: 'emp', version: 1, id: `${jobRow.employer_id}:jobs` }),
+      ]);
+    }
+
     return {
       id: appId,
       jobId,
@@ -540,6 +546,11 @@ export class JobsService {
       job.employer_id,
       status,
     );
+    if (this.cacheService?.isEnabled() && this.invalidation) {
+      await this.invalidation.invalidateKeys([
+        buildCacheKey({ domain: 'emp', version: 1, id: `${job.employer_id}:jobs` }),
+      ]);
+    }
     const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(appRecord.applicant_id);
     if (!seekerProfile) {
       this.logger.warn(`Application ${applicationId} references orphaned seeker profile for user ${appRecord.applicant_id}`);

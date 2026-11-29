@@ -38,7 +38,8 @@ describe('CACHE-06: Employer Dashboard Cache & Cross-Tenant Isolation', () => {
       districtNameEn: null,
     });
     process.env = { ...origEnv };
-    delete process.env['CACHE_ENABLED'];
+    process.env['CACHE_ENABLED'] = 'true';
+    process.env['CACHE_EMPLOYER_DASHBOARD_ENABLED'] = 'true';
   });
 
   afterEach(() => {
@@ -135,6 +136,19 @@ describe('CACHE-06: Employer Dashboard Cache & Cross-Tenant Isolation', () => {
 
   it('bypasses cache when CACHE_ENABLED=false', async () => {
     process.env['CACHE_ENABLED'] = 'false';
+    const { redis, service } = await setupJobsService();
+    const spyGet = vi.spyOn(redis, 'get');
+
+    mockJobRepo.findByEmployerId.mockResolvedValue([]);
+    await service.getEmployerJobs('emp-A', 'employer');
+    await service.getEmployerJobs('emp-A', 'employer');
+
+    expect(mockJobRepo.findByEmployerId).toHaveBeenCalledTimes(2);
+    expect(spyGet).not.toHaveBeenCalled();
+  });
+
+  it('bypasses cache when CACHE_EMPLOYER_DASHBOARD_ENABLED=false', async () => {
+    process.env['CACHE_EMPLOYER_DASHBOARD_ENABLED'] = 'false';
     const { redis, service } = await setupJobsService();
     const spyGet = vi.spyOn(redis, 'get');
 

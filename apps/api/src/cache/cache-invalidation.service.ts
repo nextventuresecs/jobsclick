@@ -3,7 +3,7 @@ import { buildCacheKey } from './cache.keys.js';
 import { CacheService, type CacheGetOrSetOptions } from './cache.service.js';
 
 const NAMESPACE_TTL_SECONDS = 30 * 86_400; // 30 days
-const LOCAL_NS_MEMO_MS = 2_000; // 2s short local memo to avoid extra Redis hop per request
+const LOCAL_NS_MEMO_MS = 5_000; // 5s short local memo to avoid extra Redis hop per request
 
 /**
  * CACHE-04: Reusable cache invalidation framework.
@@ -99,23 +99,25 @@ export class CacheInvalidationService {
       return existing;
     }
 
-    const flight = (async () => {
-      try {
-        const fresh = await this.cacheService.runBoundedFallback(loader);
-        // Re-check namespace version after loader completes to prevent stale repopulation
-        this.localNsMemo.delete(domain);
-        const nsAfter = await this.getNamespaceVersion(domain);
-        if (nsAfter === nsBefore) {
-          await this.cacheService.set(key, fresh, ttlSeconds, options);
-        }
-        return fresh;
-      } finally {
-        this.inFlightVersioned.delete(key);
+    const pending = (async () => {
+      const fresh = await loader();
+      // Re-check namespace version after loader completes to prevent stale repopulation
+      this.localNsMemo.delete(domain);
+      const nsAfter = await this.getNamespaceVersion(domain);
+      if (nsAfter === nsBefore) {
+        await this.cacheService.set(key, fresh, ttlSeconds, options);
       }
+      return fresh;
     })();
 
-    this.inFlightVersioned.set(key, flight);
-    return flight;
+    this.inFlightVersioned.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.inFlightVersioned.get(key) === pending) {
+        this.inFlightVersioned.delete(key);
+      }
+    }
   }
 
   clearLocalMemo(domain?: string): void {
