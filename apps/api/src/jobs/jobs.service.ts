@@ -275,13 +275,21 @@ export class JobsService {
         (row) => row.is_active && (!row.expiry_date || new Date(row.expiry_date).getTime() > nowMs),
       );
 
-      const publicJobs: PublicJobRecord[] = [];
-      for (const row of publishedRows) {
+      const missingCompanyEmployerIds = publishedRows
+        .filter((row) => !(row as unknown as { company_slug?: string }).company_slug && Boolean(row.employer_id))
+        .map((row) => row.employer_id);
+
+      const businessProfilesByUserId =
+        missingCompanyEmployerIds.length > 0
+          ? await this.profileRepository.findBusinessProfilesByUserIds(missingCompanyEmployerIds)
+          : new Map();
+
+      const publicJobs: PublicJobRecord[] = publishedRows.map((row) => {
         const companySlug =
           (row as unknown as { company_slug?: string }).company_slug ||
-          (row.employer_id ? (await this.profileRepository.findBusinessProfileByUserId(row.employer_id))?.public_slug : undefined);
-        publicJobs.push(mapJobRowToPublicRecord(row, companySlug));
-      }
+          businessProfilesByUserId.get(row.employer_id)?.public_slug;
+        return mapJobRowToPublicRecord(row, companySlug);
+      });
 
       return {
         jobs: publicJobs,
@@ -477,10 +485,13 @@ export class JobsService {
     }
     const ctx = createActorAuthorizationContext(employerId, role || 'employer');
     const appRows = await this.applicationRepository.findByJobIdForEmployer(ctx, jobId, job.employer_id);
+    const seekerProfilesByUserId = await this.profileRepository.findSeekerProfilesByUserIds(
+      appRows.map((app) => app.applicant_id),
+    );
     const records: ApplicationRecord[] = [];
 
     for (const app of appRows) {
-      const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(app.applicant_id);
+      const seekerProfile = seekerProfilesByUserId.get(app.applicant_id);
       if (!seekerProfile) {
         this.logger.warn(`Application ${app.id} references orphaned seeker profile for user ${app.applicant_id}`);
       }
