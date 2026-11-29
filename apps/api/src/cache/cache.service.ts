@@ -147,6 +147,10 @@ export class CacheService implements OnModuleDestroy {
       redis.on('error', (err) => {
         this.logger.warn(`Cache Redis client error (fallback to DB): ${err.message}`);
       });
+      // Initiate background connect during bootstrap so enableOfflineQueue:false doesn't drop first-wave ops
+      void redis.connect().catch(() => {
+        // Handled by error listener & retryStrategy
+      });
       this.client = redis;
       this.ownsClient = true;
     } catch (err) {

@@ -27,6 +27,7 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
   };
   const mockProfileRepo = {
     findBusinessProfileByUserId: vi.fn(),
+    findBusinessProfilesByUserIds: vi.fn(),
     findBusinessProfileByPublicSlug: vi.fn(),
     saveBusinessProfile: vi.fn(),
   };
@@ -172,7 +173,9 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
       ],
       total: 1,
     });
-    mockProfileRepo.findBusinessProfileByUserId.mockResolvedValue({ public_slug: 'acme' });
+    mockProfileRepo.findBusinessProfilesByUserIds.mockResolvedValue(
+      new Map([['emp-1', { public_slug: 'acme' }]]),
+    );
 
     await jobsService.getJobs({ city: 'Mumbai', limit: 20, offset: 0 });
     expect(mockJobRepo.findMany).toHaveBeenCalledTimes(1);
