@@ -15,7 +15,7 @@ import { institutionProfileSchema } from '@indian-job-portal/validation';
 import { useInstitutionProfileState } from './useInstitutionProfileState';
 import { useBulkUploadState } from './useBulkUploadState';
 import { parseCsvContent, downloadCsvTemplate } from './csvParser';
-import { createQuickStudent, filterStudentsList } from './studentUtils';
+import { filterStudentsList } from './studentUtils';
 
 interface ApiStudentRow {
   readonly id: string;
@@ -27,6 +27,9 @@ interface ApiStudentRow {
   readonly graduation_year?: string;
   readonly skills?: readonly string[];
   readonly source?: string;
+  readonly sponsorship_id?: string | null;
+  readonly isSponsored?: boolean;
+  readonly rollNumber?: string;
   readonly created_at?: string;
 }
 
@@ -194,7 +197,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
 
   const handleScheduleWave = bulkUpload.handleScheduleWave;
 
-  const handleQuickAddStudent = (e: React.FormEvent) => {
+  const handleQuickAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickStudentName.trim() || !quickRollNumber.trim() || !quickPhone.trim()) {
       addToast({
@@ -214,24 +217,55 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
       return;
     }
 
-    const newStudent = createQuickStudent(
-      institution.id,
-      quickStudentName,
-      quickRollNumber,
-      cleanPhone,
-      quickStream,
-      quickPassingYear,
-    );
-    setStudents([newStudent, ...students]);
-    setQuickStudentName('');
-    setQuickRollNumber('');
-    setQuickPhone('');
-    setIsAddingStudent(false);
-    addToast({
-      type: 'success',
-      title: 'Student Registered',
-      message: `${newStudent.studentName} enrolled in invited state.`,
-    });
+    try {
+      const res = await fetch('/api/bff/profiles/institution/students', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentName: quickStudentName.trim(),
+          rollNumber: quickRollNumber.trim(),
+          phone: cleanPhone,
+          stream: quickStream.trim() || undefined,
+          passingYear: quickPassingYear.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || errData.code || 'Failed to register student.');
+      }
+      const created: ApiStudentRow = await res.json();
+      const newStudent: StudentRecordData = {
+        id: created.id,
+        institutionId: created.institution_id || institution.id,
+        studentName: created.full_name || quickStudentName.trim(),
+        rollNumber: created.rollNumber || quickRollNumber.trim(),
+        phone: created.phone || `+91 ${cleanPhone}`,
+        stream: created.qualification || quickStream,
+        passingYear: created.graduation_year || quickPassingYear,
+        profileCompleted: false,
+        placementStatus: 'Available',
+        state: 'invited',
+        invitedAt: created.created_at?.split('T')[0] ?? new Date().toISOString().split('T')[0],
+      };
+      setStudents([newStudent, ...students]);
+      setQuickStudentName('');
+      setQuickRollNumber('');
+      setQuickPhone('');
+      setIsAddingStudent(false);
+      addToast({
+        type: 'success',
+        title: 'Student Registered',
+        message: `${newStudent.studentName} enrolled in invited state.`,
+      });
+    } catch (err) {
+      Sentry.captureException(err);
+      addToast({
+        type: 'error',
+        title: 'Student Registration Failed',
+        message: err instanceof Error ? err.message : 'Failed to register student.',
+      });
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {

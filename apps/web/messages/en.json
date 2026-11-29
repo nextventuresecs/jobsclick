@@ -525,7 +525,12 @@
     "scanToVerify": "Scan to verify candidate credentials on official portal",
     "toastProfileSaved": "Profile Saved",
     "toastProfileSavedDesc": "Your candidate profile & trade certifications are up to date.",
-    "toastValidationError": "Validation Error"
+    "toastValidationError": "Validation Error",
+    "sponsoredBadge": "Sponsored Student • 0 Credits",
+    "sponsoredCardTitle": "Institutional Sponsorship Active",
+    "sponsoredCardDesc": "Your applications are sponsored by {institution} with zero credit deductions.",
+    "sponsoredValidUntil": "Valid until {date}",
+    "sponsoredZeroCreditBadge": "0 Credits / Application"
   },
   "EmployerWorkspace": {
     "title": "MSME Employer Portal",
@@ -1132,5 +1137,10 @@
     "errorUnauthenticated": "Please sign in to request account erasure.",
     "errorGeneric": "We could not submit your request. Please try again.",
     "retry": "Try again"
+  },
+  "JobsApply": {
+    "costSponsored": "0 Credits • Sponsored by {institution}",
+    "costStandard": "Application cost: 1 Credit",
+    "yourInstitution": "your institution"
   }
 }

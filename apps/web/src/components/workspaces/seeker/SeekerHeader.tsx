@@ -64,6 +64,15 @@ export function SeekerHeader({
                   <span>{t('enrolledVia')} {profile.enrolledViaInstitution}</span>
                 </span>
               )}
+              {profile.isSponsored && (
+                <span
+                  data-testid="seeker-sponsored-badge"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full"
+                >
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  <span>{t('sponsoredBadge')}</span>
+                </span>
+              )}
             </div>
             <p className="text-xs text-gray-500 mt-1 flex flex-wrap items-center gap-2">
               <span>{profile.currentRole || t('defaultRole')}</span>
