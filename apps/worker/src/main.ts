@@ -30,7 +30,7 @@ import {
   BulkImportJobResult,
 } from './processors/import.processor.js';
 import {
-  inviteWaveProcessor,
+  createInviteWaveProcessor,
   InviteWaveJobData,
   InviteWaveJobResult,
 } from './processors/invite.processor.js';
@@ -40,7 +40,7 @@ import {
   PdfJobResult,
 } from './processors/pdf.processor.js';
 import {
-  broadcastProcessor,
+  createBroadcastProcessor,
   BroadcastBatchJobData,
   BroadcastBatchJobResult,
 } from './processors/broadcast.processor.js';
@@ -226,12 +226,15 @@ export function startWorkerCluster(
     getWorkerOptions(QUEUE_NAMES.BULK_IMPORT, envRecord, baseWorkerOpts),
   );
 
+  const boundInviteProcessor = createInviteWaveProcessor(connection);
+  const boundBroadcastProcessor = createBroadcastProcessor(connection);
+
   // 2. Invite Wave Processor Worker (SMS Dispatch with Cost Preview)
   const inviteWorker = new Worker<InviteWaveJobData, InviteWaveJobResult>(
     QUEUE_NAMES.INVITE_WAVE,
     wrapBullMQProcessor(QUEUE_NAMES.INVITE_WAVE, async (job) => {
       console.log(`[Worker - ${QUEUE_NAMES.INVITE_WAVE}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
-      return inviteWaveProcessor(job);
+      return boundInviteProcessor(job);
     }),
     getWorkerOptions(QUEUE_NAMES.INVITE_WAVE, envRecord, baseWorkerOpts),
   );
@@ -251,7 +254,7 @@ export function startWorkerCluster(
     QUEUE_NAMES.BROADCAST,
     wrapBullMQProcessor(QUEUE_NAMES.BROADCAST, async (job) => {
       console.log(`[Worker - ${QUEUE_NAMES.BROADCAST}] Starting Job ${job.id} (Attempt ${job.attemptsMade + 1}/3)...`);
-      return broadcastProcessor(job);
+      return boundBroadcastProcessor(job);
     }),
     getWorkerOptions(QUEUE_NAMES.BROADCAST, envRecord, baseWorkerOpts),
   ) : undefined;
