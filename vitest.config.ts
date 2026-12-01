@@ -25,6 +25,8 @@ export default defineConfig({
       '**/dist/**',
       '**/.next/**',
       '**/.scratch/**',
+      // The release gate uses defensive application and database contract tests.
+      'apps/api/test/attack-suite.spec.ts',
       ...(isDbTest ? [] : ['**/*.local.test.ts']),
     ],
     server: {
