@@ -1,10 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as directoryRoute from '../src/app/institutions/page';
+import InstitutionsDirectoryPage, { generateMetadata as directoryMetadata } from '../src/app/institutions/page';
 import * as companyRoute from '../src/app/company/[id]/page';
 import * as institutionRoute from '../src/app/institution/[id]/page';
-
-const InstitutionsDirectoryPage = directoryRoute.default;
 
 const institution = {
   slug: '01abcd234xyz', institutionName: 'Fixture Technical Institute', institutionType: 'iti',
@@ -65,7 +63,7 @@ describe('public profile metadata', () => {
         openGraph: { title, description, url: prefix + path },
       });
     }
-    expect(await directoryRoute.generateMetadata()).toMatchObject({
+    expect(await directoryMetadata()).toMatchObject({
       alternates: { canonical: prefix + '/institutions' },
     });
   });
