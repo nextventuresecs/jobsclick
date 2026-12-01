@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import IORedis from 'ioredis';
 import { OtpRedisService } from '../src/auth/otp-redis.service.js';
 
@@ -29,6 +29,8 @@ describe('OTP Parallel Guessing & Atomic Verification Lockdown (AUTH-03)', () =>
   };
 
   beforeAll(async () => {
+    vi.stubEnv('USE_MOCK_REDIS', 'false');
+    vi.stubEnv('REDIS_URL_AUTH', TEST_REDIS_URL);
     redisClient = new IORedis(TEST_REDIS_URL, {
       maxRetriesPerRequest: 1,
       connectTimeout: 3000,
@@ -54,6 +56,7 @@ describe('OTP Parallel Guessing & Atomic Verification Lockdown (AUTH-03)', () =>
     if (redisClient) {
       await redisClient.quit();
     }
+    vi.unstubAllEnvs();
   });
 
   beforeEach(async () => {
@@ -164,13 +167,12 @@ describe('OTP Parallel Guessing & Atomic Verification Lockdown (AUTH-03)', () =>
     const lockRes = await service.verifyOtp(phone, '000003');
     expect(lockRes.status).toBe('LOCKED_OUT');
 
-    // Simulate lockout TTL expiration (set TTL to 1 second and wait 1.1s)
-    await redisClient.expire(`auth:lockout:${phone}`, 1);
-    await new Promise((r) => setTimeout(r, 1100));
-
-    // Confirm lockout is expired
-    const lockoutCheck = await service.isLockedOut(phone);
-    expect(lockoutCheck.locked).toBe(false);
+    const lockoutKey = `auth:lockout:${phone}`;
+    expect(await redisClient.pexpire(lockoutKey, 1000)).toBe(1);
+    await vi.waitFor(async () => {
+      expect(await redisClient.exists(lockoutKey)).toBe(0);
+    }, { timeout: 10_000, interval: 100 });
+    expect((await service.isLockedOut(phone)).locked).toBe(false);
 
     // A new store/verify cycle must succeed
     await service.storeOtp(phone, newCode, 600);

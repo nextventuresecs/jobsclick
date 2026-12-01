@@ -348,7 +348,7 @@ export class BulkService {
 
       const errorCsv =
         errors.length > 0
-          ? 'row,phone,reason\n' + errors.map((e) => `${e.row},${e.phone},"${e.reason}"`).join('\n')
+          ? 'row,phone,reason\n' + errors.map((e) => `${e.row},"${e.phone.replace(/"/g, '""')}","${e.reason}"`).join('\n')
           : undefined;
 
       const record: BulkBatchRecord = {
@@ -535,8 +535,13 @@ export class BulkService {
       }
     }
 
-    const lines = (csvContent || '').split('\n').filter((l) => l.trim().length > 0);
-    const errorRowCount = Math.max(0, lines.length - 1);
+    let rows: string[][];
+    try {
+      rows = parseCsvSync(csvContent, { skip_empty_lines: true });
+    } catch {
+      throw new ServiceUnavailableException({ code: 'BULK_ERROR_REPORT_UNAVAILABLE' });
+    }
+    const errorRowCount = Math.max(0, rows.length - 1);
     if (this.auditLogRepo && actor?.id) {
       try {
         await this.auditLogRepo.append({
@@ -555,15 +560,19 @@ export class BulkService {
       }
     }
 
-    return csvContent;
+    const dataRows = rows.slice(1).map((row) => row.map((cell) => {
+      const literal = /^[\s\p{Cf}]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(cell) ? `'${cell}` : cell;
+      return `"${literal.replace(/"/g, '""')}"`;
+    }).join(','));
+    return ['row,phone,reason', ...dataRows].join('\n') + '\n';
   }
 
   async previewInviteWave(
     input: InviteWaveInput,
     actor?: AuthenticatedUser,
+    upTo = false,
   ): Promise<{ waveSize: number; costPerSmsInr: number; totalCostInr: number }> {
-    this.requireInviter(actor);
-    const batch = await this.getBatchStatus(input.batchId, actor);
+    const batch = await this.getInviteBatch(input.batchId, actor);
     if (batch.status !== 'completed') {
       throw new BadRequestException({ code: 'BULK_BATCH_NOT_READY' });
     }
@@ -584,15 +593,16 @@ export class BulkService {
       pendingCount = batch.validRows || 0;
     }
 
-    if (!this.isTestMode && input.waveSize > pendingCount) {
+    if (!upTo && !this.isTestMode && input.waveSize > pendingCount) {
       throw new BadRequestException({
         code: 'WAVE_SIZE_EXCEEDS_AVAILABLE',
         message: `Requested wave size ${input.waveSize} exceeds available pending candidates (${pendingCount})`,
       });
     }
-    const totalCostInr = Number((input.waveSize * input.costPerSmsInr).toFixed(2));
+    const waveSize = upTo ? Math.min(input.waveSize, pendingCount) : input.waveSize;
+    const totalCostInr = Number((waveSize * input.costPerSmsInr).toFixed(2));
     return {
-      waveSize: input.waveSize,
+      waveSize,
       costPerSmsInr: input.costPerSmsInr,
       totalCostInr,
     };
@@ -780,31 +790,23 @@ export class BulkService {
     action: 'pause' | 'resume' | 'cancel',
     actor?: AuthenticatedUser,
   ): Promise<InviteWaveRecord> {
-    this.requireInviter(actor);
-    const waveBatch = this.isTestMode
-      ? this.memWaves.get(waveId)?.batchId
-      : (await this.supabase.from('invite_waves').select('batch_id').eq('id', waveId).single()).data?.batch_id;
+    this.requireImporter(actor);
+    let waveBatch: string | undefined;
+    if (this.isTestMode) {
+      waveBatch = this.memWaves.get(waveId)?.batchId;
+    } else {
+      const waveLookup = this.supabase.from('invite_waves').select('batch_id').eq('id', waveId);
+      if (actor.role !== 'admin') waveLookup.eq('created_by', actor.id);
+      const { data } = await waveLookup.single();
+      waveBatch = data?.batch_id;
+    }
     if (!waveBatch) throw new NotFoundException('BULK_NOT_FOUND');
-    await this.getBatchStatus(waveBatch, actor);
+    await this.getInviteBatch(waveBatch, actor);
 
     if (this.isTestMode) {
-      let wave = this.memWaves.get(waveId);
-      if (!wave) {
-        wave = {
-          id: waveId,
-          createdBy: actor!.id,
-          batchId: waveBatch,
-          waveSize: 100,
-          costPerSmsInr: 0.2,
-          totalCostInr: 20,
-          status: 'dispatched' as TaskStatus,
-          sentCount: 0,
-          failedCount: 0,
-          qstashMessageId: null,
-          createdAt: new Date().toISOString(),
-        };
-        this.memWaves.set(waveId, wave);
-      }
+      const wave = this.memWaves.get(waveId);
+      if (!wave) throw new NotFoundException('BULK_NOT_FOUND');
+      this.assertOwner(wave.createdBy, actor);
       if (action === 'cancel') wave.status = 'failed';
       if (action === 'pause') wave.status = 'queued';
       if (action === 'resume') {
@@ -831,10 +833,7 @@ export class BulkService {
     }
 
     if (action === 'resume') {
-      const { data: updatedWave, error: updateErr } = await this.supabase
-        .from('invite_waves')
-        .update({ status: 'dispatched' })
-        .eq('id', waveId)
+      const { data: updatedWave, error: updateErr } = await this.updateInviteWave(waveId, waveBatch, actor, 'dispatched')
         .eq('status', 'queued')
         .select('*')
         .maybeSingle();
@@ -854,46 +853,35 @@ export class BulkService {
           costPerSmsInr: Number(updatedWave.cost_per_sms_inr) || 0.2,
         });
       } catch {
-        await this.supabase
-          .from('invite_waves')
-          .update({ status: 'queued' })
-          .eq('id', waveId);
+        await this.updateInviteWave(waveId, waveBatch, actor, 'queued').eq('status', 'dispatched');
         throw new ServiceUnavailableException('Service temporarily unavailable: failed to publish resume job');
       }
 
       return this.toWaveRecord(updatedWave);
     }
 
-    const { data: wave, error } = await this.supabase
-      .from('invite_waves')
+    const { data: wave, error } = await this.updateInviteWave(waveId, waveBatch, actor, action === 'cancel' ? 'failed' : 'queued')
       .select('*')
-      .eq('id', waveId)
-      .single();
+      .maybeSingle();
 
     if (error || !wave) {
       throw new NotFoundException('Invite wave not found');
     }
 
-    let newStatus: TaskStatus = wave.status;
-    if (action === 'cancel') {
-      newStatus = 'failed';
-      if (wave.qstash_message_id) {
-        try {
-          await this.qstashService.cancelMessage(wave.qstash_message_id);
-        } catch {
-          // ignore
-        }
+    if (action === 'cancel' && wave.qstash_message_id) {
+      try {
+        await this.qstashService.cancelMessage(wave.qstash_message_id);
+      } catch {
+        // The cancellation is best-effort after the authorized status change.
       }
-    } else if (action === 'pause') {
-      newStatus = 'queued';
     }
 
-    await this.supabase
-      .from('invite_waves')
-      .update({ status: newStatus })
-      .eq('id', waveId);
+    return this.toWaveRecord(wave);
+  }
 
-    return this.toWaveRecord({ ...wave, status: newStatus });
+  private updateInviteWave(waveId: string, batchId: string, actor: AuthenticatedUser, status: TaskStatus) {
+    const update = this.supabase.from('invite_waves').update({ status }).eq('id', waveId).eq('batch_id', batchId);
+    return actor.role === 'admin' ? update : update.eq('created_by', actor.id);
   }
 
   async getLaunchMetrics(): Promise<{
@@ -969,7 +957,7 @@ export class BulkService {
     }
   }
 
-  private requireImporter(actor?: AuthenticatedUser): void {
+  private requireImporter(actor?: AuthenticatedUser): asserts actor is AuthenticatedUser {
     if (!actor?.id || !['admin', 'intermediary', 'msme_admin'].includes(actor.role)) {
       throw new ForbiddenException('BULK_ROLE_FORBIDDEN');
     }
@@ -977,12 +965,12 @@ export class BulkService {
     requirePermission(ctx, 'bulk:write');
   }
 
-  private requireInviter(actor?: AuthenticatedUser): void {
-    if (!actor?.id || !['admin', 'intermediary'].includes(actor.role)) {
-      throw new ForbiddenException('BULK_INVITE_FORBIDDEN');
+  private async getInviteBatch(batchId: string, actor?: AuthenticatedUser): Promise<BulkBatchRecord> {
+    const batch = await this.getBatchStatus(batchId, actor);
+    if (actor?.role === 'msme_admin' && batch.entityType !== 'employer') {
+      throw new NotFoundException('BULK_NOT_FOUND');
     }
-    const ctx = createActorAuthorizationContext(actor.id, actor.role);
-    requirePermission(ctx, 'bulk:write');
+    return batch;
   }
 
   private assertOwner(createdBy: string | null | undefined, actor?: AuthenticatedUser): void {

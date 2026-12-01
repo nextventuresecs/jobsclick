@@ -7,6 +7,7 @@ import type { CompanyItem } from '../../../data/sampleCompanies';
 import type { JobItem } from '../../../data/sampleJobs';
 import { mapApiJobToJobItem, type ApiJobPayload } from '../../../lib/job-mapper';
 import { safeJsonLd } from '../../../lib/safe-json-ld';
+import { publicPageMetadata } from '../../../lib/public-page-metadata';
 import {
   CategoryBadge,
   getCategoryCardBorderClass,
@@ -31,15 +32,12 @@ interface CompanyPageProps {
   }>;
 }
 
-export default async function PublicCompanyPage({ params }: CompanyPageProps) {
-  const { id: companySlug } = await params;
+async function loadCompany(companySlug: string) {
   // ID-02: Old UUID URLs return 404, not a redirect, to avoid confirming internal IDs.
   if (isUuid(companySlug)) {
     notFound();
   }
   const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
-
-  let company: CompanyItem | null = null;
 
   interface BusinessProfileApiResponse {
     readonly slug?: string;
@@ -74,7 +72,7 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
     notFound();
   }
 
-  company = {
+  const company: CompanyItem = {
     id: data.slug || companySlug,
     slug: data.slug || companySlug,
     name: data.companyName,
@@ -90,6 +88,23 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
     verified: Boolean(data.verified),
     activeJobsCount: data.activeJobsCount || 0,
   };
+  return company;
+}
+
+export async function generateMetadata({ params }: CompanyPageProps) {
+  const { id } = await params;
+  const company = await loadCompany(id);
+  return publicPageMetadata(
+    '/company/' + encodeURIComponent(company.slug || id),
+    company.name,
+    company.description || undefined,
+  );
+}
+
+export default async function PublicCompanyPage({ params }: CompanyPageProps) {
+  const { id: companySlug } = await params;
+  const company = await loadCompany(companySlug);
+  const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
 
   // Active jobs for this enterprise (live from API)
   let activeJobs: JobItem[] = [];

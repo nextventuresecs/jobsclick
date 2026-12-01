@@ -1,17 +1,15 @@
 import React from 'react';
 import Link from 'next/link';
+import { getLocale } from 'next-intl/server';
 import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
-import {
-  SAMPLE_INSTITUTIONS,
-  InstitutionProfileData,
-} from '../../data/sampleWorkspaces';
+import { publicInstitutionDirectoryItemSchema, type PublicInstitutionDirectoryItem } from '@indian-job-portal/validation';
 import { safeJsonLd } from '../../lib/safe-json-ld';
+import { publicPageMetadata } from '../../lib/public-page-metadata';
 import {
   Search,
   MapPin,
   GraduationCap,
-  CheckCircle2,
   ArrowRight,
   RotateCcw,
   Award,
@@ -26,11 +24,13 @@ interface InstitutionsPageProps {
   }>;
 }
 
-export const metadata = {
-  title: 'Affiliated Technical Institutions & ITIs Directory — JobsClick',
-  description:
+export function generateMetadata() {
+  return publicPageMetadata(
+    '/institutions',
+    'Affiliated Technical Institutions & ITIs Directory — JobsClick',
     'Directory of Government ITIs, State Polytechnics, and Vocational Training Centers partnered with JobsClick for industrial campus placements.',
-};
+  );
+}
 
 const INSTITUTION_TYPES: readonly {
   readonly key: string;
@@ -71,25 +71,26 @@ const focusRing =
 export default async function InstitutionsDirectoryPage({
   searchParams,
 }: InstitutionsPageProps) {
+  const localePrefix = (await getLocale()) === 'hi' ? '/hi' : '';
+  const directoryPath = `${localePrefix}/institutions`;
+  const workspacePath = `${localePrefix}/workspace`;
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const query = resolvedSearchParams?.query?.trim() || '';
   const typeFilter = resolvedSearchParams?.type?.trim() || '';
-  const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
+  const apiUrl = process.env['API_URL'] || process.env['INTERNAL_API_URL'] || 'http://localhost:3001';
 
-  let institutions: InstitutionProfileData[] = [...SAMPLE_INSTITUTIONS];
+  let institutions: PublicInstitutionDirectoryItem[] = [];
 
   try {
-    const res = await fetch(`${apiUrl}/profiles/institution`, {
+    const res = await fetch(`${apiUrl}/profiles/institution?limit=100`, {
       next: { revalidate: 60 },
     });
     if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        institutions = data as InstitutionProfileData[];
-      }
+      const data = publicInstitutionDirectoryItemSchema.array().safeParse(await res.json());
+      if (data.success) institutions = data.data;
     }
   } catch {
-    // Graceful fallback to SAMPLE_INSTITUTIONS
+    // Keep the directory reachable while its data source is unavailable.
   }
 
   const filteredInstitutions = institutions.filter((inst) => {
@@ -99,11 +100,11 @@ export default async function InstitutionsDirectoryPage({
     if (query) {
       const q = query.toLowerCase();
       const matchName = inst.institutionName.toLowerCase().includes(q);
-      const matchCity = inst.city.toLowerCase().includes(q);
-      const matchDistrict = inst.district.toLowerCase().includes(q);
-      const matchState = inst.state.toLowerCase().includes(q);
-      const matchAffiliation = inst.affiliation.toLowerCase().includes(q);
-      const matchTrades = inst.tradesOffered.some((t) =>
+      const matchCity = inst.city?.toLowerCase().includes(q);
+      const matchDistrict = inst.district?.toLowerCase().includes(q);
+      const matchState = inst.state?.toLowerCase().includes(q);
+      const matchAffiliation = inst.affiliation?.toLowerCase().includes(q);
+      const matchTrades = inst.tradesOffered?.some((t) =>
         t.toLowerCase().includes(q),
       );
       return (
@@ -137,15 +138,13 @@ export default async function InstitutionsDirectoryPage({
       item: {
         '@type': 'EducationalOrganization',
         name: inst.institutionName,
-        identifier: inst.affiliationCode,
         address: {
           '@type': 'PostalAddress',
-          streetAddress: inst.address,
           addressLocality: inst.city,
           addressRegion: inst.district,
           addressCountry: 'IN',
         },
-        url: `${siteUrl}/institution/${inst.id}`,
+        url: `${siteUrl}${localePrefix}/institution/${inst.slug}`,
       },
     })),
   };
@@ -188,7 +187,7 @@ export default async function InstitutionsDirectoryPage({
                 <span>Register Institution</span>
               </Link>
               <Link
-                href="/workspace"
+                href={workspacePath}
                 className={
                   'inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand-orange px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-brand-orange-hover ' +
                   focusRing
@@ -224,7 +223,7 @@ export default async function InstitutionsDirectoryPage({
 
           {/* Search & Filter Controls */}
           <form
-            action="/institutions"
+            action={directoryPath}
             method="GET"
             role="search"
             aria-label="Search affiliated institutions and ITIs"
@@ -295,7 +294,7 @@ export default async function InstitutionsDirectoryPage({
                 return (
                   <Link
                     key={t.key}
-                    href={`/institutions?type=${t.key}${query ? `&query=${encodeURIComponent(query)}` : ''}`}
+                    href={`${directoryPath}?type=${t.key}${query ? `&query=${encodeURIComponent(query)}` : ''}`}
                     className={`inline-flex min-h-11 items-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${focusRing} ${
                       isActive
                         ? 'bg-brand-orange text-white'
@@ -308,7 +307,7 @@ export default async function InstitutionsDirectoryPage({
               })}
               {(query || typeFilter) && (
                 <Link
-                  href="/institutions"
+                  href={directoryPath}
                   className={
                     'ml-auto inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-error hover:bg-red-50 ' +
                     focusRing
@@ -348,7 +347,7 @@ export default async function InstitutionsDirectoryPage({
               We couldn&apos;t find any colleges matching your criteria. Try adjusting the search keywords or resetting filters.
             </p>
             <Link
-              href="/institutions"
+              href={directoryPath}
               className={
                 'inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-orange px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-brand-orange-hover ' +
                 focusRing
@@ -362,9 +361,10 @@ export default async function InstitutionsDirectoryPage({
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {filteredInstitutions.map((inst) => {
               const typeMeta = INSTITUTION_TYPE_META[inst.institutionType] ?? DEFAULT_TYPE_META;
+              const trades = inst.tradesOffered ?? [];
               return (
                 <div
-                  key={inst.id}
+                  key={inst.slug}
                   className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card transition-all duration-150 hover:border-brand-orange/40 hover:shadow-card-hover"
                 >
                   <div className="space-y-4 p-6">
@@ -376,24 +376,18 @@ export default async function InstitutionsDirectoryPage({
                         {typeMeta.label}
                       </span>
 
-                      {inst.isVerified && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                          <CheckCircle2 aria-hidden="true" className="h-3 w-3 text-emerald-600" />
-                          <span>Verified</span>
-                        </span>
-                      )}
                     </div>
 
                     {/* Institution Title */}
                     <div>
                       <h3 className="text-lg font-bold leading-snug text-charcoal-dark transition-colors duration-150 group-hover:text-brand-orange">
-                        <Link href={`/institution/${inst.id}`} className={focusRing}>
+                        <Link href={`${localePrefix}/institution/${inst.slug}`} className={focusRing}>
                           {inst.institutionName}
                         </Link>
                       </h3>
-                      <div className="mt-1 font-mono text-xs text-gray-muted">
-                        Code: {inst.affiliationCode} • Est. {inst.establishmentYear}
-                      </div>
+                      {inst.establishmentYear && (
+                        <div className="mt-1 font-mono text-xs text-gray-muted">Est. {inst.establishmentYear}</div>
+                      )}
                     </div>
 
                     {/* Affiliation Details */}
@@ -425,7 +419,7 @@ export default async function InstitutionsDirectoryPage({
                         Trades &amp; Specializations
                       </div>
                       <div className="flex flex-wrap gap-1.5">
-                        {inst.tradesOffered.slice(0, 3).map((trade) => (
+                        {trades.slice(0, 3).map((trade) => (
                           <span
                             key={trade}
                             className="max-w-[200px] truncate rounded-md border border-surface-border bg-surface-muted px-2 py-0.5 text-xs text-charcoal"
@@ -433,9 +427,9 @@ export default async function InstitutionsDirectoryPage({
                             {trade}
                           </span>
                         ))}
-                        {inst.tradesOffered.length > 3 && (
+                        {trades.length > 3 && (
                           <span className="rounded-md bg-gray-soft px-1.5 py-0.5 text-xs font-medium text-gray-muted">
-                            +{inst.tradesOffered.length - 3} more
+                            +{trades.length - 3} more
                           </span>
                         )}
                       </div>
@@ -444,11 +438,8 @@ export default async function InstitutionsDirectoryPage({
 
                   {/* Card Action Footer */}
                   <div className="flex items-center justify-between border-t border-surface-border bg-surface-muted px-6 py-3">
-                    <div className="text-xs text-gray-muted">
-                      TPO: <span className="font-medium text-charcoal">{inst.contactPerson}</span>
-                    </div>
                     <Link
-                      href={`/institution/${inst.id}`}
+                      href={`${localePrefix}/institution/${inst.slug}`}
                       className={
                         'inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand-orange transition-colors duration-150 hover:text-brand-orange-hover ' +
                         focusRing
@@ -537,7 +528,7 @@ export default async function InstitutionsDirectoryPage({
 
           <div className="flex shrink-0 flex-wrap items-center justify-center gap-3">
             <Link
-              href="/workspace"
+              href={workspacePath}
               className={
                 'inline-flex min-h-11 items-center rounded-xl bg-brand-orange px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-colors duration-150 hover:bg-brand-orange-hover sm:text-sm ' +
                 focusRing
@@ -546,7 +537,7 @@ export default async function InstitutionsDirectoryPage({
               Access TPO Dashboard
             </Link>
             <Link
-              href="/how-it-works#institutions"
+              href={`${localePrefix}/how-it-works#institutions`}
               className={
                 'inline-flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-white/20 sm:text-sm ' +
                 focusRing

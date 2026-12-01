@@ -17,7 +17,7 @@ export const safeBoolean = z
       return val;
     }
     return val;
-  }, z.boolean({ invalid_type_error: "Invalid boolean value: must be 'true', 'false', '1', '0', or empty" }))
+  }, z.boolean({ error: "Invalid boolean value: must be 'true', 'false', '1', '0', or empty" }))
   .default(false);
 
 export * from './auth';

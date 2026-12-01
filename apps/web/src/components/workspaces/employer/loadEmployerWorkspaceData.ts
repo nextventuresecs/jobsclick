@@ -95,7 +95,7 @@ export function loadEmployerWorkspaceData({
       salaryMin: j.minPay || 0, salaryMax: j.maxPay || 0, openings: j.openings || 1,
       experienceLevel: j.experienceLevel || '1-2 Years', skills: j.skills || [], description: j.description || '',
       requirements: ['Vocational certificate or relevant technical experience', 'Factory compliance and safety standard adherence'],
-      postedDate: getIsoDate(j.createdAt), expiryDate: '', status: j.isActive === false ? 'draft' : 'active',
+      postedDate: getIsoDate(j.createdAt), expiryDate: '', status: j.isActive === false ? 'closed' : 'active',
       applicantCount: 0, isUrgent: false,
     }));
 

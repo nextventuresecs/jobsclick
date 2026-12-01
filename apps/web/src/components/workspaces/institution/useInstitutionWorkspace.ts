@@ -301,7 +301,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
 
     if (!validationResult.success) {
       const err =
-        validationResult.error.errors[0]?.message || 'Please check all required profile fields.';
+        validationResult.error.issues[0]?.message || 'Please check all required profile fields.';
       addToast({ type: 'error', title: 'Validation Error', message: err });
       return;
     }

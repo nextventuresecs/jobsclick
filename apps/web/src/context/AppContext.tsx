@@ -156,8 +156,16 @@ export function AppProvider({
   }, []);
 
   const logout = useCallback(
-    async (_signOutAll = false) => {
-      return signOut();
+    async (signOutAll = false) => {
+      if (!signOutAll) return signOut();
+
+      const response = await fetch('/api/auth/session?all=true', {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error('SIGN_OUT_ALL_FAILED');
+      setUser(null);
+      window.location.assign('/');
     },
     [signOut]
   );

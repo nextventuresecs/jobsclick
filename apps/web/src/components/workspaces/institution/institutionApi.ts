@@ -4,8 +4,8 @@ import type {
   UpdateInquiryStatusInput,
 } from '@indian-job-portal/validation';
 
-export async function pollBatchStatus(batchId: string) {
-  const res = await fetch(`/api/bulk/batches/${encodeURIComponent(batchId)}`);
+export async function pollBatchStatus(batchId: string, signal?: AbortSignal) {
+  const res = await fetch(`/api/bulk/batches/${encodeURIComponent(batchId)}`, { signal });
   if (!res.ok) return null;
   return res.json() as Promise<{
     status: string;
@@ -22,11 +22,16 @@ export interface InvitePreview {
   totalCostInr: number;
 }
 
-export async function previewInviteWave(batchId: string, waveSize: number): Promise<InvitePreview> {
-  const response = await fetch('/api/bulk/invites/preview', {
+export async function previewInviteWave(batchId: string, waveSize: number, options?: {
+  upTo?: boolean;
+  signal?: AbortSignal;
+}): Promise<InvitePreview> {
+  const query = options?.upTo ? '?upTo=true' : '';
+  const response = await fetch(`/api/bulk/invites/preview${query}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ batchId, waveSize }),
+    signal: options?.signal,
   });
   if (!response.ok) throw new Error('INVITE_PREVIEW_UNAVAILABLE');
   return response.json() as Promise<InvitePreview>;

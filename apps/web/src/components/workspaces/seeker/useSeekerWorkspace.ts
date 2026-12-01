@@ -164,7 +164,7 @@ export function useSeekerWorkspace() {
     });
 
     if (!validationResult.success) {
-      const err = validationResult.error.errors[0]?.message || t('toastValidationError');
+      const err = validationResult.error.issues[0]?.message || t('toastValidationError');
       addToast({ type: 'error', title: t('toastValidationError'), message: err });
       return;
     }

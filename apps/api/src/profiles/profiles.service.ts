@@ -8,6 +8,7 @@ import {
   QuickAddStudentInput,
   JobCategory,
   InstitutionType,
+  businessProfileSchema,
   generatePublicSlug,
   redactCandidateContactsBatch,
   type ViewerContext,
@@ -449,6 +450,7 @@ export class ProfilesService {
       phone: profile.phone || undefined,
       email: profile.email || undefined,
       website: profile.website || undefined,
+      socialMedia: businessProfileSchema.shape.socialMedia.safeParse(profile.social_media).data,
     };
   }
 
@@ -483,6 +485,7 @@ export class ProfilesService {
       phone: input.phone ?? null,
       email: input.email ?? null,
       website: input.website ?? null,
+      ...(input.socialMedia !== undefined && { social_media: input.socialMedia }),
       source: existing?.source || 'direct',
       created_by: existing?.created_by || userId,
       updated_by: userId,
@@ -505,6 +508,7 @@ export class ProfilesService {
       slug: row.public_slug,
       userId,
       ...input,
+      socialMedia: input.socialMedia ?? businessProfileSchema.shape.socialMedia.safeParse(existing?.social_media).data,
       district: locationRefs.districtNameEn ?? input.district,
       state: locationRefs.stateNameEn ?? input.state,
       stateCode: locationRefs.stateCode,

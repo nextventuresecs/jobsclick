@@ -28,7 +28,7 @@ export function EmployerWorkspace() {
     handlePostJob, handleUpdateStatus, handleSaveProfile,
     handleSendInterviewInvite, isSendingInvite,
     applicantSearch, setApplicantSearch, statusFilter, setStatusFilter,
-    editFormData, postJobState,
+    editFormData, postJobState, updateJobCard,
   } = useEmployerWorkspace({ user, accessToken, addToast });
 
   return (
@@ -106,6 +106,7 @@ export function EmployerWorkspace() {
           jobs={companyJobs}
           onPostNewJob={() => setActiveTab('post-job')}
           onReviewApplicants={() => setActiveTab('applicants')}
+          onJobChange={updateJobCard}
         />
       )}
 

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
 import { uploadBulkRoster } from '@/lib/bulk-upload';
+import { pollBatchStatus, previewInviteWave, queueInviteWave, type InvitePreview } from '../institution/institutionApi';
 import {
   Upload,
   Download,
@@ -139,6 +140,7 @@ export interface BulkEmployerOnboardPanelProps {
 
 export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOnboardPanelProps) {
   const t = useTranslations('BulkOnboard');
+  const invite = useTranslations('InstitutionWorkspace');
   const [sourceName, setSourceName] = useState('');
   const [rosterFile, setRosterFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<{ file: File; text: string } | null>(null);
@@ -151,6 +153,52 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
     readonly source: string;
     readonly createdAt: string;
   } | null>(null);
+  const batchId = batchResult?.batchId;
+  const [batchStatus, setBatchStatus] = useState('queued');
+  const [quote, setQuote] = useState<InvitePreview | null>(null);
+  const [waveStatus, setWaveStatus] = useState<'idle' | 'pending' | 'queued' | 'error'>('idle');
+
+  useEffect(() => {
+    if (!batchId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll(id: string) {
+      try {
+        const batch = await pollBatchStatus(id, signal);
+        if (signal.aborted) return;
+        if (!batch) {
+          setBatchStatus('unavailable');
+          return;
+        }
+        setBatchStatus(batch.status);
+        if (batch.status === 'completed') {
+          const preview = await previewInviteWave(id, 10_000, { upTo: true, signal });
+          if (!signal.aborted) setQuote(preview);
+        } else if (batch.status !== 'failed' && batch.status !== 'cancelled') {
+          timer = setTimeout(() => void poll(id), 2_000);
+        }
+      } catch {
+        if (!signal.aborted) setBatchStatus('unavailable');
+      }
+    }
+    void poll(batchId);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [batchId]);
+
+  const scheduleWave = async () => {
+    if (!batchId || !quote?.waveSize || waveStatus === 'pending' || waveStatus === 'queued') return;
+    setWaveStatus('pending');
+    try {
+      await queueInviteWave(batchId, quote);
+      setWaveStatus('queued');
+    } catch {
+      setWaveStatus('error');
+    }
+  };
 
   const previewText = rosterFile ? (filePreview?.file === rosterFile ? filePreview.text : '') : csvText;
   const parsedRows = parseCompanyRows(previewText);
@@ -174,10 +222,13 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
 
   const handleSubmitBatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sourceName.trim() || !hasRoster || isSubmitting) return;
+    if (!sourceName.trim() || !hasRoster || isSubmitting || waveStatus === 'pending') return;
     setIsSubmitting(true);
     setErrorMessage('');
     setBatchResult(null);
+    setBatchStatus('queued');
+    setQuote(null);
+    setWaveStatus('idle');
 
     try {
       const file = rosterFile ?? new File([csvText], 'roster.csv', { type: 'text/csv' });
@@ -322,10 +373,25 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
 
           <div className="pt-2 flex items-center justify-between">
             <span className="text-xs text-emerald-900">{t('queuedDescription')}</span>
-            <Button variant="outline" size="sm" onClick={() => setBatchResult(null)}>
+            <Button variant="outline" size="sm" disabled={waveStatus === 'pending'} onClick={() => setBatchResult(null)}>
               {t('uploadAnother')}
             </Button>
           </div>
+          {(batchStatus === 'failed' || batchStatus === 'cancelled') && <p role="alert">{invite('rosterImportFailure')}</p>}
+          {batchStatus === 'unavailable' && <p role="alert">{invite('wavePreviewFailed')}</p>}
+          {waveStatus === 'error' && <p role="alert">{invite('waveQueueFailed')}</p>}
+          {waveStatus === 'queued' && <p role="status">{invite('waveScheduleSuccess')}</p>}
+          {quote && waveStatus !== 'queued' && (
+            <div className="bg-white p-4 rounded-xl border border-teal-200 text-xs space-y-2">
+              <h4 className="font-bold text-gray-900">{invite('waveHeading')}</h4>
+              <p>{invite('maximumWaveRecipients', { count: quote.waveSize })}</p>
+              <p>{invite('maximumWaveCost', { cost: quote.totalCostInr.toFixed(2) })}</p>
+              <Button type="button" variant="primary" size="sm" onClick={scheduleWave}
+                disabled={!quote.waveSize || waveStatus === 'pending' || isSubmitting}>
+                {invite('btnDispatchWave')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -384,7 +450,7 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
               variant="primary"
               size="md"
               className="w-full justify-center font-semibold mt-2"
-              disabled={isSubmitting || !sourceName.trim() || !hasRoster}
+              disabled={isSubmitting || waveStatus === 'pending' || !sourceName.trim() || !hasRoster}
             >
               {isSubmitting ? '...' : t('queueButton')}
             </Button>

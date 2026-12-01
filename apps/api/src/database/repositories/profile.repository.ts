@@ -329,7 +329,11 @@ export class ProfileRepository {
       profile.public_slug = generatePublicSlug();
     }
     if (this.isTestMode) {
-      this.persistentStore.setRow('business_profiles', profile.id, profile);
+      const previous = this.persistentStore.getTable<BusinessProfileRow>('business_profiles')[profile.id];
+      this.persistentStore.setRow('business_profiles', profile.id, {
+        ...profile,
+        social_media: profile.social_media === undefined ? previous?.social_media : profile.social_media,
+      });
       return profile;
     }
 

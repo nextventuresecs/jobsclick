@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { isStrictEnv, getSessionCookieConfig } from '@indian-job-portal/validation';
 import { SESSION_COOKIE_NAME, verifyToken } from '@/lib/auth-session';
+import { forwardBffRequest } from '@/lib/bff';
 
 function isValidOrigin(req: NextRequest): boolean {
   const origin = req.headers.get('origin');
@@ -96,7 +97,19 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid origin' }, { status: 403 });
   }
 
+  if (req.nextUrl.searchParams.get('all') === 'true') {
+    if (!isValidOrigin(req)) {
+      return NextResponse.json({ code: 'CSRF_VALIDATION_FAILED' }, { status: 403 });
+    }
+    const upstreamRequest = new NextRequest(new URL(req.nextUrl.pathname, req.nextUrl.origin), {
+      method: 'POST',
+      headers: req.headers,
+    });
+    const revoked = await forwardBffRequest(upstreamRequest, '/auth/sign-out-all');
+    if (!revoked.ok) return revoked;
+  }
+
   const response = NextResponse.json({ authenticated: false });
-  response.cookies.delete(SESSION_COOKIE_NAME);
+  response.cookies.set({ ...getSessionCookieConfig(), value: '', maxAge: 0 });
   return response;
 }

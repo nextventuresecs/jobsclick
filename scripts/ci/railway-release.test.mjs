@@ -112,6 +112,7 @@ test('production requires the healthy SHA from staging, and container matrix bui
 test('submits and verifies api, worker, and web for production using PRODUCTION_API_URL and PRODUCTION_WEB_URL', async () => {
   const submitCommands = [];
   const probedUrls = [];
+  const logCommands = [];
   const sha = 'a'.repeat(40);
   const cwd = resolve('source-fixture');
   const ids = {
@@ -132,7 +133,7 @@ test('submits and verifies api, worker, and web for production using PRODUCTION_
       return { stdout: JSON.stringify([{ id: ids[service], status: 'SUCCESS' }]) };
     }
     if (args[0] === 'logs') {
-      assert.equal(args[1], ids.worker);
+      logCommands.push(args);
       return { stdout: JSON.stringify({ message: '[Worker Readiness] ready', timestamp: new Date().toISOString() }) };
     }
     throw new Error(`Unexpected railway command: ${args.join(' ')}`);
@@ -156,6 +157,11 @@ test('submits and verifies api, worker, and web for production using PRODUCTION_
   ]));
   assert.ok(probedUrls.includes('https://api.jobsclick.live/health'));
   assert.ok(probedUrls.includes('https://jobsclick.live/api/health'));
+  const workerLogs = [
+    'logs', ids.worker, '--deployment', '--service', 'worker', '--environment', 'production',
+    '--lines', '200', '--json',
+  ];
+  assert.deepEqual(logCommands, [workerLogs, workerLogs]);
 });
 
 test('production rejects missing or non-HTTPS PRODUCTION_API_URL and PRODUCTION_WEB_URL', async () => {

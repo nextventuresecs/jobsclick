@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import crypto from 'node:crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -197,15 +197,25 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
       await walletService.deductForJobApplication(exhaustedSeeker.id, crypto.randomUUID(), `Mock ${i}`);
     }
 
-    const applyRes = await app.inject({
-      method: 'POST',
-      url: `/jobs/${job.id}/apply`,
+    const apply = () => app.inject({
+      method: 'POST', url: `/jobs/${job.id}/apply`,
       headers: { Authorization: `Bearer ${exhaustedSeeker.token}` },
     });
+    vi.stubEnv('ENABLE_P2_PAYMENTS', 'true');
+    vi.stubEnv('ENABLE_P2_WALLET_RECHARGE', 'true');
+    vi.stubEnv('WALLET_ENABLED', 'true');
+    try {
+      const paid = await apply();
+      expect(paid.statusCode).toBe(400);
+      expect(paid.json().message).toMatch(/recharge|credit/i);
 
-    expect(applyRes.statusCode).toBe(400);
-    const errBody = JSON.parse(applyRes.payload);
-    expect(errBody.message).toMatch(/recharge|credit/i);
+      vi.stubEnv('ENABLE_P2_PAYMENTS', 'false');
+      const mvp = await apply();
+      expect(mvp.statusCode).toBe(201);
+      expect((await walletService.getBalance(exhaustedSeeker.id)).balance).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('WAL-04: Deducts configurable credits when employers unlock candidate contacts or feature jobs', async () => {
