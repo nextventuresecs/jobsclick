@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isProduction, isStrictEnv, getSessionCookieName } from '@indian-job-portal/validation';
+import { isProduction, isStrictEnv, getSessionCookieName } from '@indian-job-portal/validation/runtime-env';
 
 const SESSION_COOKIE_NAME = getSessionCookieName();
 

@@ -1,6 +1,6 @@
 import type { CompanyItem } from '../../../data/sampleCompanies';
 import type { JobItem } from '../../../data/sampleJobs';
-import type { IndustryCategory, EmploymentType, ApplicationStatus } from '@indian-job-portal/validation';
+import type { IndustryCategory, EmploymentType, ApplicationStatus, CreateJobInput } from '@indian-job-portal/validation';
 import * as Sentry from '@sentry/nextjs';
 
 export interface ApiJobRow {
@@ -104,6 +104,31 @@ export async function postNewJobApi(_apiUrl: string, _authHeader: string, userId
     Sentry.captureException(err, { tags: { operation: 'postNewJobApi', userId } });
     throw err;
   }
+}
+
+type VacancyDetails = Pick<CreateJobInput, 'title' | 'description'>;
+
+export async function updateEmployerJob(id: string, details: VacancyDetails): Promise<VacancyDetails> {
+  const response = await changeEmployerJob(id, 'PUT', details);
+  const { title, description }: VacancyDetails = await response.json();
+  return { title, description };
+}
+
+export async function closeEmployerJob(id: string): Promise<void> {
+  await changeEmployerJob(id, 'DELETE');
+}
+
+async function changeEmployerJob(id: string, method: 'PUT' | 'DELETE', details?: VacancyDetails) {
+  const response = await fetch(`/api/bff/jobs/${encodeURIComponent(id)}`, {
+    method,
+    credentials: 'include',
+    ...(details && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details) }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(typeof error?.code === 'string' ? error.code : 'VACANCY_UPDATE_FAILED');
+  }
+  return response;
 }
 
 export async function updateAppStatusApi(

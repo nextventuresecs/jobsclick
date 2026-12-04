@@ -1,9 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
 
+vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }));
+
 describe('Ticket T-11: Missing Routes (/how-it-works, /institutions)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('exports HowItWorksPage server component with SEO metadata', async () => {
     const mod = (await import('../src/app/how-it-works/page.jsx')) as unknown as {
       default: () => React.ReactElement;
@@ -16,17 +20,16 @@ describe('Ticket T-11: Missing Routes (/how-it-works, /institutions)', () => {
   });
 
   it('exports InstitutionsDirectoryPage server component with SEO metadata', async () => {
-    const mod = (await import('../src/app/institutions/page.jsx')) as unknown as {
-      default: (props: { searchParams?: Promise<{ query?: string; type?: string }> }) => Promise<React.ReactElement>;
-      metadata: { title: string };
-    };
-    expect(mod.default).toBeDefined();
+    const mod = await import('../src/app/institutions/page.jsx');
     expect(typeof mod.default).toBe('function');
-    expect(mod.metadata).toBeDefined();
-    expect(mod.metadata.title).toContain('Institutions');
+    expect(await mod.generateMetadata()).toMatchObject({
+      title: expect.stringContaining('Institutions'),
+      alternates: { canonical: '/institutions' },
+    });
   });
 
-  it('renders InstitutionsDirectoryPage with sample institutions and filtering', async () => {
+  it('renders InstitutionsDirectoryPage with an empty live directory and filters', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([])));
     const mod = (await import('../src/app/institutions/page.jsx')) as unknown as {
       default: (props: { searchParams?: Promise<{ query?: string; type?: string }> }) => Promise<React.ReactElement>;
     };

@@ -30,6 +30,7 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
     findBusinessProfilesByUserIds: vi.fn(),
     findBusinessProfileByPublicSlug: vi.fn(),
     saveBusinessProfile: vi.fn(),
+    findSeekerProfileByUserId: vi.fn(),
   };
   const mockWalletService = {
     deductForJobApplication: vi.fn(),
@@ -92,6 +93,25 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
     );
     return { redis, cache, invalidation, jobsService, profilesService };
   }
+
+  it.each([
+    ['false', 'false', 'false'],
+    ['false', 'true', 'true'],
+    ['true', 'false', 'true'],
+    ['true', 'true', 'false'],
+  ])('keeps JOB-03 available when recharge is unavailable (%s, %s, %s)', async (payments, recharge, wallet) => {
+    process.env['ENABLE_P2_PAYMENTS'] = payments;
+    process.env['ENABLE_P2_WALLET_RECHARGE'] = recharge;
+    process.env['WALLET_ENABLED'] = wallet;
+    const { jobsService } = await setupServices();
+    mockJobRepo.findByPublicSlug.mockResolvedValue({ id: 'job-1', is_active: true, employer_id: 'employer-1' });
+    mockAppRepo.findByJobAndApplicant.mockResolvedValue(null);
+    mockWalletService.deductForJobApplication.mockRejectedValue(new Error('INSUFFICIENT_CREDITS'));
+
+    await expect(jobsService.applyToJob('seeker-1', 'job-slug')).resolves.toMatchObject({ status: 'applied' });
+    expect(mockWalletService.deductForJobApplication).not.toHaveBeenCalled();
+    expect(mockAppRepo.create).toHaveBeenCalledOnce();
+  });
 
   it('caches published job detail and never serves or caches unpublished/expired jobs', async () => {
     const { jobsService } = await setupServices();

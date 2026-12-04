@@ -212,6 +212,13 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     activeTab, setActiveTab, company, isOnboardingComplete,
     isEditingProfile, setIsEditingProfile, companyJobs, applicants,
     filteredApplicants, viewingApplicant, setViewingApplicant,
+    updateJobCard: (id: string, changes: Partial<JobItem>) => {
+      setCompanyJobs((jobs) => jobs.map((job) => job.id === id ? { ...job, ...changes } : job));
+      if (changes.title !== undefined) {
+        const title = changes.title;
+        setApplicants((rows) => rows.map((row) => row.jobId === id ? { ...row, jobTitle: title } : row));
+      }
+    },
     handlePostJob, handleUpdateStatus, handleSaveProfile,
     handleSendInterviewInvite, isSendingInvite,
     applicantSearch, setApplicantSearch, statusFilter, setStatusFilter,

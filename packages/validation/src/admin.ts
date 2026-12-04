@@ -11,13 +11,13 @@ export const adminUserRoleSchema = z.object({
 
 export const auditLogSchema = z.object({
   action: z.string().min(2, 'Action name required'),
-  meta: z.record(z.unknown()).default({}),
+  meta: z.record(z.string(), z.unknown()).default({}),
 });
 
 export const privacyRequestSchema = z.object({
   reason: z.string().trim().max(500).optional(),
   confirmDeletion: z.literal(true, {
-    errorMap: () => ({ message: 'You must confirm account deletion request' }),
+    error: 'You must confirm account deletion request',
   }),
 });
 

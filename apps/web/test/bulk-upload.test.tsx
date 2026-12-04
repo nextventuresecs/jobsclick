@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../messages/en.json';
 import EmployerBulkOnboardPage from '../src/app/company/bulk-onboard/page';
 import { uploadBulkRoster } from '../src/lib/bulk-upload';
+import { previewInviteWave, queueInviteWave } from '../src/components/workspaces/institution/institutionApi';
 
 vi.mock('../src/components/layout/Navbar', () => ({ Navbar: () => null }));
 vi.mock('../src/components/layout/Footer', () => ({ Footer: () => null }));
@@ -18,6 +19,18 @@ vi.mock('../src/context/AppContext', () => ({
 }));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('previews up to the available MSME recipients and submits the exact quoted wave', async () => {
+  const quote = { waveSize: 2, costPerSmsInr: 0.2, totalCostInr: 0.4 };
+  const send = vi.fn()
+    .mockResolvedValueOnce(Response.json(quote))
+    .mockResolvedValueOnce(Response.json({ status: 'dispatched' }));
+  vi.stubGlobal('fetch', send);
+  const preview = await previewInviteWave('batch-1', 10_000, { upTo: true });
+  await queueInviteWave('batch-1', preview);
+  expect(send.mock.calls[0]?.[0]).toBe('/api/bulk/invites/preview?upTo=true');
+  expect(JSON.parse(send.mock.calls[1]?.[1].body)).toEqual({ batchId: 'batch-1', waveSize: 2, costPerSmsInr: 0.2 });
+});
 
 it('opens employer onboarding with an empty roster and a disabled queue button', () => {
   const html = renderToStaticMarkup(

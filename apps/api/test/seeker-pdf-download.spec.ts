@@ -5,6 +5,7 @@ import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { InstitutionCmsService } from '../src/profiles/institution-cms.service.js';
 import { QueueService } from '../src/queue/queue.service.js';
 import { AuthUser } from '../src/auth/decorators/current-user.decorator.js';
+import { PublicDiscoveryRepository } from '../src/database/repositories/public-discovery.repository.js';
 
 describe('Seeker PDF Download Endpoint (JS-03 / Hard Invariant #8a)', () => {
   let controller: ProfilesController;
@@ -22,6 +23,7 @@ describe('Seeker PDF Download Endpoint (JS-03 / Hard Invariant #8a)', () => {
       providers: [
         { provide: ProfilesService, useValue: mockProfilesService },
         { provide: InstitutionCmsService, useValue: {} },
+        { provide: PublicDiscoveryRepository, useValue: {} },
         { provide: QueueService, useValue: {} },
       ],
     }).compile();

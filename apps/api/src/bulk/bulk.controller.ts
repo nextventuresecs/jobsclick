@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '@fastify/multipart';
-import { BadRequestException, Controller, Get, Post, Put, Body, Param, Headers, Req, Res, Inject, UsePipes, UseGuards, UseInterceptors, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Put, Body, Param, Query, Headers, Req, Res, Inject, UsePipes, UseGuards, UseInterceptors, PayloadTooLargeException } from '@nestjs/common';
 import { ZodValidationPipe, createZodDto } from 'nestjs-zod';
 import { BulkService } from './bulk.service.js';
 import { QstashSignatureGuard } from '../qstash/qstash-signature.guard.js';
@@ -102,22 +102,24 @@ export class BulkController {
   ) {
     const csv = await this.bulkService.getBatchErrorCsv(id, user);
     reply.type('text/csv');
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
     return csv;
   }
 
-  @Roles('admin', 'intermediary')
+  @Roles('admin', 'intermediary', 'msme_admin')
   @Post('bulk/invites/preview')
-  async previewInviteWave(@Body(new ZodValidationPipe(inviteWaveSchema)) body: InviteWaveDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.bulkService.previewInviteWave(body, user);
+  async previewInviteWave(@Body(new ZodValidationPipe(inviteWaveSchema)) body: InviteWaveDto, @CurrentUser() user: AuthenticatedUser, @Query('upTo') upTo?: string) {
+    return this.bulkService.previewInviteWave(body, user, upTo === 'true');
   }
 
-  @Roles('admin', 'intermediary')
+  @Roles('admin', 'intermediary', 'msme_admin')
   @Post('bulk/invites/schedule')
   async scheduleInviteWave(@Body(new ZodValidationPipe(inviteWaveSchema)) body: InviteWaveDto, @CurrentUser() user: AuthenticatedUser) {
     return this.bulkService.scheduleInviteWave(body, 0, user);
   }
 
-  @Roles('admin', 'intermediary')
+  @Roles('admin', 'intermediary', 'msme_admin')
   @Put('bulk/invites/waves/:waveId')
   async updateWaveStatus(
     @Param('waveId') waveId: string,

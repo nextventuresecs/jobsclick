@@ -14,7 +14,7 @@ export type BroadcastFilter = z.infer<typeof broadcastFilterSchema>;
 export const costPreviewRequestSchema = z.object({
   filters: broadcastFilterSchema.default({}),
   templateId: z.string().min(1, 'DLT Template ID is required'),
-  variables: z.record(z.string()).default({}),
+  variables: z.record(z.string(), z.string()).default({}),
 });
 
 export type CostPreviewRequest = z.infer<typeof costPreviewRequestSchema>;
@@ -36,7 +36,7 @@ export type CostPreviewResponse = z.infer<typeof costPreviewResponseSchema>;
 export const dispatchBroadcastSchema = z.object({
   filters: broadcastFilterSchema.default({}),
   templateId: z.string().min(1, 'DLT Template ID is required'),
-  variables: z.record(z.string()).default({}),
+  variables: z.record(z.string(), z.string()).default({}),
   confirmationToken: z.string().min(8, 'Confirmation token required'),
   audienceDigest: z.string().optional(),
 });

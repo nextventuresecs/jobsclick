@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const stateCodeSchema = z.coerce.number().int().positive();
-export const districtIdSchema = z.string().uuid();
+export const districtIdSchema = z.guid();
 export const indianPincodeSchema = z
   .string()
   .trim()
@@ -23,7 +23,7 @@ export const locationStateSchema = z.object({
 });
 
 export const locationDistrictSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   lgdCode: z.number().int().positive().nullable(),
   stateCode: z.number().int().positive(),
   nameEn: z.string(),
@@ -35,9 +35,9 @@ export const locationDistrictSchema = z.object({
 export const locationPincodeResponseSchema = z.object({
   pincode: indianPincodeSchema,
   stateCode: z.number().int().positive().nullable(),
-  districtId: z.string().uuid().nullable(),
+  districtId: z.guid().nullable(),
   ambiguous: z.boolean(),
-  candidateDistrictIds: z.array(z.string().uuid()),
+  candidateDistrictIds: z.array(z.guid()),
   state: locationStateSchema.nullable(),
   district: locationDistrictSchema.nullable(),
   candidates: z.array(locationDistrictSchema),

@@ -6,6 +6,7 @@ import {
   Post,
   Body,
   Param,
+  Query,
   UsePipes,
   UseGuards,
   Inject,
@@ -21,6 +22,9 @@ import {
   jobSeekerProfileSchema,
   businessProfileSchema,
   institutionProfileSchema,
+  publicDirectoryQuerySchema,
+  publicInstitutionDirectoryItemSchema,
+  type PublicDirectoryQuery,
   institutionCmsSchema,
   quickAddStudentSchema,
   createInstitutionInquirySchema,
@@ -38,6 +42,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard, Roles } from '../auth/guards/roles.guard.js';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { CurrentUser, type AuthUser } from '../auth/decorators/current-user.decorator.js';
+import { PublicDiscoveryRepository } from '../database/repositories/public-discovery.repository.js';
 
 @Controller('profiles')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -46,6 +51,7 @@ export class ProfilesController {
   constructor(
     @Inject(ProfilesService) private readonly profilesService: ProfilesService,
     @Inject(InstitutionCmsService) private readonly institutionCmsService: InstitutionCmsService,
+    @Inject(PublicDiscoveryRepository) private readonly publicDiscovery: PublicDiscoveryRepository,
   ) {}
 
   // Job Seeker Endpoints (JS-01, JS-02, JS-05, JS-07)
@@ -150,6 +156,14 @@ export class ProfilesController {
   ) {
     const validated = institutionProfileSchema.parse(body);
     return this.profilesService.updateInstitutionProfileMe(user.id, validated);
+  }
+
+  @Public()
+  @Get('institution')
+  @Header('Cache-Control', 'public, s-maxage=60')
+  async listPublicInstitutions(@Query(new ZodValidationPipe(publicDirectoryQuerySchema)) query: PublicDirectoryQuery) {
+    const institutions = await this.publicDiscovery.directory('institution', query);
+    return publicInstitutionDirectoryItemSchema.array().parse(institutions);
   }
 
   @Public()

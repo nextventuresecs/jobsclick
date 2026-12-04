@@ -135,7 +135,7 @@ jobs:
           cat "$RUNNER_TEMP/api-startup.log"
           exit 1
 
-      - name: Test suite
+      - name: Defensive application regression suite
         run: pnpm test
 
   db-security-gate:
@@ -174,8 +174,10 @@ jobs:
       - name: Database catalog security assertion
         run: pnpm db:catalog:check
 
-      - name: Database security attack-suite drill
-        run: pnpm db:security:drill
+      - name: Database defense contracts
+        run: |
+          pnpm --filter @indian-job-portal/database --filter @indian-job-portal/validation run build
+          pnpm exec vitest run packages/database/test/security-contracts.local.test.ts --fileParallelism=false
 
       - name: PostgREST HTTP smoke checks
         run: pnpm db:smoke:postgrest

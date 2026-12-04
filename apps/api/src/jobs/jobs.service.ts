@@ -22,6 +22,7 @@ import { LocationRepository } from '../database/repositories/location.repository
 import { CacheService } from '../cache/cache.service.js';
 import { CacheInvalidationService } from '../cache/cache-invalidation.service.js';
 import { buildCacheKey } from '../cache/cache.keys.js';
+import { isWalletRechargeEnabled } from '../config/rollout.js';
 
 const JOB_DETAIL_TTL_SECONDS = 180; // 3 min (within 2-5 min policy)
 const JOB_LIST_TTL_SECONDS = 45; // 45s fresh + 45s bounded SWR
@@ -418,8 +419,12 @@ export class JobsService {
       throw new BadRequestException('You have already applied to this job');
     }
 
-    // Deduct 1 credit for job application (WAL-02, Hard Invariant #7)
-    const deduction = await this.walletService.deductForJobApplication(applicantId, jobId, jobRow.title);
+    const paidApplicationsEnabled = process.env['ENABLE_P2_PAYMENTS'] === 'true'
+      && process.env['ENABLE_P2_WALLET_RECHARGE'] === 'true'
+      && isWalletRechargeEnabled();
+    const deduction = paidApplicationsEnabled
+      ? await this.walletService.deductForJobApplication(applicantId, jobId, jobRow.title)
+      : undefined;
 
     const appId = randomUUID();
     const now = new Date().toISOString();
@@ -439,7 +444,7 @@ export class JobsService {
     try {
       await this.applicationRepository.create(appRow);
     } catch {
-      if (!deduction.isSponsored) {
+      if (deduction && !deduction.isSponsored) {
         try {
           await this.walletService.recordTransaction({
             userId: applicantId,
@@ -451,7 +456,7 @@ export class JobsService {
           this.logger.error(`Failed to auto-refund credit for user ${applicantId}: ${refundErr}`);
         }
       }
-      throw new BadRequestException('Application creation failed or already submitted. Any charged credits were refunded.');
+      throw new BadRequestException({ code: 'APPLICATION_CREATE_FAILED', message: 'Application creation failed or already submitted.' });
     }
 
     const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);

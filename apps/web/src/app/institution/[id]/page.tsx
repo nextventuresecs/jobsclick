@@ -7,6 +7,7 @@ import type { InstitutionProfileData } from '../../../data/sampleWorkspaces';
 import { ProfileQrShareCard } from '../../../components/common/ProfileQrShareCard';
 import { PublicInstitutionTabs } from '../../../components/workspaces/institution/PublicInstitutionTabs';
 import { safeJsonLd } from '../../../lib/safe-json-ld';
+import { publicPageMetadata } from '../../../lib/public-page-metadata';
 import { safeHttpUrl } from '../../../lib/safe-url';
 import type { InstitutionCmsInput } from '@indian-job-portal/validation';
 import { isUuid } from '@indian-job-portal/validation';
@@ -37,22 +38,16 @@ const emptyCmsData: InstitutionCmsInput = {
   welcomeText: '',
 };
 
-export default async function PublicInstitutionPage({ params }: InstitutionPageProps) {
-  const { id: institutionSlug } = await params;
+async function loadInstitution(institutionSlug: string) {
   // ID-02: Old UUID URLs return 404, not a redirect, to avoid confirming internal IDs.
   if (isUuid(institutionSlug)) {
     notFound();
   }
   const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
 
-  const [profileRes, cmsRes] = await Promise.all([
-    fetch(`${apiUrl}/profiles/institution/${encodeURIComponent(institutionSlug)}`, {
-      next: { revalidate: 60 },
-    }),
-    fetch(`${apiUrl}/profiles/institution/${encodeURIComponent(institutionSlug)}/cms`, {
-      next: { revalidate: 60 },
-    }),
-  ]);
+  const profileRes = await fetch(`${apiUrl}/profiles/institution/${encodeURIComponent(institutionSlug)}`, {
+    next: { revalidate: 60 },
+  });
 
   if (profileRes.status === 404) {
     notFound();
@@ -92,7 +87,30 @@ export default async function PublicInstitutionPage({ params }: InstitutionPageP
     isVerified: Boolean(data.verified || data.isVerified),
     isOnboardingComplete: true,
   };
+  return institution;
+}
 
+export async function generateMetadata({ params }: InstitutionPageProps) {
+  const { id } = await params;
+  const institution = await loadInstitution(id);
+  return publicPageMetadata(
+    '/institution/' + encodeURIComponent(institution.slug || id),
+    institution.institutionName,
+    institution.about || undefined,
+  );
+}
+
+export default async function PublicInstitutionPage({ params }: InstitutionPageProps) {
+  const { id: institutionSlug } = await params;
+  // Reject internal identifiers before requesting any public endpoint.
+  if (isUuid(institutionSlug)) notFound();
+  const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
+  const [institution, cmsRes] = await Promise.all([
+    loadInstitution(institutionSlug),
+    fetch(`${apiUrl}/profiles/institution/${encodeURIComponent(institutionSlug)}/cms`, {
+      next: { revalidate: 60 },
+    }),
+  ]);
   let cmsData: InstitutionCmsInput = emptyCmsData;
   if (cmsRes.ok) {
     const cmsJson = await cmsRes.json();

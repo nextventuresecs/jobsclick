@@ -1,6 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fetchEmployerJobs } from '../src/components/workspaces/employer/employerApi';
+import { closeEmployerJob, fetchEmployerJobs, updateEmployerJob } from '../src/components/workspaces/employer/employerApi';
 import { isCompanyOnboardingComplete } from '../src/components/workspaces/employer/employerOnboarding';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { EmployerJobList } from '../src/components/workspaces/employer/EmployerJobList';
+import { SAMPLE_JOBS } from '../src/data/sampleJobs';
+import en from '../messages/en.json';
+import hi from '../messages/hi.json';
+
+vi.mock('../src/components/workspaces/employer/PromoteJobModal', () => ({ PromoteJobModal: () => null }));
 
 describe('Issue #184: Employer onboarding gate & /jobs/employer/me', () => {
   const originalFetch = global.fetch;
@@ -74,5 +83,32 @@ describe('Issue #184: Employer onboarding gate & /jobs/employer/me', () => {
       }),
     );
     expect(result).toEqual({ jobs: employerJobs });
+  });
+
+  it('updates and closes the selected vacancy through the owner API, and propagates a denied close', async () => {
+    const send = vi.fn()
+      .mockResolvedValueOnce(Response.json({ title: 'Revised vacancy', description: 'A revised description' }))
+      .mockResolvedValueOnce(Response.json({ success: true }))
+      .mockResolvedValueOnce(Response.json({ code: 'FORBIDDEN' }, { status: 403 }));
+    global.fetch = send;
+    const id = '11b975a8-3cc7-405f-b03e-f5785462125d';
+    const details = { title: 'Revised vacancy', description: 'A revised description' };
+    await expect(updateEmployerJob(id, details)).resolves.toMatchObject(details);
+    await expect(closeEmployerJob(id)).resolves.toBeUndefined();
+    await expect(closeEmployerJob(id)).rejects.toThrow('FORBIDDEN');
+    expect(send).toHaveBeenNthCalledWith(1, `/api/bff/jobs/${id}`, expect.objectContaining({ method: 'PUT', body: JSON.stringify(details) }));
+    expect(send).toHaveBeenNthCalledWith(2, `/api/bff/jobs/${id}`, expect.objectContaining({ method: 'DELETE' }));
+  });
+
+  it.each([['en', en], ['hi', hi]] as const)('renders the %s job actions only for a manageable vacancy', (locale, messages) => {
+    const job = { ...SAMPLE_JOBS[0]!, id: '11b975a8-3cc7-405f-b03e-f5785462125d' };
+    const render = (status: 'active' | 'closed') => renderToStaticMarkup(createElement(
+      NextIntlClientProvider, { locale, messages, timeZone: 'UTC', children: createElement(EmployerJobList, {
+        jobs: [{ ...job, status }], onPostNewJob: vi.fn(), onReviewApplicants: vi.fn(), onJobChange: vi.fn(),
+      }) },
+    ));
+    expect(render('active')).toContain(messages.EmployerWorkspace.editVacancy);
+    expect(render('active')).toContain(messages.EmployerWorkspace.closeVacancy);
+    expect(render('closed')).not.toContain(messages.EmployerWorkspace.closeVacancy);
   });
 });

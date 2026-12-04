@@ -300,7 +300,7 @@ export class PublicDiscoveryRepository {
 
     if (error) return this.unavailable();
 
-    const result = z.array(z.record(z.unknown())).safeParse(data);
+    const result = z.array(z.record(z.string(), z.unknown())).safeParse(data);
     if (!result.success) return this.unavailable();
 
     const jobs = result.data.map((row) => this.projectJob(row));

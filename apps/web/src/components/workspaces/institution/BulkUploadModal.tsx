@@ -29,6 +29,7 @@ export function BulkUploadModal({
   onViewStudents,
 }: BulkUploadModalProps) {
   const t = useTranslations('InstitutionWorkspace');
+  const bulk = useTranslations('BulkOnboard');
 
   return (
     <div className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
@@ -147,6 +148,12 @@ export function BulkUploadModal({
             valid: s.batchMetrics.validRows,
             invalid: s.batchMetrics.errorRows,
           })}</p>}
+          {s.activeBatchId && s.batchStatus === 'completed' && s.batchMetrics.errorRows > 0 && (
+            <a href={`/api/bulk/batches/${encodeURIComponent(s.activeBatchId)}/error-report`}
+              className="inline-block text-xs font-semibold text-teal-900 underline" download>
+              {bulk('downloadCsv')}
+            </a>
+          )}
 
           {s.invitePreview && <div className="bg-white p-4 rounded-xl border border-teal-200 text-xs space-y-2">
             <h4 className="font-bold text-gray-900">{t('waveHeading')}</h4>
