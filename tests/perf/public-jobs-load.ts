@@ -1,3 +1,5 @@
+import { Agent, get, type IncomingMessage } from 'node:http';
+
 // JOB-02 / PRD §7: Measure the public jobs API on a disposable local instance.
 const MAX_REQUESTS = 100_000;
 const MAX_CONCURRENCY = 4_000;
@@ -9,20 +11,26 @@ function integer(value: string | undefined, max: number): number {
   return number >= 1 && number <= max ? number : 0;
 }
 
-async function sample(url: string): Promise<number | null> {
+async function sample(url: string, agent: Agent): Promise<number | null> {
   const start = performance.now();
   try {
-    const response = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      get(url, {
+        agent,
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }, resolve).once('error', reject);
     });
-    if (response.status !== 200) {
-      await response.body?.cancel();
+    if (response.statusCode !== 200) {
+      response.destroy();
       return null;
     }
 
-    const body: unknown = await response.json();
+    let json = '';
+    for await (const chunk of response.setEncoding('utf8')) {
+      json += chunk;
+    }
+    const body: unknown = JSON.parse(json);
     if (!body || typeof body !== 'object' || !('jobs' in body) || !Array.isArray(body.jobs)) {
       return null;
     }
@@ -45,14 +53,20 @@ async function main(args: string[]) {
 
   const url = `http://127.0.0.1:${port}/jobs?limit=20`;
   const latencies: number[] = [];
-  await Promise.all(Array.from({ length: concurrency }, async (_, worker) => {
-    for (let index = worker; index < requests; index += concurrency) {
-      const duration = await sample(url);
-      if (duration !== null) {
-        latencies.push(duration);
+  // A dedicated agent keeps loopback requests independent of the global proxy settings.
+  const agent = new Agent({ keepAlive: true });
+  try {
+    await Promise.all(Array.from({ length: concurrency }, async (_, worker) => {
+      for (let index = worker; index < requests; index += concurrency) {
+        const duration = await sample(url, agent);
+        if (duration !== null) {
+          latencies.push(duration);
+        }
       }
-    }
-  }));
+    }));
+  } finally {
+    agent.destroy();
+  }
 
   latencies.sort((left, right) => left - right);
   const p95 = latencies[Math.ceil(latencies.length * 0.95) - 1] ?? null;
