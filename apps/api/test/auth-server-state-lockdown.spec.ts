@@ -268,6 +268,15 @@ describe('Server-Side State Validation & Session Revocation (P0-8, PR #97 B2)', 
       });
       expect([200, 201]).toContain(signOutResA.statusCode);
 
+      // The browser loses the first response and retries against a different instance.
+      const retry = await appB.inject({
+        method: 'POST',
+        url: '/auth/sign-out-all',
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      expect(retry.statusCode).toBe(401);
+      expect(retry.json()).toMatchObject({ code: 'SESSION_REVOKED' });
+
       // 4. Replay old token on Instance B => MUST return 401
       const checkResB2 = await appB.inject({
         method: 'POST',

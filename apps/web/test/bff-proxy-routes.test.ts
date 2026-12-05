@@ -96,6 +96,34 @@ describe('Issue #179: Allowlisted BFF Proxy (/api/bff/[...path])', () => {
     expect(request.body).toBeUndefined();
   });
 
+  it('clears the current cookie when retry confirms revocation after a lost response', async () => {
+    const { DELETE } = await import('../src/app/api/auth/session/route.js');
+    const token = await createValidToken();
+    const makeRequest = () => new NextRequest('http://localhost:3000/api/auth/session?all=true', {
+      method: 'DELETE',
+      headers: {
+        origin: 'http://localhost:3000', host: 'localhost:3000',
+        cookie: `${SESSION_COOKIE_NAME}=${token}`,
+      },
+    });
+    global.fetch = vi.fn()
+      .mockRejectedValueOnce(new Error('Upstream completed sign-out but its response was lost'))
+      .mockResolvedValueOnce(Response.json({ code: 'SESSION_REVOKED' }, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ code: 'UNAUTHORIZED' }, { status: 401 }));
+
+    const lost = await DELETE(makeRequest());
+    expect(lost.ok).toBe(false);
+    expect(lost.headers.has('set-cookie')).toBe(false);
+    const retry = await DELETE(makeRequest());
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({ authenticated: false });
+    expect(retry.headers.get('set-cookie')).toContain('Max-Age=0');
+
+    const unauthorized = await DELETE(makeRequest());
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.has('set-cookie')).toBe(false);
+  });
+
   it('rejects path traversal and non-allowlisted upstream paths', async () => {
     const { GET, POST } = await import('../src/app/api/bff/[...path]/route.js');
     const token = await createValidToken();

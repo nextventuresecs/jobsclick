@@ -1160,6 +1160,13 @@
   "JobsApply": {
     "costSponsored": "0 Credits • Sponsored by {institution}",
     "costStandard": "Application cost: 1 Credit",
-    "yourInstitution": "your institution"
+    "yourInstitution": "your institution",
+    "alreadyApplied": "Already Applied",
+    "alreadyAppliedDescription": "Your application for {jobTitle} was received.",
+    "applicationFailed": "Could not confirm your application",
+    "retryApplication": "Please try again to check whether your application was received.",
+    "insufficientCredits": "Recharge your wallet to apply for this job.",
+    "jobClosed": "This job is no longer accepting applications.",
+    "submitted": "Application Submitted"
   }
 }

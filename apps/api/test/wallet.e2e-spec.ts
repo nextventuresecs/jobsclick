@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppModule } from '../src/app.module.js';
 import { WalletService } from '../src/wallet/wallet.service.js';
 import { CreditLedgerRepository } from '../src/database/repositories/credit-ledger.repository.js';
+import { ApplicationRepository } from '../src/database/repositories/application.repository.js';
 import { UserRepository } from '../src/database/repositories/user.repository.js';
 import { JwtService } from '../src/auth/jwt.service.js';
 import { OtpRedisService } from '../src/auth/otp-redis.service.js';
@@ -52,6 +53,11 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
+      .overrideProvider(ApplicationRepository)
+      .useFactory({
+        factory: (client: SupabaseClient<Database>) => new ApplicationRepository(client, false),
+        inject: [SUPABASE_CLIENT],
+      })
       .overrideGuard(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
@@ -228,7 +234,13 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
       expect(await storedApplications(fundedSeeker.id)).toMatchObject({
         data: [{ id, created_at: createdAt }], error: null,
       });
-      expect((await apply(fundedSeeker.token)).statusCode).toBe(400);
+      // Treat the committed response as lost by the client and submit again.
+      const retry = await apply(fundedSeeker.token);
+      expect(retry.statusCode).toBe(400);
+      expect(retry.json()).toMatchObject({ code: 'APPLICATION_ALREADY_SUBMITTED' });
+      expect(await storedApplications(fundedSeeker.id)).toMatchObject({
+        data: [{ id, created_at: createdAt }], error: null,
+      });
       expect((await walletService.getBalance(fundedSeeker.id)).balance).toBe(9);
 
       vi.stubEnv('ENABLE_P2_PAYMENTS', 'false');

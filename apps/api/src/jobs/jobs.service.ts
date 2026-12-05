@@ -409,14 +409,17 @@ export class JobsService {
     if (!jobRow) {
       throw new NotFoundException('Job not found');
     }
-    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
-      throw new BadRequestException('Job is no longer active');
-    }
     const jobId = jobRow.id;
 
     const existingApp = await this.applicationRepository.findByJobAndApplicant(jobId, applicantId);
     if (existingApp) {
-      throw new BadRequestException('You have already applied to this job');
+      throw new BadRequestException({
+        code: 'APPLICATION_ALREADY_SUBMITTED',
+        message: 'You have already applied to this job',
+      });
+    }
+    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
+      throw new BadRequestException({ code: 'JOB_NOT_ACTIVE', message: 'Job is no longer active' });
     }
 
     const paidApplicationsEnabled = process.env['ENABLE_P2_PAYMENTS'] === 'true'

@@ -111,28 +111,28 @@ export function JobApplyButton({
           message: `Your verified profile for "${jobTitle}" has been sent to ${companyName}. Your contact details remain protected and confidential.`,
         });
       } else {
-        const errData = await res.json().catch(() => ({}));
-        const errMsg = errData.message || errData.error || 'Failed to submit application';
-        if (typeof errMsg === 'string' && errMsg.toLowerCase().includes('already applied')) {
+        const error = await res.json().catch(() => null);
+        if (error?.code === 'APPLICATION_ALREADY_SUBMITTED') {
           setHasApplied(true);
           addToast({
             type: 'info',
-            title: 'Already Applied',
-            message: `You have already applied to "${jobTitle}". Your profile is in the employer pipeline with protected contact details.`,
+            title: tApply('alreadyApplied'),
+            description: tApply('alreadyAppliedDescription', { jobTitle }),
           });
         } else {
-          addToast({
-            type: 'error',
-            title: 'Application Failed',
-            message: String(errMsg),
-          });
+          const description = error?.code === 'INSUFFICIENT_CREDITS'
+            ? tApply('insufficientCredits')
+            : error?.code === 'JOB_NOT_ACTIVE'
+              ? tApply('jobClosed')
+              : tApply('retryApplication');
+          addToast({ type: 'error', title: tApply('applicationFailed'), description });
         }
       }
     } catch {
       addToast({
         type: 'error',
-        title: 'Application Submission Failed',
-        message: 'Could not connect to the network. Please check your internet connection and try again.',
+        title: tApply('applicationFailed'),
+        description: tApply('retryApplication'),
       });
     } finally {
       setIsSubmitting(false);
@@ -146,7 +146,7 @@ export function JobApplyButton({
         className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 ${className}`}
       >
         <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />
-        <span>Application Submitted</span>
+        <span>{tApply('submitted')}</span>
       </div>
     );
   }
