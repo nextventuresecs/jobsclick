@@ -3,13 +3,15 @@ import crypto from 'node:crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import type { UserRow } from '@indian-job-portal/database';
+import type { Database, UserRow } from '@indian-job-portal/database';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppModule } from '../src/app.module.js';
 import { WalletService } from '../src/wallet/wallet.service.js';
 import { CreditLedgerRepository } from '../src/database/repositories/credit-ledger.repository.js';
 import { UserRepository } from '../src/database/repositories/user.repository.js';
 import { JwtService } from '../src/auth/jwt.service.js';
 import { OtpRedisService } from '../src/auth/otp-redis.service.js';
+import { SUPABASE_CLIENT } from '../src/database/supabase.provider.js';
 
 describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WAL-02, WAL-04 & Hard Invariant #7)', () => {
   let app: NestFastifyApplication;
@@ -161,6 +163,11 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     });
     expect(createJobRes.statusCode).toBe(201);
     const job = JSON.parse(createJobRes.payload);
+    const supabase = app.get<SupabaseClient<Database>>(SUPABASE_CLIENT);
+    const { error: fixtureError } = await supabase.from('jobs').insert({
+      id: job.id, employer_id: employer.id, title: job.title, description: job.description, city: job.city,
+    });
+    expect(fixtureError).toBeNull();
 
     // 2. Job seeker receives 10 free applications automatically (WAL-02)
     const initialBalance = await walletService.getBalance(seeker.id);
@@ -197,20 +204,35 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
       await walletService.deductForJobApplication(exhaustedSeeker.id, crypto.randomUUID(), `Mock ${i}`);
     }
 
-    const apply = () => app.inject({
+    const apply = (token: string) => app.inject({
       method: 'POST', url: `/jobs/${job.id}/apply`,
-      headers: { Authorization: `Bearer ${exhaustedSeeker.token}` },
+      headers: { Authorization: `Bearer ${token}` },
     });
     vi.stubEnv('ENABLE_P2_PAYMENTS', 'true');
     vi.stubEnv('ENABLE_P2_WALLET_RECHARGE', 'true');
     vi.stubEnv('WALLET_ENABLED', 'true');
     try {
-      const paid = await apply();
+      const paid = await apply(exhaustedSeeker.token);
       expect(paid.statusCode).toBe(400);
       expect(paid.json().message).toMatch(/recharge|credit/i);
+      const storedApplications = (userId: string) => supabase.from('applications')
+        .select('id, created_at')
+        .eq('job_id', job.id)
+        .eq('applicant_id', userId);
+      expect(await storedApplications(exhaustedSeeker.id)).toMatchObject({ data: [], error: null });
+
+      const fundedSeeker = await createTestUser('job_seeker');
+      const submitted = await apply(fundedSeeker.token);
+      expect(submitted.statusCode).toBe(201);
+      const { id, createdAt } = submitted.json();
+      expect(await storedApplications(fundedSeeker.id)).toMatchObject({
+        data: [{ id, created_at: createdAt }], error: null,
+      });
+      expect((await apply(fundedSeeker.token)).statusCode).toBe(400);
+      expect((await walletService.getBalance(fundedSeeker.id)).balance).toBe(9);
 
       vi.stubEnv('ENABLE_P2_PAYMENTS', 'false');
-      const mvp = await apply();
+      const mvp = await apply(exhaustedSeeker.token);
       expect(mvp.statusCode).toBe(201);
       expect((await walletService.getBalance(exhaustedSeeker.id)).balance).toBe(0);
     } finally {

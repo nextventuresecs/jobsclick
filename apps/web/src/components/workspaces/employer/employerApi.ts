@@ -1,6 +1,6 @@
 import type { CompanyItem } from '../../../data/sampleCompanies';
 import type { JobItem } from '../../../data/sampleJobs';
-import type { IndustryCategory, EmploymentType, ApplicationStatus, CreateJobInput } from '@indian-job-portal/validation';
+import type { IndustryCategory, EmploymentType, ApplicationStatus, BusinessProfileInput, CreateJobInput } from '@indian-job-portal/validation';
 import * as Sentry from '@sentry/nextjs';
 
 export interface ApiJobRow {
@@ -33,7 +33,13 @@ export interface ApiAppRow {
   };
 }
 
-export async function fetchBusinessProfile(_apiUrl: string, _authHeader: string, _userId: string) {
+type BusinessProfileResponse = Partial<BusinessProfileInput> & { slug?: string };
+
+export async function fetchBusinessProfile(
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string,
+): Promise<BusinessProfileResponse | null> {
   try {
     const res = await fetch('/api/bff/profiles/business/me', {
       credentials: 'include',

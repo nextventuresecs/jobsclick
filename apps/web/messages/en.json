@@ -34,7 +34,12 @@
     "postJob": "Post a Job",
     "roleSwitcher": "Role Switcher",
     "myWorkspace": "My Workspace",
-    "signOut": "Sign Out"
+    "signOut": "Sign Out",
+    "signOutOptions": "Sign-out options",
+    "signOutAll": "Sign out of all devices",
+    "confirmSignOutAll": "Sign out of JobsClick on this device and all other devices?",
+    "signOutAllFailed": "Could not sign out of all devices",
+    "signOutAllRetry": "Please try again."
   },
   "Categories": {
     "title": "Industry Categories",

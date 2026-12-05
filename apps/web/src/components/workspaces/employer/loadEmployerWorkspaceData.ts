@@ -67,6 +67,7 @@ export function loadEmployerWorkspaceData({
         pincode: busProfile.pincode || prev.pincode,
         ownershipType: (busProfile.ownershipType as CompanyItem['ownershipType']) || prev.ownershipType,
         enterpriseSize: (busProfile.companySize as CompanyItem['enterpriseSize']) || prev.enterpriseSize,
+        socialMedia: busProfile.socialMedia ?? prev.socialMedia,
       }));
       syncFromBusinessProfile(busProfile);
       setIsOnboardingComplete?.(

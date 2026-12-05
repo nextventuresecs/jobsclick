@@ -155,9 +155,12 @@ export async function forwardBffRequest(
       upstreamHeaders.set('Content-Type', contentType);
       bodyContent = req.body;
     } else {
-      upstreamHeaders.set('Content-Type', 'application/json');
       try {
-        bodyContent = await req.text();
+        const body = await req.text();
+        if (body.length > 0) {
+          upstreamHeaders.set('Content-Type', 'application/json');
+          bodyContent = body;
+        }
       } catch {
         bodyContent = undefined;
       }
@@ -168,7 +171,7 @@ export async function forwardBffRequest(
     const upstreamRequest: RequestInit & { duplex?: 'half' } = {
       method: req.method,
       headers: upstreamHeaders,
-      body: bodyContent,
+      ...(bodyContent !== undefined && { body: bodyContent }),
       signal: controller.signal,
     };
     if (options?.multipart) upstreamRequest.duplex = 'half';

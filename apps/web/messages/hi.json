@@ -34,7 +34,12 @@
     "postJob": "नौकरी पोस्ट करें",
     "roleSwitcher": "रोल स्विचर",
     "myWorkspace": "मेरा वर्कस्पेस",
-    "signOut": "साइन आउट"
+    "signOut": "साइन आउट",
+    "signOutOptions": "साइन आउट के विकल्प",
+    "signOutAll": "सभी डिवाइस से साइन आउट करें",
+    "confirmSignOutAll": "इस डिवाइस और बाकी सभी डिवाइस पर JobsClick से साइन आउट करें?",
+    "signOutAllFailed": "सभी डिवाइस से साइन आउट नहीं हो सका",
+    "signOutAllRetry": "कृपया फिर से कोशिश करें।"
   },
   "Categories": {
     "title": "उद्योग श्रेणियां",

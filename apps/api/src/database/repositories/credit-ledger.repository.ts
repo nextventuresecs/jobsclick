@@ -1,4 +1,4 @@
-import { Injectable, Inject, BadRequestException, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, Inject, BadRequestException, ForbiddenException, InternalServerErrorException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, CreditLedgerRow } from '@indian-job-portal/database';
@@ -117,6 +117,33 @@ export class CreditLedgerRepository {
     if (error && !error.message.includes('duplicate key') && error.code !== '23505') {
       throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
     }
+  }
+
+  async submitPaidApplication(applicationId: string, applicantId: string, jobId: string): Promise<string> {
+    const { data, error } = await this.supabase.rpc('rpc_submit_paid_application', {
+      p_application_id: applicationId,
+      p_applicant_id: applicantId,
+      p_job_id: jobId,
+    });
+    if (error?.message === 'INSUFFICIENT_CREDITS') {
+      throw new BadRequestException({
+        code: 'INSUFFICIENT_CREDITS',
+        message: 'Insufficient credits. Please recharge your credit wallet to continue applying.',
+      });
+    }
+    if (error?.message === 'JOB_NOT_ACTIVE') {
+      throw new BadRequestException({ code: 'JOB_NOT_ACTIVE', message: 'Job is no longer active' });
+    }
+    if (error?.message === 'APPLICATION_FORBIDDEN') {
+      throw new ForbiddenException({ code: 'APPLICATION_FORBIDDEN' });
+    }
+    if (error?.code === '23505') {
+      throw new BadRequestException({ code: 'APPLICATION_ALREADY_SUBMITTED', message: 'You have already applied to this job' });
+    }
+    if (error || !data) {
+      throw new ServiceUnavailableException({ code: 'APPLICATION_CREATE_FAILED' });
+    }
+    return data;
   }
 
   // WAL-02 & Hard Invariant #7: Atomic job application credit deduction with TOCTOU lock

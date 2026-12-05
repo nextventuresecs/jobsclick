@@ -12,6 +12,62 @@ beforeEach(() => db.query('BEGIN').then(() => undefined));
 afterEach(() => db.query('ROLLBACK').then(() => undefined));
 
 describe('database defense contracts', () => {
+  it('rolls back a paid submission on insert failure and charges only once after retry', async () => {
+    const seekerId = randomUUID();
+    const employerId = randomUUID();
+    const firstJob = randomUUID();
+    const targetJob = randomUUID();
+    const occupiedId = randomUUID();
+    const applicationId = randomUUID();
+    await db.query(`
+      INSERT INTO public.users (id, email, role, status)
+      VALUES ($1, $1::uuid::text || '@example.invalid', 'job_seeker', 'active'),
+             ($2, $2::uuid::text || '@example.invalid', 'employer', 'active')
+    `, [seekerId, employerId]);
+    await db.query(`
+      INSERT INTO public.jobs (id, employer_id, title, description, city)
+      VALUES ($1, $3, 'Fixture existing vacancy', 'Fixture description', 'Pune'),
+             ($2, $3, 'Fixture paid vacancy', 'Fixture description', 'Pune')
+    `, [firstJob, targetJob, employerId]);
+    await db.query('INSERT INTO public.applications (id, job_id, applicant_id) VALUES ($1, $2, $3)',
+      [occupiedId, firstJob, seekerId]);
+
+    const submit = (id: string) => db.query('SELECT public.rpc_submit_paid_application($1, $2, $3)',
+      [id, seekerId, targetJob]);
+    const applications = () => db.query('SELECT id FROM public.applications WHERE job_id = $1 AND applicant_id = $2',
+      [targetJob, seekerId]);
+    const ledger = () => db.query('SELECT amount, reason FROM public.credit_ledgers WHERE ref_id = $1 AND user_id = $2',
+      [targetJob, seekerId]);
+    const balance = () => db.query<{ balance: string }>('SELECT public.rpc_get_balance($1) AS balance', [seekerId]);
+    const before = await balance();
+
+    await db.query('SET LOCAL ROLE service_role');
+    await db.query('SAVEPOINT failed_submit');
+    await expect(submit(occupiedId)).rejects.toMatchObject({ code: '23505' });
+    await db.query('ROLLBACK TO SAVEPOINT failed_submit');
+    expect((await applications()).rows).toEqual([]);
+    expect((await ledger()).rows).toEqual([]);
+    expect((await balance()).rows).toEqual(before.rows);
+
+    await submit(applicationId);
+    await db.query('SAVEPOINT duplicate_submit');
+    await expect(submit(randomUUID())).rejects.toMatchObject({ code: '23505' });
+    await db.query('ROLLBACK TO SAVEPOINT duplicate_submit');
+    expect((await applications()).rows).toEqual([{ id: applicationId }]);
+    expect((await ledger()).rows).toEqual([{ amount: -1, reason: 'application' }]);
+    expect(Number((await balance()).rows[0]?.balance)).toBe(Number(before.rows[0]?.balance) - 1);
+  });
+
+  it('restricts paid submissions to the API service role', async () => {
+    const { rows } = await db.query(`
+      SELECT has_function_privilege('anon', signature, 'EXECUTE') AS anon,
+             has_function_privilege('authenticated', signature, 'EXECUTE') AS authenticated,
+             has_function_privilege('service_role', signature, 'EXECUTE') AS service
+      FROM (VALUES ('public.rpc_submit_paid_application(uuid,uuid,uuid)')) AS functions(signature)
+    `);
+    expect(rows).toEqual([{ anon: false, authenticated: false, service: true }]);
+  });
+
   it('keeps modeled records immutable and denies TRUNCATE through service credentials', async () => {
     const { rows } = await db.query<{ table_name: string; event: number }>(`
       SELECT c.relname AS table_name, t.tgtype & 60 AS event

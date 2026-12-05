@@ -92,6 +92,8 @@ describe('Issue #179: Allowlisted BFF Proxy (/api/bff/[...path])', () => {
     expect(target).toBe('http://localhost:3001/auth/sign-out-all');
     expect(request.method).toBe('POST');
     expect(request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(request.headers.has('Content-Type')).toBe(false);
+    expect(request.body).toBeUndefined();
   });
 
   it('rejects path traversal and non-allowlisted upstream paths', async () => {
@@ -221,5 +223,12 @@ describe('Issue #179: Allowlisted BFF Proxy (/api/bff/[...path])', () => {
     expect(send.mock.calls.map(([url, request]) => [url, request.method])).toEqual([
       [`http://localhost:3001/jobs/${jobId}`, 'PUT'], [`http://localhost:3001/jobs/${jobId}`, 'DELETE'],
     ]);
+    const [, edit] = send.mock.calls[0]!;
+    expect(edit.headers.get('Content-Type')).toBe('application/json');
+    expect(edit.body).toBe(JSON.stringify({ title: 'Fixture job' }));
+    const [, close] = send.mock.calls[1]!;
+    expect(close.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(close.headers.has('Content-Type')).toBe(false);
+    expect(close.body).toBeUndefined();
   });
 });

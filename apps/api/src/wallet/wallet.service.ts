@@ -96,6 +96,10 @@ export class WalletService {
     await this.creditLedgerRepository.ensureStarterCredits(userId);
   }
 
+  async submitPaidApplication(applicationId: string, applicantId: string, jobId: string): Promise<string> {
+    return this.creditLedgerRepository.submitPaidApplication(applicationId, applicantId, jobId);
+  }
+
   // Deduct 1 credit for job application; 11th application prompts for recharge
   // Sponsored students receive unlimited applications without consuming individual wallet balance (WAL-05)
   // Atomic execution eliminates TOCTOU balance races (Hard Invariant #7)
