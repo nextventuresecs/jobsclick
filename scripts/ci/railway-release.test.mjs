@@ -256,3 +256,13 @@ test('exports the selected commit without modified or untracked workspace files'
   assert.deepEqual(readdirSync(exported), ['app.txt']);
   assert.equal(readFileSync(join(exported, 'app.txt'), 'utf8'), 'committed');
 });
+
+test('rollback runs the workflow verifier and passes the target only as exported source', () => {
+  const workflow = readFileSync('.github/workflows/rollback-production.yml', 'utf8');
+  const checkout = workflow.split('- uses: actions/checkout@v4')[1].split('\n      - ')[0];
+  assert.match(checkout, /ref: \$\{\{ github\.sha \}\}/);
+  assert.doesNotMatch(checkout, /inputs\.sha/);
+  assert.match(workflow, /git merge-base --is-ancestor "\$TARGET_SHA" origin\/main/);
+  assert.match(workflow, /GITHUB_SHA: \$\{\{ inputs\.sha \}\}[\s\S]+?run: node scripts\/ci\/export-release-source\.mjs/);
+  assert.match(workflow, /run: node scripts\/ci\/railway-release\.mjs production "\$SOURCE_PATH" "\$TARGET_SHA"/);
+});

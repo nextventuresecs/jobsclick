@@ -45,6 +45,20 @@ describe('Worker Lifecycle (INFRA-08)', () => {
     expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
+
+  it('expires startup while a Redis readiness attempt is still pending', async () => {
+    vi.useFakeTimers();
+    try {
+      const startup = retryStartupWithBackoff(() => new Promise(() => undefined), { maxTotalWaitMs: 50 });
+      const result = startup.then(() => 'ready', (error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await Promise.race([result, Promise.resolve().then(() => 'pending')]))
+        .toMatchObject({ startupReason: 'STARTUP_TIMEOUT' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('pauses workers before closing and enforces graceful SIGTERM drain deadline', async () => {
     const order: string[] = [];
     const worker = {

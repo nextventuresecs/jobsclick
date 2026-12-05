@@ -2254,6 +2254,10 @@ export type Database = {
         Args: { p_inst: string; p_profile_ids: string[] }
         Returns: number
       }
+      rpc_complete_claimed_dispatch_outbox: {
+        Args: { p_attempt: number; p_id: string }
+        Returns: boolean
+      }
       rpc_complete_dispatch_outbox: {
         Args: { p_id: string }
         Returns: undefined
@@ -2305,6 +2309,10 @@ export type Database = {
           pending_count: number
         }[]
       }
+      rpc_fail_claimed_dispatch_outbox: {
+        Args: { p_attempt: number; p_error: string; p_id: string }
+        Returns: string
+      }
       rpc_fail_dispatch_outbox: {
         Args: { p_error: string; p_id: string }
         Returns: string
@@ -2335,6 +2343,15 @@ export type Database = {
           p_source: string
         }
         Returns: Json
+      }
+      rpc_submit_free_application: {
+        Args: {
+          p_applicant_id: string
+          p_created_at: string
+          p_id: string
+          p_job_id: string
+        }
+        Returns: undefined
       }
       rpc_submit_paid_application: {
         Args: {

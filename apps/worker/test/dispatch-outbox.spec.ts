@@ -49,7 +49,7 @@ describe('DispatchOutboxService (INFRA-13)', () => {
 
     const rpc = vi.fn(async (fn: string) => {
       if (fn === 'rpc_claim_dispatch_outbox') return { data: pendingRows, error: null };
-      if (fn === 'rpc_complete_dispatch_outbox') return { data: null, error: null };
+      if (fn === 'rpc_complete_claimed_dispatch_outbox') return { data: true, error: null };
       if (fn === 'rpc_dispatch_outbox_metrics') {
         return {
           data: [{ pending_count: 0, dead_count: 0, oldest_pending_age_seconds: 12 }],
@@ -84,9 +84,9 @@ describe('DispatchOutboxService (INFRA-13)', () => {
       pendingRows[2].payload,
       expect.objectContaining({ jobId: 'outbox-wave-1' }),
     );
-    expect(rpc).toHaveBeenCalledWith('rpc_complete_dispatch_outbox', { p_id: 'outbox-erasure-1' });
-    expect(rpc).toHaveBeenCalledWith('rpc_complete_dispatch_outbox', { p_id: 'outbox-bulk-1' });
-    expect(rpc).toHaveBeenCalledWith('rpc_complete_dispatch_outbox', { p_id: 'outbox-wave-1' });
+    expect(rpc).toHaveBeenCalledWith('rpc_complete_claimed_dispatch_outbox', { p_id: 'outbox-erasure-1', p_attempt: 1 });
+    expect(rpc).toHaveBeenCalledWith('rpc_complete_claimed_dispatch_outbox', { p_id: 'outbox-bulk-1', p_attempt: 1 });
+    expect(rpc).toHaveBeenCalledWith('rpc_complete_claimed_dispatch_outbox', { p_id: 'outbox-wave-1', p_attempt: 1 });
   });
 
   it('failure-injection: marks pending retry or dead when BullMQ enqueue fails (Redis down)', async () => {
@@ -117,7 +117,7 @@ describe('DispatchOutboxService (INFRA-13)', () => {
 
     const rpc = vi.fn(async (fn: string, args?: Record<string, unknown>) => {
       if (fn === 'rpc_claim_dispatch_outbox') return { data: pendingRows, error: null };
-      if (fn === 'rpc_fail_dispatch_outbox') {
+      if (fn === 'rpc_fail_claimed_dispatch_outbox') {
         return { data: args?.p_id === 'outbox-dead-1' ? 'dead' : 'pending', error: null };
       }
       if (fn === 'rpc_dispatch_outbox_metrics') {
@@ -139,15 +139,17 @@ describe('DispatchOutboxService (INFRA-13)', () => {
       dead: 1,
       oldestPendingAgeSeconds: 95,
     });
-    expect(rpc).toHaveBeenCalledWith('rpc_fail_dispatch_outbox', {
+    expect(rpc).toHaveBeenCalledWith('rpc_fail_claimed_dispatch_outbox', {
       p_id: 'outbox-retry-1',
+      p_attempt: 1,
       p_error: 'ECONNREFUSED',
     });
-    expect(rpc).toHaveBeenCalledWith('rpc_fail_dispatch_outbox', {
+    expect(rpc).toHaveBeenCalledWith('rpc_fail_claimed_dispatch_outbox', {
       p_id: 'outbox-dead-1',
+      p_attempt: 5,
       p_error: 'ECONNREFUSED',
     });
-    expect(rpc).not.toHaveBeenCalledWith('rpc_complete_dispatch_outbox', expect.anything());
+    expect(rpc).not.toHaveBeenCalledWith('rpc_complete_claimed_dispatch_outbox', expect.anything());
   });
 
   describe('createDispatchOutboxProcessor strict env guard', () => {
