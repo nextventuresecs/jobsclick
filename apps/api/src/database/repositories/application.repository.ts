@@ -1,4 +1,4 @@
-import { Injectable, Inject, Optional, InternalServerErrorException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Inject, Optional, BadRequestException, InternalServerErrorException, ForbiddenException } from '@nestjs/common';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { isTestEnv, isStrictEnv } from '@indian-job-portal/validation';
 import type { Database, ApplicationRow } from '@indian-job-portal/database';
@@ -30,7 +30,15 @@ export class ApplicationRepository {
       return application;
     }
 
-    const { error } = await this.supabase.from('applications').insert(application);
+    const { error } = await this.supabase.rpc('rpc_submit_free_application', {
+      p_id: application.id,
+      p_applicant_id: application.applicant_id,
+      p_job_id: application.job_id,
+      p_created_at: application.created_at,
+    });
+    if (error?.message === 'JOB_NOT_ACTIVE') {
+      throw new BadRequestException({ code: 'JOB_NOT_ACTIVE', message: 'Job is no longer active' });
+    }
     if (error) {
       throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
     }

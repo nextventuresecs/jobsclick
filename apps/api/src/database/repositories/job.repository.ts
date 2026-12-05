@@ -157,8 +157,8 @@ export class JobRepository {
     if (!this.isTestMode) {
       try {
         // 1. Primary path: Postgres Stored Procedure for FTS ranking & multi-page ordering.
-        // search_jobs does not accept employment_type, so when employmentType is set we use the PostgREST query path below.
-        if (!filters.employmentType) {
+        // Use the scoped query below for filters that the FTS function cannot apply.
+        if (!filters.employmentType && !filters.companyId) {
           const { data: rpcData, error: rpcError } = await (this.supabase.rpc as unknown as (
             fn: string,
             args: Record<string, unknown>,

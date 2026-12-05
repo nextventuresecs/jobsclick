@@ -56,19 +56,22 @@ export class DispatchOutboxService {
     for (const row of pending as unknown as DispatchOutboxEntry[]) {
       try {
         await this.enqueueEntry(row);
-        const { error: completeErr } = await this.supabase.rpc('rpc_complete_dispatch_outbox', {
+        const { data: completed, error: completeErr } = await this.supabase.rpc('rpc_complete_claimed_dispatch_outbox', {
           p_id: row.id,
+          p_attempt: row.attempts,
         });
         if (completeErr) {
           throw new Error(`DISPATCH_OUTBOX_COMPLETE_FAILED: ${completeErr.message}`);
         }
-        dispatched++;
+        if (completed) dispatched++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        const { data: nextStatus } = await this.supabase.rpc('rpc_fail_dispatch_outbox', {
+        const { data: nextStatus } = await this.supabase.rpc('rpc_fail_claimed_dispatch_outbox', {
           p_id: row.id,
+          p_attempt: row.attempts,
           p_error: msg,
         });
+        if (nextStatus === 'stale') continue;
         if (nextStatus === 'dead') {
           dead++;
           captureMessage(

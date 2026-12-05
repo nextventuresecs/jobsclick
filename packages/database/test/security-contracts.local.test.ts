@@ -66,6 +66,85 @@ describe('database defense contracts', () => {
     expect(Number((await balance()).rows[0]?.balance)).toBe(Number(before.rows[0]?.balance) - 1);
   });
 
+
+  it.each(['service_role', 'jobsclick_api'] as const)('%s rejects late free submissions and records no ledger debit', async (role) => {
+    if (role === 'jobsclick_api') await db.query('GRANT jobsclick_api TO CURRENT_USER WITH SET TRUE');
+    const seekerId = randomUUID();
+    const employerId = randomUUID();
+    const jobId = randomUUID();
+    await db.query(`
+      INSERT INTO public.users (id, email, role, status)
+      VALUES ($1, $1::uuid::text || '@example.invalid', 'job_seeker', 'active'),
+             ($2, $2::uuid::text || '@example.invalid', 'employer', 'active')
+    `, [seekerId, employerId]);
+    await db.query(`
+      INSERT INTO public.jobs (id, employer_id, title, description, city)
+      VALUES ($1, $2, 'Fixture vacancy', 'Fixture description', 'Pune')
+    `, [jobId, employerId]);
+
+    const ledger = () => db.query('SELECT id, amount FROM public.credit_ledgers WHERE user_id = $1 ORDER BY id', [seekerId]);
+    const before = await ledger();
+    const submit = async () => {
+      await db.query('SET LOCAL ROLE ' + role);
+      await db.query('SELECT public.rpc_submit_free_application($1, $2, $3, now())', [randomUUID(), seekerId, jobId]);
+      await db.query('RESET ROLE');
+    };
+    await db.query('UPDATE public.jobs SET is_active = false WHERE id = $1', [jobId]);
+    await db.query('SAVEPOINT late_submission');
+    await expect(submit()).rejects.toMatchObject({ message: 'JOB_NOT_ACTIVE' });
+    await db.query('ROLLBACK TO SAVEPOINT late_submission');
+    expect((await db.query('SELECT id FROM public.applications WHERE job_id = $1', [jobId])).rows).toEqual([]);
+
+    await db.query('UPDATE public.jobs SET is_active = true WHERE id = $1', [jobId]);
+    await submit();
+    expect((await db.query('SELECT id FROM public.applications WHERE job_id = $1', [jobId])).rowCount).toBe(1);
+    expect((await ledger()).rows).toEqual(before.rows);
+  });
+
+  it('limits the free application gateway to API workload roles', async () => {
+    const { rows } = await db.query(`
+      SELECT
+        has_function_privilege('anon', signature, 'EXECUTE') AS anon,
+        has_function_privilege('authenticated', signature, 'EXECUTE') AS authenticated,
+        has_function_privilege('service_role', signature, 'EXECUTE') AS service,
+        has_function_privilege('jobsclick_api', signature, 'EXECUTE') AS api,
+        has_function_privilege('jobsclick_worker', signature, 'EXECUTE') AS worker,
+        has_schema_privilege('jobsclick_api', 'private_jobs', 'USAGE') AS private_access
+      FROM (VALUES ('public.rpc_submit_free_application(uuid,uuid,uuid,timestamptz)')) AS functions(signature)
+    `);
+    expect(rows).toEqual([{
+      anon: false, authenticated: false, service: true, api: true, worker: false, private_access: false,
+    }]);
+  });
+
+  it('keeps a completed dispatch terminal when a legacy worker reports a late failure', async () => {
+    const id = randomUUID();
+    await db.query(`
+      INSERT INTO public.dispatch_outbox (id, topic, aggregate_id, status, attempts)
+      VALUES ($1, 'privacy-erasure', $1, 'dispatched', 2)
+    `, [id]);
+    await db.query("SELECT public.rpc_fail_dispatch_outbox($1, 'late failure')", [id]);
+    expect((await db.query('SELECT status FROM public.dispatch_outbox WHERE id = $1', [id])).rows)
+      .toEqual([{ status: 'dispatched' }]);
+  });
+
+  it('allows only the current attempt to acknowledge a reclaimed dispatch', async () => {
+    const id = randomUUID();
+    await db.query(`
+      INSERT INTO public.dispatch_outbox (id, topic, aggregate_id, attempts)
+      VALUES ($1, 'privacy-erasure', $1, 2)
+    `, [id]);
+
+    const complete = (attempt: number) => db.query('SELECT public.rpc_complete_claimed_dispatch_outbox($1, $2) AS applied', [id, attempt]);
+    const fail = (attempt: number) => db.query("SELECT public.rpc_fail_claimed_dispatch_outbox($1, $2, 'late failure') AS status", [id, attempt]);
+    expect((await complete(1)).rows).toEqual([{ applied: false }]);
+    expect((await fail(1)).rows).toEqual([{ status: 'stale' }]);
+    expect((await complete(2)).rows).toEqual([{ applied: true }]);
+    expect((await fail(2)).rows).toEqual([{ status: 'stale' }]);
+    expect((await db.query('SELECT status, last_error FROM public.dispatch_outbox WHERE id = $1', [id])).rows)
+      .toEqual([{ status: 'dispatched', last_error: null }]);
+  });
+
   it('grants paid submissions only to the current and scoped API roles', async () => {
     const { rows } = await db.query(`
       SELECT has_function_privilege('anon', signature, 'EXECUTE') AS anon,
