@@ -409,22 +409,28 @@ export class JobsService {
     if (!jobRow) {
       throw new NotFoundException('Job not found');
     }
-    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
-      throw new BadRequestException('Job is no longer active');
-    }
     const jobId = jobRow.id;
 
     const existingApp = await this.applicationRepository.findByJobAndApplicant(jobId, applicantId);
     if (existingApp) {
-      throw new BadRequestException('You have already applied to this job');
+      throw new BadRequestException({
+        code: 'APPLICATION_ALREADY_SUBMITTED',
+        message: 'You have already applied to this job',
+      });
+    }
+    // Reject closed jobs early. The paid RPC rechecks this under a row lock before charging.
+    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
+      throw new BadRequestException({ code: 'JOB_NOT_ACTIVE', message: 'Job is no longer active' });
     }
 
     const paidApplicationsEnabled = process.env['ENABLE_P2_PAYMENTS'] === 'true'
       && process.env['ENABLE_P2_WALLET_RECHARGE'] === 'true'
       && isWalletRechargeEnabled();
-    const deduction = paidApplicationsEnabled
-      ? await this.walletService.deductForJobApplication(applicantId, jobId, jobRow.title)
-      : undefined;
+
+    const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);
+    if (!seekerProfile) {
+      this.logger.warn(`Applicant profile missing for user ${applicantId}; using generic applicant metadata without mock fallbacks`);
+    }
 
     const appId = randomUUID();
     const now = new Date().toISOString();
@@ -441,27 +447,15 @@ export class JobsService {
       updated_at: now,
     };
 
-    try {
-      await this.applicationRepository.create(appRow);
-    } catch {
-      if (deduction && !deduction.isSponsored) {
-        try {
-          await this.walletService.recordTransaction({
-            userId: applicantId,
-            amount: 1,
-            reason: `Refund for failed application submission: ${jobRow.title}`,
-            actorId: 'system',
-          });
-        } catch (refundErr) {
-          this.logger.error(`Failed to auto-refund credit for user ${applicantId}: ${refundErr}`);
-        }
+    let createdAt = now;
+    if (paidApplicationsEnabled) {
+      createdAt = await this.walletService.submitPaidApplication(appId, applicantId, jobId);
+    } else {
+      try {
+        await this.applicationRepository.create(appRow);
+      } catch {
+        throw new BadRequestException({ code: 'APPLICATION_CREATE_FAILED', message: 'Application creation failed or already submitted.' });
       }
-      throw new BadRequestException({ code: 'APPLICATION_CREATE_FAILED', message: 'Application creation failed or already submitted.' });
-    }
-
-    const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);
-    if (!seekerProfile) {
-      this.logger.warn(`Applicant profile missing for user ${applicantId}; using generic applicant metadata without mock fallbacks`);
     }
 
     if (this.cacheService?.isEnabled() && this.invalidation) {
@@ -476,7 +470,7 @@ export class JobsService {
       applicantId,
       status: 'applied',
       source: 'direct',
-      createdAt: now,
+      createdAt,
       applicantProfile: {
         seekerId: seekerProfile?.id || `seeker_${applicantId}`,
         fullName: seekerProfile?.full_name || 'Applicant',

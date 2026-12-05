@@ -2336,6 +2336,14 @@ export type Database = {
         }
         Returns: Json
       }
+      rpc_submit_paid_application: {
+        Args: {
+          p_applicant_id: string
+          p_application_id: string
+          p_job_id: string
+        }
+        Returns: string
+      }
       search_jobs: {
         Args: {
           p_category?: string

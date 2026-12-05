@@ -34,7 +34,12 @@
     "postJob": "नौकरी पोस्ट करें",
     "roleSwitcher": "रोल स्विचर",
     "myWorkspace": "मेरा वर्कस्पेस",
-    "signOut": "साइन आउट"
+    "signOut": "साइन आउट",
+    "signOutOptions": "साइन आउट के विकल्प",
+    "signOutAll": "सभी डिवाइस से साइन आउट करें",
+    "confirmSignOutAll": "इस डिवाइस और बाकी सभी डिवाइस पर JobsClick से साइन आउट करें?",
+    "signOutAllFailed": "सभी डिवाइस से साइन आउट नहीं हो सका",
+    "signOutAllRetry": "कृपया फिर से कोशिश करें।"
   },
   "Categories": {
     "title": "उद्योग श्रेणियां",
@@ -1155,6 +1160,13 @@
   "JobsApply": {
     "costSponsored": "0 क्रेडिट • {institution} द्वारा प्रायोजित",
     "costStandard": "आवेदन शुल्क: 1 क्रेडिट",
-    "yourInstitution": "आपका संस्थान"
+    "yourInstitution": "आपका संस्थान",
+    "alreadyApplied": "आप पहले ही आवेदन कर चुके हैं",
+    "alreadyAppliedDescription": "{jobTitle} के लिए आपका आवेदन मिल गया है।",
+    "applicationFailed": "आपके आवेदन की पुष्टि नहीं हो सकी",
+    "retryApplication": "यह जानने के लिए फिर से कोशिश करें कि आपका आवेदन मिला है या नहीं।",
+    "insufficientCredits": "इस नौकरी के लिए आवेदन करने हेतु अपना वॉलेट रिचार्ज करें।",
+    "jobClosed": "इस नौकरी के लिए अब आवेदन स्वीकार नहीं किए जा रहे हैं।",
+    "submitted": "आवेदन जमा हो गया है"
   }
 }

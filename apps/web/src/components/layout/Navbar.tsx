@@ -37,6 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
   const locale = useLocale();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [signingOutAll, setSigningOutAll] = useState(false);
 
   // Safe context access with fallback
   const app = (() => {
@@ -60,6 +61,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
     return localPath === path || localPath.startsWith(`${path}/`);
   };
   const localHref = (path: string) => (locale === 'hi' ? '/hi' + (path === '/' ? '' : path) : path);
+
+  const handleSignOutAll = async () => {
+    if (!app?.isAuthenticated || signingOutAll || !window.confirm(t('confirmSignOutAll'))) return;
+    setSigningOutAll(true);
+    try {
+      await app.logout(true);
+    } catch {
+      app.addToast({ type: 'error', title: t('signOutAllFailed'), description: t('signOutAllRetry') });
+    } finally {
+      setSigningOutAll(false);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-surface-border bg-white/95 backdrop-blur-md">
@@ -118,18 +131,33 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
                   <LayoutDashboard aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>{t('myWorkspace')}</span>
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => app.logout()}
-                  className={
-                    'grid size-11 place-items-center rounded-lg text-gray-muted transition-colors duration-150 hover:bg-gray-soft hover:text-error ' +
-                    focusRing
-                  }
-                  title={t('signOut')}
-                  aria-label={t('signOut')}
-                >
-                  <LogOut aria-hidden="true" className="h-4 w-4" />
-                </button>
+                <details className="relative">
+                  <summary
+                    className={'grid size-11 cursor-pointer list-none place-items-center rounded-lg text-gray-muted hover:bg-gray-soft hover:text-error ' + focusRing}
+                    title={t('signOutOptions')}
+                    aria-label={t('signOutOptions')}
+                  >
+                    <LogOut aria-hidden="true" className="h-4 w-4" />
+                  </summary>
+                  <div className="absolute right-0 mt-1 w-max rounded-lg border border-surface-border bg-white p-1 shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => app.logout()}
+                      disabled={signingOutAll}
+                      className={`block min-h-11 w-full rounded-md px-3 text-left text-sm font-medium hover:bg-gray-soft ${focusRing}`}
+                    >
+                      {t('signOut')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSignOutAll}
+                      disabled={signingOutAll}
+                      className={`block min-h-11 w-full rounded-md px-3 text-left text-sm font-medium text-error hover:bg-red-50 ${focusRing}`}
+                    >
+                      {t('signOutAll')}
+                    </button>
+                  </div>
+                </details>
               </div>
             ) : (
               <>
@@ -231,6 +259,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
                   </Link>
                   <button
                     type="button"
+                    disabled={signingOutAll}
                     onClick={() => {
                       setMobileMenuOpen(false);
                       app.logout();
@@ -241,6 +270,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
                     }
                   >
                     {t('signOut')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOutAll}
+                    disabled={signingOutAll}
+                    className={`col-span-2 min-h-12 rounded-xl px-3 py-2.5 text-center text-sm font-semibold text-error hover:bg-red-50 ${focusRing}`}
+                  >
+                    {t('signOutAll')}
                   </button>
                 </div>
               ) : (

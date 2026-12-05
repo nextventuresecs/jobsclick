@@ -106,7 +106,11 @@ export async function DELETE(req: NextRequest) {
       headers: req.headers,
     });
     const revoked = await forwardBffRequest(upstreamRequest, '/auth/sign-out-all');
-    if (!revoked.ok) return revoked;
+    if (!revoked.ok) {
+      if (revoked.status !== 401) return revoked;
+      const details = await revoked.clone().json().catch(() => null);
+      if (details?.code !== 'SESSION_REVOKED') return revoked;
+    }
   }
 
   const response = NextResponse.json({ authenticated: false });

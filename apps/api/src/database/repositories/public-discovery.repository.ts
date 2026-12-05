@@ -65,6 +65,7 @@ const columns = {
     'created_at',
   ],
 } as const;
+const defaultInstitutionType = 'iti';
 
 type Camel<S extends string> = S extends `${infer A}_${infer B}` ? `${A}${Capitalize<Camel<B>>}` : S;
 type PublicRecord<V extends keyof typeof columns> = {
@@ -75,7 +76,7 @@ function project<V extends keyof typeof columns>(view: V, row: Record<string, un
   return Object.fromEntries(
     columns[view].map((key) => [
       key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()),
-      row[key] ?? null,
+      row[key] ?? (key === 'institution_type' ? defaultInstitutionType : null),
     ])
   ) as PublicRecord<V>;
 }
@@ -235,7 +236,7 @@ export class PublicDiscoveryRepository {
         (r) =>
           (!query.query || String(r[name]).toLowerCase().includes(query.query.toLowerCase())) &&
           (!query.sector || r['sector'] === query.sector) &&
-          (!query.type || r['institution_type'] === query.type)
+          (!query.type || (r['institution_type'] ?? defaultInstitutionType) === query.type)
       );
       return rows
         .sort((a, b) => String(a['slug']).localeCompare(String(b['slug'])))
@@ -251,7 +252,11 @@ export class PublicDiscoveryRepository {
 
     if (query.query) request = request.ilike(name, '%' + query.query.replace(/[\\%_]/g, '\\$&') + '%');
     if (query.sector && kind === 'business') request = request.filter('sector', 'eq', query.sector);
-    if (query.type && kind === 'institution') request = request.filter('institution_type', 'eq', query.type);
+    if (query.type && kind === 'institution') {
+      request = query.type === defaultInstitutionType
+        ? request.or(`institution_type.eq.${defaultInstitutionType},institution_type.is.null`)
+        : request.filter('institution_type', 'eq', query.type);
+    }
 
     const { data, error } = await request;
     if (error) return this.unavailable();

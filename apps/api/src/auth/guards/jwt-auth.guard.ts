@@ -79,7 +79,10 @@ export class JwtAuthGuard implements CanActivate {
 
     // 4. Token version equality: ensures instant revocation across instances on bump
     if (state.tokenVersion !== claims.tv) {
-      throw new UnauthorizedException('Token has been revoked');
+      if (state.tokenVersion > claims.tv) {
+        throw new UnauthorizedException({ code: 'SESSION_REVOKED', message: 'Token has been revoked' });
+      }
+      throw new UnauthorizedException('Token version does not match');
     }
 
     // 5. Authoritative user context: role loaded STRICTLY from server state

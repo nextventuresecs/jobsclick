@@ -1,3 +1,5 @@
+import type { Database as GeneratedDatabase } from './generated.types.js';
+
 export * from './rls-helper.js';
 export * from './generated.types.js';
 export const STARTER_CREDIT_AMOUNT = 10;
@@ -578,6 +580,7 @@ export interface Database {
         };
         Returns: number;
       };
+      rpc_submit_paid_application: GeneratedDatabase['public']['Functions']['rpc_submit_paid_application'];
       rpc_charge_application: {
         Args: {
           p_applicant_id: string;

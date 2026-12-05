@@ -47,7 +47,8 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
 
-  const { formData: editFormData, syncFromBusinessProfile, getUpdatedCompany } = useCompanyProfileState(company);
+  const { formData: editFormData, syncFromBusinessProfile, getUpdatedCompany, resetSocialMediaDraft } =
+    useCompanyProfileState(company);
   const postJobState = useJobPostFormState(company);
 
   const [companyJobs, setCompanyJobs] = useState<JobItem[]>([]);
@@ -198,6 +199,7 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     setCompany(updated);
     try {
       await updateBusinessProfileApi(apiUrl, '', userId, updated);
+      resetSocialMediaDraft();
       setIsEditingProfile(false);
       setIsOnboardingComplete(isCompanyOnboardingComplete(updated));
       addToast({ type: 'success', title: 'Profile Updated Successfully', message: `${updated.name} profile saved.` });
