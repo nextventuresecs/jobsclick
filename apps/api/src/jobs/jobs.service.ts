@@ -418,6 +418,7 @@ export class JobsService {
         message: 'You have already applied to this job',
       });
     }
+    // Reject closed jobs early. The paid RPC rechecks this under a row lock before charging.
     if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
       throw new BadRequestException({ code: 'JOB_NOT_ACTIVE', message: 'Job is no longer active' });
     }

@@ -12,7 +12,11 @@ beforeEach(() => db.query('BEGIN').then(() => undefined));
 afterEach(() => db.query('ROLLBACK').then(() => undefined));
 
 describe('database defense contracts', () => {
-  it('rolls back a paid submission on insert failure and charges only once after retry', async () => {
+  it.each(['service_role', 'jobsclick_api'] as const)('%s rolls back a failed paid submission and charges once on retry', async (role) => {
+    if (role === 'jobsclick_api') {
+      // Postgres 16 gives the role creator ADMIN with SET disabled. This grant rolls back with the fixture.
+      await db.query('GRANT jobsclick_api TO CURRENT_USER WITH SET TRUE');
+    }
     const seekerId = randomUUID();
     const employerId = randomUUID();
     const firstJob = randomUUID();
@@ -32,8 +36,13 @@ describe('database defense contracts', () => {
     await db.query('INSERT INTO public.applications (id, job_id, applicant_id) VALUES ($1, $2, $3)',
       [occupiedId, firstJob, seekerId]);
 
-    const submit = (id: string) => db.query('SELECT public.rpc_submit_paid_application($1, $2, $3)',
-      [id, seekerId, targetJob]);
+    const submit = async (id: string) => {
+      await db.query(`SET LOCAL ROLE ${role}`);
+      const result = await db.query('SELECT public.rpc_submit_paid_application($1, $2, $3)',
+        [id, seekerId, targetJob]);
+      await db.query('RESET ROLE');
+      return result;
+    };
     const applications = () => db.query('SELECT id FROM public.applications WHERE job_id = $1 AND applicant_id = $2',
       [targetJob, seekerId]);
     const ledger = () => db.query('SELECT amount, reason FROM public.credit_ledgers WHERE ref_id = $1 AND user_id = $2',
@@ -41,7 +50,6 @@ describe('database defense contracts', () => {
     const balance = () => db.query<{ balance: string }>('SELECT public.rpc_get_balance($1) AS balance', [seekerId]);
     const before = await balance();
 
-    await db.query('SET LOCAL ROLE service_role');
     await db.query('SAVEPOINT failed_submit');
     await expect(submit(occupiedId)).rejects.toMatchObject({ code: '23505' });
     await db.query('ROLLBACK TO SAVEPOINT failed_submit');
@@ -58,14 +66,30 @@ describe('database defense contracts', () => {
     expect(Number((await balance()).rows[0]?.balance)).toBe(Number(before.rows[0]?.balance) - 1);
   });
 
-  it('restricts paid submissions to the API service role', async () => {
+  it('grants paid submissions only to the current and scoped API roles', async () => {
     const { rows } = await db.query(`
       SELECT has_function_privilege('anon', signature, 'EXECUTE') AS anon,
              has_function_privilege('authenticated', signature, 'EXECUTE') AS authenticated,
-             has_function_privilege('service_role', signature, 'EXECUTE') AS service
+             has_function_privilege('service_role', signature, 'EXECUTE') AS service,
+             has_function_privilege('jobsclick_api', signature, 'EXECUTE') AS api,
+             has_function_privilege('jobsclick_worker', signature, 'EXECUTE') AS worker,
+             has_function_privilege('jobsclick_finance', signature, 'EXECUTE') AS finance
       FROM (VALUES ('public.rpc_submit_paid_application(uuid,uuid,uuid)')) AS functions(signature)
     `);
-    expect(rows).toEqual([{ anon: false, authenticated: false, service: true }]);
+    expect(rows).toEqual([{
+      anon: false, authenticated: false, service: true, api: true, worker: false, finance: false,
+    }]);
+
+    const { rows: scope } = await db.query(`
+      SELECT has_schema_privilege('jobsclick_api', 'private_payments', 'USAGE') AS private_schema,
+             has_table_privilege('jobsclick_api', 'public.credit_ledgers', 'INSERT') AS ledger_insert,
+             (SELECT rolbypassrls FROM pg_roles WHERE rolname = 'jobsclick_api') AS bypass_rls,
+             (SELECT prosecdef FROM pg_proc
+              WHERE oid = 'public.rpc_submit_paid_application(uuid,uuid,uuid)'::regprocedure) AS public_definer
+    `);
+    expect(scope).toEqual([{
+      private_schema: false, ledger_insert: false, bypass_rls: false, public_definer: false,
+    }]);
   });
 
   it('keeps modeled records immutable and denies TRUNCATE through service credentials', async () => {

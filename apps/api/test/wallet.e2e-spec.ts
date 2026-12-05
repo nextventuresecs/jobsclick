@@ -222,7 +222,7 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
       expect(paid.statusCode).toBe(400);
       expect(paid.json().message).toMatch(/recharge|credit/i);
       const storedApplications = (userId: string) => supabase.from('applications')
-        .select('id, created_at')
+        .select('*')
         .eq('job_id', job.id)
         .eq('applicant_id', userId);
       expect(await storedApplications(exhaustedSeeker.id)).toMatchObject({ data: [], error: null });
@@ -247,6 +247,22 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
       const mvp = await apply(exhaustedSeeker.token);
       expect(mvp.statusCode).toBe(201);
       expect((await walletService.getBalance(exhaustedSeeker.id)).balance).toBe(0);
+
+      const comparableRow = async (applicantId: string, applicationId: string) => {
+        const { data: row, error } = await storedApplications(applicantId).single();
+        expect(error).toBeNull();
+        expect(row).toMatchObject({
+          id: applicationId, applicant_id: applicantId, created_by: applicantId, updated_by: applicantId,
+        });
+        if (!row) throw new Error('Application was not persisted');
+        expect(Date.parse(row.created_at)).toBeGreaterThan(0);
+        expect(row.updated_at).toBe(row.created_at);
+        return {
+          ...row, id: null, applicant_id: null, created_by: null, updated_by: null, created_at: null, updated_at: null,
+        };
+      };
+      expect(await comparableRow(fundedSeeker.id, id))
+        .toEqual(await comparableRow(exhaustedSeeker.id, mvp.json().id));
     } finally {
       vi.unstubAllEnvs();
     }
