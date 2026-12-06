@@ -260,13 +260,18 @@ export class JobsService {
   // ID-02: Public job list returns opaque slugs, no internal database or employer IDs
   async getJobs(filters: JobFilterInput): Promise<{ jobs: PublicJobRecord[]; total: number }> {
     const loadFromDb = async (): Promise<{ jobs: PublicJobRecord[]; total: number }> => {
+      const company = filters.companyId === undefined
+        ? null
+        : await this.profileRepository.findBusinessProfileByPublicSlug(filters.companyId);
+      if (filters.companyId !== undefined && !company) return { jobs: [], total: 0 };
+
       const { jobs: rows, total } = await this.jobRepository.findMany({
         keyword: filters.keyword,
         city: filters.city,
         category: filters.category,
         employmentType: filters.employmentType,
         minPay: filters.minPay,
-        companyId: filters.companyId,
+        companyId: company?.user_id,
         limit: filters.limit,
         offset: filters.offset,
       });
@@ -298,7 +303,8 @@ export class JobsService {
       };
     };
 
-    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
+    // Company links must bypass old unscoped list entries written before slug filtering.
+    if (filters.companyId !== undefined || !this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
       return loadFromDb();
     }
 
@@ -453,7 +459,8 @@ export class JobsService {
     } else {
       try {
         await this.applicationRepository.create(appRow);
-      } catch {
+      } catch (error) {
+        if (error instanceof BadRequestException || error instanceof ForbiddenException) throw error;
         throw new BadRequestException({ code: 'APPLICATION_CREATE_FAILED', message: 'Application creation failed or already submitted.' });
       }
     }

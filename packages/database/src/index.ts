@@ -580,6 +580,7 @@ export interface Database {
         };
         Returns: number;
       };
+      rpc_submit_free_application: GeneratedDatabase['public']['Functions']['rpc_submit_free_application'];
       rpc_submit_paid_application: GeneratedDatabase['public']['Functions']['rpc_submit_paid_application'];
       rpc_charge_application: {
         Args: {
@@ -688,6 +689,8 @@ export interface Database {
           created_at: string;
         }[];
       };
+      rpc_complete_claimed_dispatch_outbox: GeneratedDatabase['public']['Functions']['rpc_complete_claimed_dispatch_outbox'];
+      rpc_fail_claimed_dispatch_outbox: GeneratedDatabase['public']['Functions']['rpc_fail_claimed_dispatch_outbox'];
       rpc_complete_dispatch_outbox: {
         Args: { p_id: string };
         Returns: undefined;

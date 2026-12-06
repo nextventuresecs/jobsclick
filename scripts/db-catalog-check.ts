@@ -19,12 +19,12 @@ export async function runCatalogCheck(connectionString: string): Promise<Catalog
 
   const checks: CatalogCheckResult['checks'] = [];
 
-  // Check 1: All prosecdef functions across public & private_payments have pinned search_path
+  // Check 1: All prosecdef functions across public, private_payments, and private_jobs have pinned search_path
   const unpinnedProc = await client.query(`
     SELECT n.nspname AS schema_name, p.proname, p.prosecdef, p.proconfig
     FROM pg_proc p
     JOIN pg_namespace n ON p.pronamespace = n.oid
-    WHERE n.nspname IN ('public', 'private_payments')
+    WHERE n.nspname IN ('public', 'private_payments', 'private_jobs')
       AND p.prosecdef = true
       AND (p.proconfig IS NULL OR NOT EXISTS (
         SELECT 1 FROM unnest(p.proconfig) cfg WHERE cfg LIKE 'search_path=%'
@@ -33,7 +33,7 @@ export async function runCatalogCheck(connectionString: string): Promise<Catalog
   checks.push({
     name: 'All prosecdef functions have pinned search_path',
     passed: unpinnedProc.rows.length === 0,
-    details: unpinnedProc.rows.length === 0 ? 'All security definer functions in public/private_payments have pinned search_path' : unpinnedProc.rows,
+    details: unpinnedProc.rows.length === 0 ? 'All security definer functions in public, private_payments, and private_jobs have pinned search_path' : unpinnedProc.rows,
   });
 
   // Check 2: Zero prosecdef functions callable directly or via inherited role membership by PUBLIC, anon, or authenticated
@@ -42,7 +42,7 @@ export async function runCatalogCheck(connectionString: string): Promise<Catalog
     FROM information_schema.routine_privileges rp
     JOIN pg_namespace n ON n.nspname = rp.specific_schema
     JOIN pg_proc p ON p.proname = rp.routine_name AND p.pronamespace = n.oid
-    WHERE rp.specific_schema IN ('public', 'private_payments')
+    WHERE rp.specific_schema IN ('public', 'private_payments', 'private_jobs')
       AND p.prosecdef = true
       AND rp.privilege_type = 'EXECUTE'
       AND (
