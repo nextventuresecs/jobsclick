@@ -5,6 +5,7 @@ import { useAppContext } from '@/context/AppContext';
 import { IndianPhoneSchema, OTP_TURNSTILE_ACTIONS } from '@indian-job-portal/validation';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { useTranslations } from 'next-intl';
+import { buildVerifyPayload, getOtpVerifyError } from '@/lib/otp-verify';
 import { AlertCircle, ArrowLeft, Loader2, ShieldAlert, Smartphone } from 'lucide-react';
 
 export function LinkPhoneModal() {
@@ -167,15 +168,13 @@ function PhoneLinkForm() {
       const res = await fetch('/api/auth/link-phone/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: normalizedPhone,
-          code,
-        }),
+        body: JSON.stringify(buildVerifyPayload({ channel: 'linkPhone', phone: normalizedPhone, code })),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMessage(data?.message || 'Invalid or expired OTP code.');
+        const error = getOtpVerifyError(res.status, data);
+        setErrorMessage(t(error.key, error.key === 'otpVerifyRateLimitRetry' ? { seconds: error.seconds } : undefined));
         return;
       }
 
@@ -186,7 +185,7 @@ function PhoneLinkForm() {
         description: 'Your account is fully verified.',
       });
     } catch {
-      setErrorMessage('Network error during verification. Please try again.');
+      setErrorMessage(t('otpVerifyFailed'));
     } finally {
       setIsSubmitting(false);
     }

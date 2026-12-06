@@ -6,6 +6,14 @@ import { LinkPhoneModal } from '../src/components/auth/LinkPhoneModal';
 import { NextIntlClientProvider } from 'next-intl';
 import messages from '../messages/en.json';
 
+function renderAuthModal() {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" timeZone="Asia/Kolkata" messages={messages}>
+      <AuthModal />
+    </NextIntlClientProvider>,
+  );
+}
+
 // Mock next/navigation
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -42,7 +50,7 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     (process.env as Record<string, string | undefined>)['NODE_ENV'] = 'production';
     process.env.APP_ENV = 'staging';
 
-    const html = renderToStaticMarkup(<AuthModal />);
+    const html = renderAuthModal();
 
     // Must render Turnstile container (default id for Turnstile component is cf-turnstile)
     expect(html).toContain('id="cf-turnstile"');
@@ -55,7 +63,7 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     delete process.env.APP_ENV;
     delete process.env.NEXT_PUBLIC_APP_ENV;
 
-    const html = renderToStaticMarkup(<AuthModal />);
+    const html = renderAuthModal();
 
     expect(html).toContain('Security verification is unavailable (Turnstile site key missing).');
     expect(html).not.toContain('id="cf-turnstile"');
@@ -67,7 +75,7 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     delete process.env.APP_ENV;
     delete process.env.NEXT_PUBLIC_APP_ENV;
 
-    const html = renderToStaticMarkup(<AuthModal />);
+    const html = renderAuthModal();
 
     expect(html).toContain('data-testid="turnstile-test-placeholder"');
     expect(html).toContain('Bot verification enabled (test mode)');

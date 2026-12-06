@@ -2,10 +2,12 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useAppContext } from '@/context/AppContext';
 import { IndianPhoneSchema, OTP_TURNSTILE_ACTIONS, SelfSignupRoleSchema, SendEmailOtpSchema } from '@indian-job-portal/validation';
 import { isStrictEnv, isTestEnv } from '@/lib/client-env';
 import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
+import { buildVerifyPayload, getOtpVerifyError } from '@/lib/otp-verify';
 import { Turnstile } from '@marsidev/react-turnstile';
 import {
   AlertCircle,
@@ -23,6 +25,7 @@ const DPDP_CONSENT_VERSION = 'v1.2-2026-10';
 
 export function AuthModal() {
   const router = useRouter();
+  const t = useTranslations('Auth');
   const {
     isAuthModalOpen,
     closeAuthModal,
@@ -355,21 +358,10 @@ export function AuthModal() {
         authChannel === 'email'
           ? `${apiBaseUrl}/auth/email/verify-otp`
           : `${apiBaseUrl}/auth/otp/verify`;
-      const payload =
-        authChannel === 'email'
-          ? {
-              email: emailInput.trim().toLowerCase(),
-              code,
-              role: roleCheck.data,
-              consentVersion: DPDP_CONSENT_VERSION,
-            }
-          : {
-              phone: normalizedPhone,
-              code,
-              role: roleCheck.data,
-              consentVersion: DPDP_CONSENT_VERSION,
-              consentTimestamp: new Date().toISOString(),
-            };
+      const signup = { code, role: roleCheck.data, consentVersion: DPDP_CONSENT_VERSION };
+      const payload = buildVerifyPayload(authChannel === 'email'
+        ? { channel: 'email', email: emailInput, ...signup }
+        : { channel: 'phone', phone: normalizedPhone, ...signup });
 
       const verifyRes = await fetch(endpoint, {
         method: 'POST',
@@ -378,8 +370,13 @@ export function AuthModal() {
       });
 
       const verifyData = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok || !verifyData?.accessToken) {
-        setErrorMessage(verifyData?.message || 'Invalid or expired verification code.');
+      if (!verifyRes.ok) {
+        const error = getOtpVerifyError(verifyRes.status, verifyData);
+        setErrorMessage(t(error.key, error.key === 'otpVerifyRateLimitRetry' ? { seconds: error.seconds } : undefined));
+        return;
+      }
+      if (!verifyData?.accessToken) {
+        setErrorMessage(t('otpVerifyFailed'));
         return;
       }
 
@@ -392,7 +389,7 @@ export function AuthModal() {
       });
 
       if (!sessionRes.ok) {
-        setErrorMessage('Failed to establish secure browser session.');
+        setErrorMessage(t('otpVerifyFailed'));
         return;
       }
 
@@ -409,7 +406,7 @@ export function AuthModal() {
         router.push('/workspace');
       }
     } catch {
-      setErrorMessage('Network error during verification. Please try again.');
+      setErrorMessage(t('otpVerifyFailed'));
     } finally {
       setIsSubmitting(false);
     }

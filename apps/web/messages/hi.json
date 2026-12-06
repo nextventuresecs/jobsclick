@@ -268,6 +268,11 @@
     "admin": "प्लेटफॉर्म एडमिन"
   },
   "Auth": {
+    "otpVerifyFailed": "कुछ गड़बड़ हुई। कृपया फिर से कोशिश करें।",
+    "otpVerifyInvalidCode": "सत्यापन कोड गलत है या उसकी समय-सीमा समाप्त हो गई है।",
+    "otpVerifyRateLimit": "बहुत ज़्यादा कोशिशें हुई हैं। थोड़ी देर बाद फिर से कोशिश करें।",
+    "otpVerifyRateLimitRetry": "बहुत ज़्यादा कोशिशें हुई हैं। {seconds, plural, one {# सेकंड} other {# सेकंड}} बाद फिर से कोशिश करें।",
+    "otpVerifyUnavailable": "सत्यापन सेवा अभी उपलब्ध नहीं है। कृपया बाद में फिर से कोशिश करें।",
     "securityVerificationRequired": "कोड का अनुरोध करने से पहले सुरक्षा जाँच पूरी करें।",
     "securityVerificationUnavailable": "सुरक्षा जाँच अभी उपलब्ध नहीं है।",
     "sendOtp": "ओटीपी भेजें",

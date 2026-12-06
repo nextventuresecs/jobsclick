@@ -268,6 +268,11 @@
     "admin": "Platform Admin"
   },
   "Auth": {
+    "otpVerifyFailed": "Something went wrong. Please try again.",
+    "otpVerifyInvalidCode": "The verification code is invalid or has expired.",
+    "otpVerifyRateLimit": "Too many attempts. Wait a moment before trying again.",
+    "otpVerifyRateLimitRetry": "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "otpVerifyUnavailable": "The verification service is temporarily unavailable. Please try again later.",
     "securityVerificationRequired": "Complete the security check before requesting a code.",
     "securityVerificationUnavailable": "The security check is temporarily unavailable.",
     "sendOtp": "Send OTP",
