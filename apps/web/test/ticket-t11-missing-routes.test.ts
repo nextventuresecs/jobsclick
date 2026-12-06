@@ -3,7 +3,10 @@ import React from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
 
-vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }));
+vi.mock('next-intl/server', () => ({
+  getLocale: async () => 'en',
+  getTranslations: async () => (key: string) => key,
+}));
 
 describe('Ticket T-11: Missing Routes (/how-it-works, /institutions)', () => {
   afterEach(() => vi.unstubAllGlobals());
