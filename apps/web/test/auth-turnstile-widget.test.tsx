@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { AuthModal } from '../src/components/auth/AuthModal';
 import { LinkPhoneModal } from '../src/components/auth/LinkPhoneModal';
 import InstitutionRegistration from '../src/app/institutions/register/page';
+import { registrationErrorKey } from '../src/app/institutions/register/registration-error';
 import { NextIntlClientProvider } from 'next-intl';
 import messages from '../messages/en.json';
 
@@ -18,6 +19,7 @@ function renderAuthModal() {
 
 // Mock next/navigation
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/institutions/register',
   useRouter: () => ({
     push: vi.fn(),
   }),
@@ -62,10 +64,21 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
       </NextIntlClientProvider>,
     );
     expect(html).toContain('Step 1 of 3');
+    expect(html).toContain('<header');
+    expect(html).toContain('<footer');
+    expect(html).toContain('href="/workspace?signIn=institution"');
     expect(html).toContain(messages.InstitutionRegistration.fields.email);
     expect(html).toContain('name="email"');
     expect(html).not.toContain('name="phone"');
     expect(html).not.toContain('role="tab"');
+  });
+
+  it('distinguishes staging delivery failure from code, challenge, and rate-limit errors', () => {
+    expect(registrationErrorKey(503, 'EMAIL_OTP_DELIVERY_FAILED', true, true)).toBe('stagingEmailFailed');
+    expect(registrationErrorKey(503, 'EMAIL_OTP_DELIVERY_FAILED', true, false)).toBe('emailDeliveryFailed');
+    expect(registrationErrorKey(400, 'OTP_CHALLENGE_FAILED', true, true)).toBe('securityFailed');
+    expect(registrationErrorKey(400, 'OTP_CHALLENGE_FAILED', false, true)).toBe('invalidCode');
+    expect(registrationErrorKey(429, null, true, true)).toBe('rateLimit');
   });
 
   it('explains delivery for email-only and existing mobile institution accounts', () => {
