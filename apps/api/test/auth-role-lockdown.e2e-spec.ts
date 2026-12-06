@@ -44,6 +44,35 @@ describe('Audit P0-5 & PR #97: Role Lockdown & Indian Phone Normalization (E2E)'
     await app.close();
   });
 
+  it('signs in an existing institution by registered email and mobile OTP', async () => {
+    const phone = '9876514201';
+    const email = 'placement@example.com';
+    const user = await userRepo.create({ phone, email, role: 'intermediary', status: 'active', source: 'test' });
+    await otpRedisService.storeOtp(phone, '123456', 300);
+
+    const result = await app.inject({
+      method: 'POST', url: '/auth/institution/otp/verify', payload: { email: ' Placement@EXAMPLE.com ', code: '123456' },
+    });
+
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({ user: { id: user.id, role: 'intermediary' } });
+  });
+
+  it('does not issue an institution session for an employer or an unknown email', async () => {
+    const phone = '9876514202';
+    const email = 'employer@example.com';
+    await userRepo.create({ phone, email, role: 'employer', status: 'active', source: 'test' });
+    await otpRedisService.storeOtp(phone, '123456', 300);
+
+    for (const address of [email, 'unknown@example.com']) {
+      const result = await app.inject({
+        method: 'POST', url: '/auth/institution/otp/verify', payload: { email: address, code: '123456' },
+      });
+      expect(result.statusCode).toBe(401);
+      expect(result.json()).not.toHaveProperty('accessToken');
+    }
+  });
+
   describe('Table-Driven Role Whitelist Matrix for /auth/verify-otp', () => {
     async function countUsersByPhone(phone: string): Promise<number> {
       const allUsers = await userRepo.findAll();

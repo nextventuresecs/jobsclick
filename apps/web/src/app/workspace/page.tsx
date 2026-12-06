@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAppContext } from '@/context/AppContext';
 import { SeekerWorkspace } from '../../components/workspaces/SeekerWorkspace';
 import { EmployerWorkspace } from '../../components/workspaces/EmployerWorkspace';
@@ -37,14 +38,37 @@ function WorkspaceSkeleton() {
 
 export default function WorkspacePage() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('Auth');
   const { user, isAuthenticated, isLoadingSession, openAuthModal } = useAppContext();
+  const [isInstitutionEntry, setIsInstitutionEntry] = React.useState(false);
 
   useEffect(() => {
     if (!isLoadingSession && !isAuthenticated) {
-      openAuthModal('job_seeker');
-      router.replace('/');
+      if (new URLSearchParams(window.location.search).get('signIn') === 'institution') {
+        setIsInstitutionEntry(true);
+        openAuthModal('institution');
+      } else {
+        openAuthModal('job_seeker');
+        router.replace(locale === 'hi' ? '/hi' : '/');
+      }
     }
-  }, [isLoadingSession, isAuthenticated, openAuthModal, router]);
+  }, [isLoadingSession, isAuthenticated, openAuthModal, router, locale]);
+
+  if (!isLoadingSession && !isAuthenticated && isInstitutionEntry) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16 text-center">
+        <h1 className="text-2xl font-semibold text-charcoal-dark">{t('accountInstitution')}</h1>
+        <button
+          type="button"
+          className="mt-5 min-h-12 rounded-xl bg-brand-orange px-5 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+          onClick={() => openAuthModal('institution')}
+        >
+          {t('signInTitle')}
+        </button>
+      </main>
+    );
+  }
 
   if (isLoadingSession || !isAuthenticated || !user) {
     return <WorkspaceSkeleton />;

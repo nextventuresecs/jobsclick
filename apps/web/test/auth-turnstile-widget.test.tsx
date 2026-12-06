@@ -45,6 +45,13 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     process.env = originalEnv;
   });
 
+  it('offers institution sign-in alongside job seeker and employer', () => {
+    const html = renderAuthModal();
+
+    expect(html.match(/role="radio"/g)).toHaveLength(3);
+    expect(html).toContain('>Institution</span>');
+  });
+
   it('renders Cloudflare Turnstile widget container when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured', () => {
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = '0x4AAAAAAABBBCCCDDDEEEFFF12345';
     (process.env as Record<string, string | undefined>)['NODE_ENV'] = 'production';

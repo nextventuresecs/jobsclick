@@ -183,6 +183,17 @@ export const EmailAddressSchema = z
   .max(254, 'Email must not exceed 254 characters')
   .email('Valid email address is required');
 
+export const SendInstitutionOtpSchema = SendOtpSchema.omit({ phone: true }).extend({
+  email: EmailAddressSchema,
+}).strict();
+
+export const VerifyInstitutionOtpSchema = VerifyOtpSchema.pick({ code: true, consentVersion: true }).extend({
+  email: EmailAddressSchema,
+}).strict();
+
+export type SendInstitutionOtpInput = z.infer<typeof SendInstitutionOtpSchema>;
+export type VerifyInstitutionOtpInput = z.infer<typeof VerifyInstitutionOtpSchema>;
+
 /**
  * Normalizes email strings: trims, lowercases, and validates email format.
  * Returns null if input is missing or invalid.
@@ -203,6 +214,7 @@ export const verifyEmailSchema = z.object({
 
 export const OTP_TURNSTILE_ACTIONS = {
   emailOtp: 'email_otp',
+  institutionOtp: 'institution_otp',
   linkPhone: 'link_phone',
 } as const;
 
