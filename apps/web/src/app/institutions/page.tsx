@@ -73,7 +73,7 @@ export default async function InstitutionsDirectoryPage({
 }: InstitutionsPageProps) {
   const localePrefix = (await getLocale()) === 'hi' ? '/hi' : '';
   const directoryPath = `${localePrefix}/institutions`;
-  const workspacePath = `${localePrefix}/workspace`;
+  const workspacePath = `${localePrefix}/workspace?signIn=institution`;
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const query = resolvedSearchParams?.query?.trim() || '';
   const typeFilter = resolvedSearchParams?.type?.trim() || '';

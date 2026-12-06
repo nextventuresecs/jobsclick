@@ -28,7 +28,7 @@ describe('institution directory navigation', () => {
     expect(page).toContain(`action="${prefix}/institutions"`);
     expect(page).toContain(`href="${prefix}/institutions?type=iti"`);
     expect(page).toContain(`href="${prefix}/institution/${institution.slug}"`);
-    expect(page).toContain(`href="${prefix}/workspace"`);
+    expect(page).toContain(`href="${prefix}/workspace?signIn=institution"`);
     expect(page).toContain(`href="${prefix}/how-it-works#institutions"`);
   });
 

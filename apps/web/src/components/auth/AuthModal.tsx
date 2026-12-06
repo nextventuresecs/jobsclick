@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAppContext } from '@/context/AppContext';
 import { IndianPhoneSchema, OTP_TURNSTILE_ACTIONS, SelfSignupRoleSchema, SendEmailOtpSchema } from '@indian-job-portal/validation';
 import { isStrictEnv, isTestEnv } from '@/lib/client-env';
@@ -13,6 +13,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Building2,
+  GraduationCap,
   Loader2,
   Mail,
   ShieldCheck,
@@ -23,9 +24,16 @@ import {
 
 const DPDP_CONSENT_VERSION = 'v1.2-2026-10';
 
+const ACCOUNT_OPTIONS = [
+  { role: 'job_seeker', label: 'accountJobSeeker', icon: User },
+  { role: 'employer', label: 'accountEmployer', icon: Building2 },
+  { role: 'institution', label: 'accountInstitution', icon: GraduationCap },
+] as const;
+
 export function AuthModal() {
   const router = useRouter();
   const t = useTranslations('Auth');
+  const locale = useLocale();
   const {
     isAuthModalOpen,
     closeAuthModal,
@@ -34,10 +42,12 @@ export function AuthModal() {
     addToast,
   } = useAppContext();
 
-  const [selectedRole, setSelectedRole] = useState<'job_seeker' | 'employer'>(
-    authModalDefaultRole
-  );
-  const [authChannel, setAuthChannel] = useState<'phone' | 'email'>('phone');
+  const [selectedRole, setSelectedRole] = useState(authModalDefaultRole);
+  const [authChannel, setAuthChannel] = useState<'phone' | 'email'>(authModalDefaultRole === 'institution' ? 'email' : 'phone');
+  const institutionSignIn = selectedRole === 'institution';
+  const turnstileAction = institutionSignIn
+    ? OTP_TURNSTILE_ACTIONS.institutionOtp
+    : authChannel === 'email' ? OTP_TURNSTILE_ACTIONS.emailOtp : undefined;
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
 
   // Never prefill live phone numbers or Udyam numbers (Fixes P1 live phone spam)
@@ -61,13 +71,16 @@ export function AuthModal() {
   useEffect(() => {
     if (isAuthModalOpen) {
       setSelectedRole(authModalDefaultRole);
+      setAuthChannel(authModalDefaultRole === 'institution' ? 'email' : 'phone');
       setStep('phone');
       setErrorMessage(null);
       setTurnstileToken('');
       setTurnstileGeneration((generation) => generation + 1);
       setOtpDigits(['', '', '', '', '', '']);
-      setTimeout(() => phoneInputRef.current?.focus(), 50);
+      const focusTimer = setTimeout(() => phoneInputRef.current?.focus(), 50);
+      return () => clearTimeout(focusTimer);
     }
+    return undefined;
   }, [isAuthModalOpen, authModalDefaultRole]);
 
   // Countdown timer for OTP resend
@@ -227,12 +240,13 @@ export function AuthModal() {
 
     try {
       setIsSubmitting(true);
-      const res = await fetch(`${apiBaseUrl}/auth/email/send-otp`, {
+      const path = institutionSignIn ? 'institution/otp/send' : 'email/send-otp';
+      const res = await fetch(`${apiBaseUrl}/auth/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: parsedEmail.data,
-          role: selectedRole,
+          ...(institutionSignIn ? {} : { role: selectedRole }),
           turnstileToken: effectiveTurnstile,
           language: document.documentElement.lang === 'hi' ? 'hi' : 'en',
         }),
@@ -242,7 +256,7 @@ export function AuthModal() {
       if (!res.ok) {
         resetTurnstile();
         setErrorMessage(
-          body?.message || 'Unable to send verification code to this email. Please try again later.'
+          institutionSignIn ? t('otpVerifyFailed') : body?.message || 'Unable to send verification code to this email. Please try again later.'
         );
         return;
       }
@@ -339,7 +353,7 @@ export function AuthModal() {
     }
 
     const roleCheck = SelfSignupRoleSchema.safeParse(selectedRole);
-    if (!roleCheck.success) {
+    if (!institutionSignIn && !roleCheck.success) {
       setErrorMessage('Invalid role selection.');
       return;
     }
@@ -354,16 +368,15 @@ export function AuthModal() {
       setIsSubmitting(true);
 
       // 1. Verify OTP against NestJS backend
-      const endpoint =
-        authChannel === 'email'
-          ? `${apiBaseUrl}/auth/email/verify-otp`
-          : `${apiBaseUrl}/auth/otp/verify`;
-      const signup = { code, role: roleCheck.data, consentVersion: DPDP_CONSENT_VERSION };
-      const payload = buildVerifyPayload(authChannel === 'email'
-        ? { channel: 'email', email: emailInput, ...signup }
-        : { channel: 'phone', phone: normalizedPhone, ...signup });
+      const path = institutionSignIn ? 'institution/otp/verify' : authChannel === 'email' ? 'email/verify-otp' : 'otp/verify';
+      const signup = { code, role: roleCheck.data ?? 'job_seeker', consentVersion: DPDP_CONSENT_VERSION };
+      const payload = institutionSignIn
+        ? { email: emailInput, code, consentVersion: DPDP_CONSENT_VERSION }
+        : buildVerifyPayload(authChannel === 'email'
+          ? { channel: 'email', email: emailInput, ...signup }
+          : { channel: 'phone', phone: normalizedPhone, ...signup });
 
-      const verifyRes = await fetch(endpoint, {
+      const verifyRes = await fetch(`${apiBaseUrl}/auth/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -403,7 +416,7 @@ export function AuthModal() {
           title: 'Signed in securely',
           description: 'Welcome to your verified JobsClick workspace.',
         });
-        router.push('/workspace');
+        router.push(locale === 'hi' ? '/hi/workspace' : '/workspace');
       }
     } catch {
       setErrorMessage(t('otpVerifyFailed'));
@@ -439,7 +452,8 @@ export function AuthModal() {
                 className="text-xl font-semibold tracking-tight text-charcoal-dark"
               >
                 {step === 'phone'
-                  ? 'Sign in to JobsClick'
+                  ? t(institutionSignIn ? 'signInTitle' : 'accountAccessTitle')
+                  : institutionSignIn ? t('institutionVerifyMobile')
                   : authChannel === 'email'
                   ? 'Verify your email'
                   : 'Verify your mobile'}
@@ -449,7 +463,8 @@ export function AuthModal() {
                 className="mt-1 text-sm leading-relaxed text-gray-muted"
               >
                 {step === 'phone'
-                  ? 'Fast, passwordless access with OTP verification.'
+                  ? institutionSignIn ? t('institutionSignInHelp') : t('passwordlessHelp')
+                  : institutionSignIn ? t('institutionCodeHelp')
                   : authChannel === 'email'
                   ? `Enter the 6-digit code sent to ${emailInput}`
                   : `Enter the 6-digit code sent to +91 ${normalizedPhone.slice(0, 2)}•••••${normalizedPhone.slice(-3)}`}
@@ -460,63 +475,57 @@ export function AuthModal() {
           <button
             type="button"
             onClick={closeAuthModal}
-            aria-label="Close sign in dialog"
+            aria-label={t('closeSignIn')}
             className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-gray-muted transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Segmented Control for Role Selection (Strictly Seeker or Employer) */}
         {step === 'phone' && (
           <>
             <div
               role="radiogroup"
-              aria-label="Select your account type"
-              className="mt-6 grid grid-cols-2 gap-1.5 rounded-xl border border-gray-light bg-gray-soft p-1"
+              aria-label={t('chooseRole')}
+              className="mt-6 grid grid-cols-3 gap-2"
             >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={selectedRole === 'job_seeker'}
-                onClick={() => setSelectedRole('job_seeker')}
-                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
-                  selectedRole === 'job_seeker'
-                    ? 'bg-white text-charcoal-dark shadow-xs ring-1 ring-black/5'
-                    : 'text-gray-text hover:text-charcoal-dark'
-                }`}
-              >
-                <User className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Job Seeker</span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={selectedRole === 'employer'}
-                onClick={() => setSelectedRole('employer')}
-                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
-                  selectedRole === 'employer'
-                    ? 'bg-white text-charcoal-dark shadow-xs ring-1 ring-black/5'
-                    : 'text-gray-text hover:text-charcoal-dark'
-                }`}
-              >
-                <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Employer / MSME</span>
-              </button>
+              {ACCOUNT_OPTIONS.map(({ role, label, icon: Icon }) => (
+                <button
+                  key={role}
+                  type="button"
+                  role="radio"
+                  disabled={isSubmitting}
+                  aria-checked={selectedRole === role}
+                  onClick={() => {
+                    if (selectedRole === role) return;
+                    setSelectedRole(role);
+                    setAuthChannel(role === 'institution' ? 'email' : 'phone');
+                    setErrorMessage(null);
+                    resetTurnstile();
+                  }}
+                  className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 text-center text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange sm:text-sm ${
+                    selectedRole === role
+                      ? 'border-brand-orange bg-brand-orange-subtle text-charcoal-dark'
+                      : 'border-surface-border bg-white text-gray-text hover:bg-gray-soft'
+                  }`}
+                >
+                  <Icon className={`h-5 w-5 ${selectedRole === role ? 'text-brand-orange' : ''}`} aria-hidden="true" />
+                  <span>{t(label)}</span>
+                </button>
+              ))}
             </div>
-            <p className="mt-2 text-center text-xs text-gray-muted">
-              ITI, Polytechnic or College TPO?{' '}
+            {institutionSignIn && <p className="mt-3 text-center text-xs text-gray-muted">
               <a
-                href="/institutions#institutional-onboarding"
+                href={`${locale === 'hi' ? '/hi' : ''}/institutions#institutional-onboarding`}
                 onClick={closeAuthModal}
                 className="font-semibold text-brand-orange underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
               >
-                View institutional onboarding
+                {t('institutionRegistrationHelp')}
               </a>
-            </p>
+            </p>}
 
             {/* Google OAuth Button */}
-            {process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN === 'true' && (
+            {!institutionSignIn && process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN === 'true' && (
             <div className="mt-4">
               <button
                 type="button"
@@ -553,7 +562,7 @@ export function AuthModal() {
               </div>
               </div>
             )}
-            <div className="mt-4">
+            {!institutionSignIn && <div className="mt-4">
               {/* Channel Switcher: Mobile vs Email */}
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-gray-light bg-gray-soft p-1">
                 <button
@@ -589,7 +598,7 @@ export function AuthModal() {
                   <span>Email Address</span>
                 </button>
               </div>
-            </div>
+            </div>}
           </>
         )}
 
@@ -646,15 +655,16 @@ export function AuthModal() {
                   htmlFor="jc-email-input"
                   className="block text-sm font-medium text-charcoal-dark"
                 >
-                  Email Address
+                  {institutionSignIn ? t('registeredInstitutionEmail') : 'Email Address'}
                 </label>
                 <div className="mt-1.5 flex min-h-12 rounded-xl border border-gray-300 bg-white transition-colors focus-within:border-brand-orange focus-within:ring-2 focus-within:ring-brand-orange/20">
                   <input
+                    ref={phoneInputRef}
                     id="jc-email-input"
                     name="email"
                     type="email"
                     autoComplete="email"
-                    placeholder="Enter your email address"
+                    placeholder={institutionSignIn ? t('institutionEmailPlaceholder') : 'Enter your email address'}
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     required
@@ -709,7 +719,7 @@ export function AuthModal() {
                   onError={() => resetTurnstile()}
                   onExpire={() => resetTurnstile()}
                   options={{
-                    action: authChannel === 'email' ? OTP_TURNSTILE_ACTIONS.emailOtp : undefined,
+                    action: turnstileAction,
                     theme: 'light',
                     size: 'normal',
                   }}
@@ -791,7 +801,7 @@ export function AuthModal() {
                   onError={() => resetTurnstile()}
                   onExpire={() => resetTurnstile()}
                   options={{
-                    action: authChannel === 'email' ? OTP_TURNSTILE_ACTIONS.emailOtp : undefined,
+                    action: turnstileAction,
                     theme: 'light',
                     size: 'normal',
                   }}

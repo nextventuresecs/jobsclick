@@ -14,7 +14,9 @@ import crypto from 'node:crypto';
 import type { Database, UserRow } from '@indian-job-portal/database';
 import {
   SendOtpInput,
+  SendInstitutionOtpInput,
   VerifyOtpInput,
+  VerifyInstitutionOtpInput,
   AddEmailInput,
   UserRole,
   SELF_SIGNUP_ROLES,
@@ -25,6 +27,7 @@ import {
   OTP_TURNSTILE_ACTIONS,
   VerifyLinkPhoneInput,
   isTestEnv,
+  normalizeEmail,
 } from '@indian-job-portal/validation';
 export interface VerifyEmailInput {
   token: string;
@@ -88,15 +91,34 @@ export class AuthService {
    * Hard Invariant #4: Turnstile before send, per-number/device/IP limits, cool-down, daily cap.
    */
   async sendOtp(input: SendOtpInput, clientIp?: string): Promise<SendOtpResult> {
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp);
+    return this.dispatchPhoneOtp(input, clientIp);
+  }
+
+  async sendInstitutionOtp(input: SendInstitutionOtpInput, clientIp?: string) {
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.institutionOtp);
+    const user = await this.userRepository.findByEmail(input.email);
+    if (user?.role === 'intermediary' && user.status === 'active' && user.phone
+      && normalizeEmail(user.email) === input.email) {
+      await this.dispatchPhoneOtp({ phone: user.phone, language: input.language }, clientIp);
+    }
+    return { cooldownSeconds: 60 };
+  }
+
+  private async checkPhoneOtpChallenge(token: string | undefined, clientIp?: string, action?: string) {
     // 1. Verify Cloudflare Turnstile bot challenge via injected TurnstileVerifier
-    if (!input.turnstileToken || !input.turnstileToken.trim()) {
+    if (!token?.trim()) {
       throw new BadRequestException('Cloudflare Turnstile token is required');
     }
-    const isValid = await this.turnstileVerifier.verify(input.turnstileToken, clientIp);
+    const isValid = action
+      ? await this.turnstileVerifier.verify(token, clientIp, action)
+      : await this.turnstileVerifier.verify(token, clientIp);
     if (!isValid) {
       throw new BadRequestException('Bot challenge verification failed. Please try again.');
     }
+  }
 
+  private async dispatchPhoneOtp(input: Pick<SendOtpInput, 'phone' | 'language'>, clientIp?: string) {
     // 2. Enforce normalized phone & IP rate limits (sliding window IP, 60s cooldown, 10/day cap)
     const limitResult = await this.rateLimitService.checkAndIncrementOtpLimits(input.phone, clientIp);
     const uniqueMember = limitResult.uniqueMember;
@@ -142,6 +164,23 @@ export class AuthService {
   async verifyOtp(input: VerifyOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
     // 0. Enforce sliding window per-IP rate limit on verification attempts (default 30/hour)
     await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    return this.verifyPhoneOtp(input);
+  }
+
+  async verifyInstitutionOtp(input: VerifyInstitutionOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
+    await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    const user = await this.userRepository.findByEmail(input.email);
+    if (user?.role !== 'intermediary' || user.status !== 'active' || !user.phone
+      || normalizeEmail(user.email) !== input.email) {
+      throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+    }
+    return this.verifyPhoneOtp(
+      { phone: user.phone, code: input.code, role: 'job_seeker', consentVersion: input.consentVersion },
+      { id: user.id, email: input.email },
+    );
+  }
+
+  private async verifyPhoneOtp(input: VerifyOtpInput, institution?: { id: string; email: string }): Promise<VerifyOtpResult> {
 
     // 1. Atomically verify OTP with brute-force attempt lockout guard
     const verifyResult = await this.otpRedisService.verifyOtp(input.phone, input.code);
@@ -166,6 +205,11 @@ export class AuthService {
 
     // 2. Query persistent database by normalized 10-digit phone number
     let userRow = await this.userRepository.findByPhone(input.phone);
+
+    if (institution && (userRow?.id !== institution.id || userRow.role !== 'intermediary'
+      || userRow.status !== 'active' || normalizeEmail(userRow.email) !== institution.email)) {
+      throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+    }
 
     if (userRow) {
       // Hard Invariant: Disabled accounts must never be reactivated via login

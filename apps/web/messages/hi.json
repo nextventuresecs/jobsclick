@@ -268,6 +268,18 @@
     "admin": "प्लेटफॉर्म एडमिन"
   },
   "Auth": {
+    "accountJobSeeker": "नौकरी चाहने वाले",
+    "accountEmployer": "नियोक्ता",
+    "accountInstitution": "संस्था",
+    "accountAccessTitle": "साइन इन करें या खाता बनाएँ",
+    "closeSignIn": "साइन-इन विंडो बंद करें",
+    "passwordlessHelp": "एक बार इस्तेमाल होने वाले सत्यापन कोड से साइन इन करें।",
+    "institutionSignInHelp": "अपने संस्था खाते का पंजीकृत ईमेल दर्ज करें।",
+    "institutionVerifyMobile": "पंजीकृत मोबाइल का सत्यापन करें",
+    "institutionCodeHelp": "अगर यह ईमेल किसी संस्था खाते से जुड़ा है, तो उसके पंजीकृत मोबाइल पर कोड आएगा।",
+    "institutionRegistrationHelp": "संस्था पंजीकरण के निर्देश देखें",
+    "registeredInstitutionEmail": "पंजीकृत ईमेल",
+    "institutionEmailPlaceholder": "you@institution.edu.in",
     "otpVerifyFailed": "कुछ गड़बड़ हुई। कृपया फिर से कोशिश करें।",
     "otpVerifyInvalidCode": "सत्यापन कोड गलत है या उसकी समय-सीमा समाप्त हो गई है।",
     "otpVerifyRateLimit": "बहुत ज़्यादा कोशिशें हुई हैं। थोड़ी देर बाद फिर से कोशिश करें।",
