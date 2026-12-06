@@ -23,6 +23,7 @@ env:
 
 jobs:
   rollback:
+    if: github.ref == 'refs/heads/main'
     name: Rollback to ${{ inputs.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -39,6 +39,12 @@ export class ApplicationRepository {
     if (error?.message === 'JOB_NOT_ACTIVE') {
       throw new BadRequestException({ code: 'JOB_NOT_ACTIVE', message: 'Job is no longer active' });
     }
+    if (error?.message === 'APPLICATION_FORBIDDEN') {
+      throw new ForbiddenException({ code: 'APPLICATION_FORBIDDEN' });
+    }
+    if (error?.code === '23505') {
+      throw new BadRequestException({ code: 'APPLICATION_ALREADY_SUBMITTED', message: 'You have already applied to this job' });
+    }
     if (error) {
       throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
     }

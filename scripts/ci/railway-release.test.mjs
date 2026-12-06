@@ -266,3 +266,8 @@ test('rollback runs the workflow verifier and passes the target only as exported
   assert.match(workflow, /GITHUB_SHA: \$\{\{ inputs\.sha \}\}[\s\S]+?run: node scripts\/ci\/export-release-source\.mjs/);
   assert.match(workflow, /run: node scripts\/ci\/railway-release\.mjs production "\$SOURCE_PATH" "\$TARGET_SHA"/);
 });
+
+test('production rollback job only runs from main', () => {
+  const workflow = readFileSync('.github/workflows/rollback-production.yml', 'utf8');
+  assert.match(workflow, /^  rollback:\r?\n(?:^ {4}\S[^\r\n]*\r?\n)*^    if: github\.ref == 'refs\/heads\/main'\r?$/m);
+});

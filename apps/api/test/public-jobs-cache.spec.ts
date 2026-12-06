@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@indian-job-portal/database';
+import { ApplicationRepository } from '../src/database/repositories/application.repository.js';
 import { JobRepository } from '../src/database/repositories/job.repository.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import RedisMock from 'ioredis-mock';
@@ -68,14 +69,14 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
     process.env = { ...origEnv };
   });
 
-  async function setupServices() {
+  async function setupServices(applicationRepo: Pick<ApplicationRepository, 'create' | 'findByJobAndApplicant'> = mockAppRepo) {
     const redis = new RedisMock() as unknown as CacheRedisLike & { flushall(): Promise<unknown> };
     await redis.flushall();
     const cache = new CacheService(redis);
     const invalidation = new CacheInvalidationService(cache);
     const jobsService = new JobsService(
       mockJobRepo as never,
-      mockAppRepo as never,
+      applicationRepo as never,
       mockProfileRepo as never,
       mockWalletService as never,
       mockUserRepo as never,
@@ -172,6 +173,32 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
 
     const submission = jobsService.applyToJob('seeker-1', 'job-slug');
     await expect(submission).rejects.toMatchObject({ response: { code: 'JOB_NOT_ACTIVE' } });
+  });
+
+  it.each([
+    { dbCode: '23505', dbMessage: 'duplicate key value violates unique constraint', status: 400, code: 'APPLICATION_ALREADY_SUBMITTED' },
+    { dbCode: '42501', dbMessage: 'APPLICATION_FORBIDDEN', status: 403, code: 'APPLICATION_FORBIDDEN' },
+  ])('returns $code when the free application RPC returns $dbCode', async ({ dbCode, dbMessage, status, code }) => {
+    process.env['ENABLE_P2_PAYMENTS'] = 'false';
+    const supabase = createClient<Database>('http://localhost:54321', 'test-key', {
+      global: {
+        fetch: async (input) => {
+          const { pathname } = new URL(String(input));
+          if (pathname.endsWith('/rpc/rpc_submit_free_application')) {
+            return Response.json({ code: dbCode, message: dbMessage }, { status: dbCode === '23505' ? 409 : 403 });
+          }
+          expect(pathname).toBe('/rest/v1/applications');
+          return Response.json([]);
+        },
+      },
+    });
+    const { jobsService } = await setupServices(new ApplicationRepository(supabase, false));
+    mockJobRepo.findByPublicSlug.mockResolvedValue({ id: 'job-1', is_active: true, employer_id: 'employer-1' });
+
+    await expect(jobsService.applyToJob('seeker-1', 'job-slug')).rejects.toMatchObject({
+      status,
+      response: { code },
+    });
   });
 
   it('caches published job detail and never serves or caches unpublished/expired jobs', async () => {

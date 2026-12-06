@@ -460,7 +460,7 @@ export class JobsService {
       try {
         await this.applicationRepository.create(appRow);
       } catch (error) {
-        if (error instanceof BadRequestException) throw error;
+        if (error instanceof BadRequestException || error instanceof ForbiddenException) throw error;
         throw new BadRequestException({ code: 'APPLICATION_CREATE_FAILED', message: 'Application creation failed or already submitted.' });
       }
     }
