@@ -9,14 +9,13 @@ const proof = z.object({ token: z.string().uuid() });
 const otp = VerifyOtpSchema.shape.code;
 const field = (max: number, min = 1) => z.string().trim().min(min).max(max);
 
-export const institutionMobileSendSchema = challenge.extend({ phone: SendOtpSchema.shape.phone }).strict();
-export const institutionMobileVerifySchema = z.strictObject({
-  phone: SendOtpSchema.shape.phone,
+export const institutionEmailSendSchema = challenge.extend({ email: EmailAddressSchema }).strict();
+export const institutionEmailVerifySchema = z.strictObject({
+  email: EmailAddressSchema,
   code: otp,
   consentVersion: field(32),
 });
-export const institutionEmailSendSchema = proof.extend(challenge.shape).extend({ email: EmailAddressSchema }).strict();
-export const institutionEmailVerifySchema = proof.extend({ email: EmailAddressSchema, code: otp }).strict();
+export const EMAIL_INSTITUTION_ACCOUNT_SOURCE = 'institution_registration_email';
 export const institutionOnboardingSchema = proof.extend({
   institutionName: field(255, 2),
   institutionType: institutionTypeSchema,

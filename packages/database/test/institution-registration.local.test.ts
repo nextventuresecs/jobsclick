@@ -9,6 +9,43 @@ beforeAll(() => db.connect());
 afterAll(() => db.end());
 
 describe('institution registration database contract', () => {
+  it('resumes a previously verified draft and publishes an email-only profile only when explicitly published', async () => {
+    await db.query('BEGIN');
+    try {
+      const email = 'office@fixture-college.edu.in';
+      const consent = { consentVersion: 'v1.2-2026-10' };
+      const onboarding = {
+        institutionName: 'Fixture College', institutionType: 'degree_college', affiliation: 'Fixture Board', contactPerson: 'Fixture Officer',
+      };
+      const profile = { address: '1 Test Street', city: 'Indore', state: 'Madhya Pradesh', pincode: '452001' };
+      const advance = async (action: string, payload = {}) => {
+        const { rows } = await db.query('SELECT public.register_institution_email_step($1, $2, $3) AS result', [email, action, payload]);
+        return rows[0].result;
+      };
+      expect(await advance('complete', profile)).toEqual({ step: 'invalid' });
+      await db.query('SET LOCAL ROLE service_role');
+      for (const [action, payload] of [['mobile', consent], ['email', { email }], ['onboarding', onboarding]] as const) {
+        await db.query('SELECT public.register_institution_step($1, $2, $3)', ['9876514203', action, payload]);
+      }
+      expect(await advance('verify', consent)).toEqual({ step: 'profile' });
+      const result = await advance('complete', profile);
+      expect(result).toMatchObject({ step: 'complete', userId: expect.any(String) });
+      expect(await advance('verify', consent)).toEqual({ step: 'conflict' });
+      await db.query('RESET ROLE');
+      const { rows } = await db.query('SELECT phone, email, email_verified_at FROM public.users WHERE id = $1', [result.userId]);
+      expect(rows).toEqual([{ phone: null, email, email_verified_at: expect.any(Date) }]);
+      const { rows: institutions } = await db.query('SELECT id, is_published FROM public.institution_profiles WHERE user_id = $1', [result.userId]);
+      expect(institutions[0].is_published).toBe(false);
+      const query = 'SELECT id FROM public.public_institution_profiles WHERE id = $1';
+      expect((await db.query(query, [institutions[0].id])).rowCount).toBe(0);
+      await db.query('SET LOCAL ROLE service_role');
+      await db.query('UPDATE public.institution_profiles SET is_published = true WHERE id = $1', [institutions[0].id]);
+      await db.query('RESET ROLE');
+      expect((await db.query(query, [institutions[0].id])).rowCount).toBe(1);
+    } finally {
+      await db.query('ROLLBACK');
+    }
+  });
   it('requires both proofs and onboarding before it atomically provisions a private profile', async () => {
     await db.query('BEGIN');
     try {

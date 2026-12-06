@@ -3,6 +3,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AuthModal } from '../src/components/auth/AuthModal';
 import { LinkPhoneModal } from '../src/components/auth/LinkPhoneModal';
+import InstitutionRegistration from '../src/app/institutions/register/page';
 import { NextIntlClientProvider } from 'next-intl';
 import messages from '../messages/en.json';
 
@@ -54,11 +55,24 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     expect(html).toContain('>Institution</span>');
   });
 
-  it('describes SMS delivery while using a registered email to identify the institution account', () => {
+  it('opens institutional registration on the email step without a mobile field or tabs', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Asia/Kolkata" messages={messages}>
+        <InstitutionRegistration />
+      </NextIntlClientProvider>,
+    );
+    expect(html).toContain('Step 1 of 3');
+    expect(html).toContain(messages.InstitutionRegistration.fields.email);
+    expect(html).toContain('name="email"');
+    expect(html).not.toContain('name="phone"');
+    expect(html).not.toContain('role="tab"');
+  });
+
+  it('explains delivery for email-only and existing mobile institution accounts', () => {
     role.current = 'institution';
     const html = renderAuthModal();
     expect(html).toContain(messages.Auth.registeredInstitutionEmail);
-    expect(html).toContain(messages.Auth.institutionSmsConsent);
+    expect(html).toContain(messages.Auth.institutionOtpConsent);
     expect(html).toContain(messages.Auth.institutionSendCode);
     expect(html).not.toContain(messages.Auth.emailConsent);
     expect(html).toContain('href="/institutions/register"');

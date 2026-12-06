@@ -453,7 +453,7 @@ export function AuthModal() {
               >
                 {step === 'phone'
                   ? t(institutionSignIn ? 'signInTitle' : 'accountAccessTitle')
-                  : institutionSignIn ? t('institutionVerifyMobile')
+                  : institutionSignIn ? t('institutionVerifyCode')
                   : authChannel === 'email'
                   ? 'Verify your email'
                   : 'Verify your mobile'}
@@ -696,7 +696,7 @@ export function AuthModal() {
                 >
                   {t('consentLink', { version: DPDP_CONSENT_VERSION })}
                 </a>{' '}
-                {t(institutionSignIn ? 'institutionSmsConsent' : authChannel === 'phone' ? 'mobileConsent' : 'emailConsent')}
+                {t(institutionSignIn ? 'institutionOtpConsent' : authChannel === 'phone' ? 'mobileConsent' : 'emailConsent')}
               </label>
             </div>
 
