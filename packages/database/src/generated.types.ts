@@ -730,6 +730,28 @@ export type Database = {
           },
         ]
       }
+      institution_email_registration_drafts: {
+        Row: {
+          consent_version: string
+          email: string
+          email_verified_at: string
+          onboarding: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          consent_version: string
+          email: string
+          email_verified_at?: string
+          onboarding?: Json | null
+        }
+        Update: {
+          consent_version?: string
+          email?: string
+          email_verified_at?: string
+          onboarding?: Json | null
+        }
+        Relationships: []
+      }
       institution_inquiries: {
         Row: {
           city: string | null
@@ -2236,6 +2258,10 @@ export type Database = {
       reclaim_stale_sending_invitations: {
         Args: { p_batch_id: string; p_stale_minutes?: number }
         Returns: number
+      }
+      register_institution_email_step: {
+        Args: { p_action: string; p_email: string; p_payload: Json }
+        Returns: Json
       }
       register_institution_step: {
         Args: { p_action: string; p_payload: Json; p_phone: string }

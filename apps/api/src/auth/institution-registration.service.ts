@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@indian-job-portal/database';
 import {
-  OTP_TURNSTILE_ACTIONS, type z, type institutionMobileVerifySchema,
+  EMAIL_INSTITUTION_ACCOUNT_SOURCE, OTP_TURNSTILE_ACTIONS, normalizeEmail, type z,
   type institutionEmailSendSchema, type institutionEmailVerifySchema,
   type institutionOnboardingSchema, type institutionRegistrationProfileSchema,
 } from '@indian-job-portal/validation';
@@ -29,63 +29,52 @@ export class InstitutionRegistrationService {
     @Inject(SUPABASE_CLIENT) private readonly db: SupabaseClient<Database> | null,
   ) {}
 
-  async verifyMobile(input: z.infer<typeof institutionMobileVerifySchema>, ip?: string) {
+  async verifyEmail({ email, code, consentVersion }: z.infer<typeof institutionEmailVerifySchema>, ip?: string) {
     await this.rate.checkVerifyIpRateLimit(ip);
-    const result = await this.redis.verifyOtp(`institution-registration:${input.phone}`, input.code);
-    if (result.status !== 'SUCCESS') throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
-    if (await this.users.findByPhone(input.phone)) throw new ConflictException('REGISTRATION_CONTACT_IN_USE');
-    const progress = await this.advance(input.phone, 'mobile', { consentVersion: input.consentVersion });
+    await this.emailOtp.verifyOtp(email, code, 'institution-registration');
+    if (await this.users.findByEmail(email)) throw new ConflictException('REGISTRATION_CONTACT_IN_USE');
+    const progress = await this.advance(email, 'verify', { consentVersion });
     const token = randomUUID();
-    await this.redis.client.set(`auth:institution-registration:${token}`, input.phone, 'EX', 1800);
+    await this.redis.client.set(`auth:institution-email-registration:${token}`, email, 'EX', 1800);
     return { ...progress, token };
   }
 
-  async sendEmail({ token, email, language, turnstileToken }: z.infer<typeof institutionEmailSendSchema>, ip?: string) {
-    const phone = await this.verifiedPhone(token);
+  async sendEmail({ email, language, turnstileToken }: z.infer<typeof institutionEmailSendSchema>, ip?: string) {
     const valid = await this.turnstile.verify(turnstileToken, ip, OTP_TURNSTILE_ACTIONS.institutionRegistrationEmail);
     if (!valid) throw new BadRequestException('OTP_CHALLENGE_FAILED');
-    const { step } = await this.advance(phone, 'status');
-    if (step !== 'email') throw new ConflictException('REGISTRATION_STEP_INVALID');
-    await this.emailOtp.sendOtp(email, language, `institution-registration:${phone}`);
+    await this.emailOtp.sendOtp(email, language, 'institution-registration');
     return { cooldownSeconds: 60 };
   }
 
-  async verifyEmail({ token, email, code }: z.infer<typeof institutionEmailVerifySchema>, ip?: string) {
-    const phone = await this.verifiedPhone(token);
-    await this.rate.checkVerifyIpRateLimit(ip);
-    await this.emailOtp.verifyOtp(email, code, `institution-registration:${phone}`);
-    if (await this.users.findByEmail(email)) throw new ConflictException('REGISTRATION_CONTACT_IN_USE');
-    return this.advance(phone, 'email', { email });
-  }
-
   async saveOnboarding({ token, ...fields }: z.infer<typeof institutionOnboardingSchema>) {
-    return this.advance(await this.verifiedPhone(token), 'onboarding', fields);
+    return this.advance(await this.verifiedEmail(token), 'onboarding', fields);
   }
 
   async complete({ token, ...fields }: z.infer<typeof institutionRegistrationProfileSchema>) {
-    const phone = await this.verifiedPhone(token);
-    const result = await this.advance(phone, 'complete', fields);
+    const email = await this.verifiedEmail(token);
+    const result = await this.advance(email, 'complete', fields);
     if (!result.userId) throw new ServiceUnavailableException('REGISTRATION_UNAVAILABLE');
     const user = await this.users.findById(result.userId);
-    if (user?.phone !== phone || user.role !== 'intermediary' || user.status !== 'active') {
+    if (!user || normalizeEmail(user.email) !== email || !user.email_verified_at
+      || user.source !== EMAIL_INSTITUTION_ACCOUNT_SOURCE || user.role !== 'intermediary' || user.status !== 'active') {
       throw new UnauthorizedException('REGISTRATION_SESSION_EXPIRED');
     }
     return this.auth.issueUserSession(user);
   }
 
-  private async verifiedPhone(token: string) {
-    const phone = await this.redis.client.get(`auth:institution-registration:${token}`);
-    if (!phone) throw new UnauthorizedException('REGISTRATION_SESSION_EXPIRED');
-    return phone;
+  private async verifiedEmail(token: string) {
+    const email = await this.redis.client.get(`auth:institution-email-registration:${token}`);
+    if (!email) throw new UnauthorizedException('REGISTRATION_SESSION_EXPIRED');
+    return email;
   }
 
   private async advance(
-    phone: string, action: 'mobile' | 'status' | 'email' | 'onboarding' | 'complete',
+    email: string, action: 'verify' | 'onboarding' | 'complete',
     payload: Record<string, string | undefined> = {},
   ) {
     if (!this.db) throw new ServiceUnavailableException('REGISTRATION_UNAVAILABLE');
-    const { data, error } = await this.db.rpc('register_institution_step', {
-      p_phone: phone, p_action: action, p_payload: payload,
+    const { data, error } = await this.db.rpc('register_institution_email_step', {
+      p_email: email, p_action: action, p_payload: payload,
     });
     if (error || !data) throw new ServiceUnavailableException('REGISTRATION_UNAVAILABLE');
     if (data.step === 'conflict') throw new ConflictException('REGISTRATION_CONTACT_IN_USE');

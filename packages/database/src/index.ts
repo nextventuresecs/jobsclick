@@ -550,6 +550,10 @@ export interface Database {
       }>;
     };
     Functions: {
+      register_institution_email_step: {
+        Args: { p_email: string; p_action: string; p_payload: Record<string, string | undefined> };
+        Returns: { step: 'onboarding' | 'profile' | 'complete' | 'conflict' | 'invalid'; userId?: string };
+      };
       register_institution_step: {
         Args: { p_phone: string; p_action: string; p_payload: Record<string, string | undefined> };
         Returns: { step: 'email' | 'onboarding' | 'profile' | 'complete' | 'conflict' | 'invalid'; userId?: string };

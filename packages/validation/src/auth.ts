@@ -215,7 +215,6 @@ export const verifyEmailSchema = z.object({
 export const OTP_TURNSTILE_ACTIONS = {
   emailOtp: 'email_otp',
   institutionOtp: 'institution_otp',
-  institutionRegistrationMobile: 'institution_register_mobile',
   institutionRegistrationEmail: 'institution_register_email',
   linkPhone: 'link_phone',
 } as const;

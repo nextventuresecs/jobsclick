@@ -20,6 +20,7 @@ async function setup() {
   const users = {
     findByEmail: vi.fn().mockResolvedValue(institution),
     findByPhone: vi.fn().mockResolvedValue(institution),
+    findById: vi.fn(),
     create: vi.fn(),
   };
   const otp = {
@@ -32,6 +33,7 @@ async function setup() {
   };
   const sms = { sendOtp: vi.fn().mockResolvedValue({ success: true }) };
   const turnstile = { verify: vi.fn().mockResolvedValue(true) };
+  const emailOtp = { sendOtp: vi.fn(), verifyOtp: vi.fn().mockResolvedValue({ verified: true }) };
   const module = await Test.createTestingModule({
     providers: [
       AuthService,
@@ -42,10 +44,10 @@ async function setup() {
       { provide: TurnstileVerifier, useValue: turnstile },
       { provide: OtpGenerator, useValue: { generate: () => '123456' } },
       { provide: JwtService, useValue: { signAccessToken: () => 'signed-test-token' } },
-      { provide: EmailOtpService, useValue: {} },
+      { provide: EmailOtpService, useValue: emailOtp },
     ],
   }).compile();
-  return { auth: module.get(AuthService), users, otp, rates, sms, turnstile };
+  return { auth: module.get(AuthService), users, otp, rates, sms, turnstile, emailOtp };
 }
 
 describe('existing institution sign-in', () => {
@@ -95,11 +97,22 @@ describe('existing institution sign-in', () => {
     expect(sms.sendOtp).toHaveBeenCalledOnce();
   });
 
-  it('uses the common phone limits but keeps registration OTPs separate from sign-in', async () => {
-    const { auth, otp, rates, turnstile } = await setup();
-    await auth.sendRegistrationMobileOtp({ phone: institution.phone, language: 'en', turnstileToken: 'fixture' }, '127.0.0.1');
-    expect(turnstile.verify).toHaveBeenCalledWith('fixture', '127.0.0.1', OTP_TURNSTILE_ACTIONS.institutionRegistrationMobile);
-    expect(rates.checkAndIncrementOtpLimits).toHaveBeenCalledWith(institution.phone, '127.0.0.1');
-    expect(otp.storeOtp).toHaveBeenCalledWith(`institution-registration:${institution.phone}`, '123456', 300);
+  it('sends a scoped email code and opens email-only institution accounts without a phone prompt', async () => {
+    const { auth, users, otp, sms, emailOtp } = await setup();
+    const owner = { ...institution, source: 'institution_registration_email', phone: null, email_verified_at: 'verified' };
+    users.findByEmail.mockResolvedValue(owner);
+    users.findById.mockResolvedValue(owner);
+    const scope = `institution-sign-in:${owner.id}`;
+    await auth.sendInstitutionOtp({ email: owner.email, language: 'en', turnstileToken: 'fixture' });
+    expect(emailOtp.sendOtp).toHaveBeenCalledWith(owner.email, 'en', scope);
+    expect(sms.sendOtp).not.toHaveBeenCalled();
+    await expect(auth.verifyInstitutionOtp({ email: owner.email, code: '123456' })).resolves.toMatchObject({
+      user: { id: owner.id, phone: null, requiresPhoneLink: false },
+    });
+    expect(emailOtp.verifyOtp).toHaveBeenCalledWith(owner.email, '123456', scope);
+    expect(otp.verifyOtp).not.toHaveBeenCalled();
+
+    users.findById.mockResolvedValue({ ...owner, email: 'another@example.edu.in' });
+    await expect(auth.verifyInstitutionOtp({ email: owner.email, code: '123456' })).rejects.toThrow('OTP_CHALLENGE_FAILED');
   });
 });

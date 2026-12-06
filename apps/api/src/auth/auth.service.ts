@@ -25,6 +25,7 @@ import {
   OAuthExchangeInput,
   LinkPhoneInput,
   OTP_TURNSTILE_ACTIONS,
+  EMAIL_INSTITUTION_ACCOUNT_SOURCE,
   VerifyLinkPhoneInput,
   isTestEnv,
   normalizeEmail,
@@ -69,6 +70,11 @@ export interface VerifyOtpResult {
   };
 }
 
+function hasVerifiedInstitutionEmail(user: UserRow): boolean {
+  return user.role === 'intermediary' && user.source === EMAIL_INSTITUTION_ACCOUNT_SOURCE
+    && Boolean(user.email_verified_at && normalizeEmail(user.email));
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -98,16 +104,15 @@ export class AuthService {
   async sendInstitutionOtp(input: SendInstitutionOtpInput, clientIp?: string) {
     await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.institutionOtp);
     const user = await this.userRepository.findByEmail(input.email);
-    if (user?.role === 'intermediary' && user.status === 'active' && user.phone
+    if (user?.role === 'intermediary' && user.status === 'active'
       && normalizeEmail(user.email) === input.email) {
-      await this.dispatchPhoneOtp({ phone: user.phone, language: input.language }, clientIp);
+      if (user.phone) {
+        await this.dispatchPhoneOtp({ phone: user.phone, language: input.language }, clientIp);
+      } else if (hasVerifiedInstitutionEmail(user)) {
+        await this.emailOtpService.sendOtp(input.email, input.language, `institution-sign-in:${user.id}`);
+      }
     }
     return { cooldownSeconds: 60 };
-  }
-
-  async sendRegistrationMobileOtp(input: SendOtpInput, clientIp?: string) {
-    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.institutionRegistrationMobile);
-    return this.dispatchPhoneOtp(input, clientIp, `institution-registration:${input.phone}`);
   }
 
   private async checkPhoneOtpChallenge(token: string | undefined, clientIp?: string, action?: string) {
@@ -123,7 +128,7 @@ export class AuthService {
     }
   }
 
-  private async dispatchPhoneOtp(input: Pick<SendOtpInput, 'phone' | 'language'>, clientIp?: string, otpKey = input.phone) {
+  private async dispatchPhoneOtp(input: Pick<SendOtpInput, 'phone' | 'language'>, clientIp?: string) {
     // 2. Enforce normalized phone & IP rate limits (sliding window IP, 60s cooldown, 10/day cap)
     const limitResult = await this.rateLimitService.checkAndIncrementOtpLimits(input.phone, clientIp);
     const uniqueMember = limitResult.uniqueMember;
@@ -132,7 +137,7 @@ export class AuthService {
     const otpCode = this.otpGenerator.generate();
 
     // 4. Store salted HMAC hash in Redis cluster with 5-minute (300s) TTL
-    await this.otpRedisService.storeOtp(otpKey, otpCode, 300);
+    await this.otpRedisService.storeOtp(input.phone, otpCode, 300);
 
     // 5. Dispatch SMS via approved MSG91 DLT template (language-aware: EN or HI)
     let smsResult: { success: boolean; message: string; messageId?: string };
@@ -144,13 +149,13 @@ export class AuthService {
       });
     } catch {
       await this.otpRedisService.releaseOtpLimits(input.phone, clientIp || '127.0.0.1', uniqueMember);
-      await this.otpRedisService.deleteOtp(otpKey);
+      await this.otpRedisService.deleteOtp(input.phone);
       throw new ServiceUnavailableException('Failed to deliver SMS. Please try again later.');
     }
 
     if (!smsResult.success) {
       await this.otpRedisService.releaseOtpLimits(input.phone, clientIp || '127.0.0.1', uniqueMember);
-      await this.otpRedisService.deleteOtp(otpKey);
+      await this.otpRedisService.deleteOtp(input.phone);
       throw new ServiceUnavailableException('Failed to deliver SMS. Please try again later.');
     }
 
@@ -175,9 +180,19 @@ export class AuthService {
   async verifyInstitutionOtp(input: VerifyInstitutionOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
     await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
     const user = await this.userRepository.findByEmail(input.email);
-    if (user?.role !== 'intermediary' || user.status !== 'active' || !user.phone
+    if (user?.role !== 'intermediary' || user.status !== 'active'
       || normalizeEmail(user.email) !== input.email) {
       throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+    }
+    if (!user.phone) {
+      if (!hasVerifiedInstitutionEmail(user)) throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+      await this.emailOtpService.verifyOtp(input.email, input.code, `institution-sign-in:${user.id}`);
+      const currentUser = await this.userRepository.findById(user.id);
+      if (!currentUser || currentUser.status !== 'active' || currentUser.phone
+        || !hasVerifiedInstitutionEmail(currentUser) || normalizeEmail(currentUser.email) !== input.email) {
+        throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+      }
+      return this.issueUserSession(currentUser);
     }
     return this.verifyPhoneOtp(
       { phone: user.phone, code: input.code, role: 'job_seeker', consentVersion: input.consentVersion },
@@ -283,7 +298,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAccessToken(session.id, tokenVersion, {
       role: session.role,
       status: session.status,
-      requiresPhoneLink: !session.phone,
+      requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
     });
 
     return {
@@ -296,7 +311,7 @@ export class AuthService {
         emailVerified: session.emailVerified,
         role: session.role as UserRole,
         status: session.status,
-        requiresPhoneLink: !session.phone,
+        requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
       },
     };
   }
@@ -581,7 +596,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAccessToken(session.id, tokenVersion, {
       role: session.role,
       status: session.status,
-      requiresPhoneLink: !session.phone,
+      requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
     });
 
     return {
@@ -594,7 +609,7 @@ export class AuthService {
         emailVerified: session.emailVerified,
         role: session.role as UserRole,
         status: session.status,
-        requiresPhoneLink: !session.phone,
+        requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
       },
     };
   }
@@ -683,7 +698,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAccessToken(session.id, tokenVersion, {
       role: session.role,
       status: session.status,
-      requiresPhoneLink: !session.phone,
+      requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
     });
 
     return {
@@ -696,7 +711,7 @@ export class AuthService {
         emailVerified: session.emailVerified,
         role: session.role as UserRole,
         status: session.status,
-        requiresPhoneLink: !session.phone,
+        requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
       },
     };
   }
