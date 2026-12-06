@@ -33,6 +33,7 @@ export * from './placement';
 export * from './placement-fsm';
 export * from './admin/broadcast';
 export * from './institution-cms';
+export * from './institution-registration';
 export * from './scrubber';
 export * from './safe-url';
 export * from './public-slug';

@@ -516,7 +516,7 @@ export function AuthModal() {
             </div>
             {institutionSignIn && <p className="mt-3 text-center text-xs text-gray-muted">
               <a
-                href={`${locale === 'hi' ? '/hi' : ''}/institutions#institutional-onboarding`}
+                href={`${locale === 'hi' ? '/hi' : ''}/institutions/register`}
                 onClick={closeAuthModal}
                 className="font-semibold text-brand-orange underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
               >
@@ -687,16 +687,16 @@ export function AuthModal() {
                 htmlFor="jc-dpdp-consent"
                 className="cursor-pointer text-xs leading-relaxed text-gray-text"
               >
-                I agree to the{' '}
+                {t('consentIntro')}{' '}
                 <a
-                  href="/privacy"
+                  href={locale === 'hi' ? '/hi/privacy' : '/privacy'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-semibold text-brand-orange underline underline-offset-2 hover:text-brand-orange-hover"
                 >
-                  Privacy Notice &amp; DPDP Consent ({DPDP_CONSENT_VERSION})
+                  {t('consentLink', { version: DPDP_CONSENT_VERSION })}
                 </a>{' '}
-                and authorize JobsClick to verify my {authChannel === 'phone' ? 'mobile number' : 'email'} via OTP.
+                {t(institutionSignIn ? 'institutionSmsConsent' : authChannel === 'phone' ? 'mobileConsent' : 'emailConsent')}
               </label>
             </div>
 
@@ -747,7 +747,9 @@ export function AuthModal() {
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
-              <span>{isSubmitting ? 'Sending verification code…' : 'Get Verification Code'}</span>
+              <span>{institutionSignIn
+                ? t(isSubmitting ? 'institutionSendingCode' : 'institutionSendCode')
+                : isSubmitting ? 'Sending verification code…' : 'Get Verification Code'}</span>
             </button>
           </form>
         ) : (

@@ -42,12 +42,15 @@ export class EmailOtpService {
     this.redisClient = customRedisClient || (this.otpRedisService?.client as unknown as EmailOtpRedisClient);
   }
 
-  async sendOtp(email: string, language: 'en' | 'hi' = 'en'): Promise<SendEmailOtpResult> {
+  async sendOtp(email: string, language: 'en' | 'hi' = 'en', scope?: string): Promise<SendEmailOtpResult> {
     const normalizedEmail = email.trim().toLowerCase();
     const cooldownKey = `cooldown:email-otp:${normalizedEmail}`;
     const dailyKey = `ratelimit:email-otp:${normalizedEmail}`;
     const otpKey = `otp:email:${normalizedEmail}`;
 
+    if (scope && (!this.redisClient || !this.otpRedisService)) {
+      throw new ServiceUnavailableException({ code: 'EMAIL_OTP_DELIVERY_FAILED' });
+    }
     if (this.redisClient) {
       const dailyCount = parseInt((await this.redisClient.get(dailyKey)) || '0', 10);
       if (dailyCount >= 5) {
@@ -68,7 +71,11 @@ export class EmailOtpService {
 
     if (this.redisClient) {
       // Store OTP with 300s TTL
-      await this.redisClient.set(otpKey, code, 'EX', ttlSeconds);
+      if (scope) {
+        await this.otpRedisService!.storeOtp(`${scope}:${normalizedEmail}`, code, ttlSeconds);
+      } else {
+        await this.redisClient.set(otpKey, code, 'EX', ttlSeconds);
+      }
       // Increment daily count
       const count = await this.redisClient.incr(dailyKey);
       if (count === 1) {
@@ -113,7 +120,11 @@ export class EmailOtpService {
     }).catch(() => null);
 
     if (!dispatchResult?.success) {
-      await this.redisClient?.del(otpKey);
+      if (scope) {
+        await this.otpRedisService!.deleteOtp(`${scope}:${normalizedEmail}`);
+      } else {
+        await this.redisClient?.del(otpKey);
+      }
       throw new ServiceUnavailableException({ code: 'EMAIL_OTP_DELIVERY_FAILED' });
     }
 
@@ -125,8 +136,15 @@ export class EmailOtpService {
     };
   }
 
-  async verifyOtp(email: string, code: string): Promise<VerifyEmailOtpResult> {
+  async verifyOtp(email: string, code: string, scope?: string): Promise<VerifyEmailOtpResult> {
     const normalizedEmail = email.trim().toLowerCase();
+    if (scope) {
+      const result = await this.otpRedisService?.verifyOtp(`${scope}:${normalizedEmail}`, code);
+      if (result?.status !== 'SUCCESS') {
+        throw new BadRequestException({ code: 'OTP_CHALLENGE_FAILED' });
+      }
+      return { verified: true };
+    }
     const otpKey = `otp:email:${normalizedEmail}`;
 
     if (!this.redisClient) {

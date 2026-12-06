@@ -12,7 +12,7 @@ const institution = {
 
 const { getLocale } = vi.hoisted(() => ({ getLocale: vi.fn<() => Promise<string>>() }));
 
-vi.mock('next-intl/server', () => ({ getLocale }));
+vi.mock('next-intl/server', () => ({ getLocale, getTranslations: async () => (key: string) => key }));
 vi.mock('../src/components/layout/Navbar', () => ({ Navbar: () => null }));
 vi.mock('../src/components/layout/Footer', () => ({ Footer: () => null }));
 
@@ -29,6 +29,7 @@ describe('institution directory navigation', () => {
     expect(page).toContain(`href="${prefix}/institutions?type=iti"`);
     expect(page).toContain(`href="${prefix}/institution/${institution.slug}"`);
     expect(page).toContain(`href="${prefix}/workspace?signIn=institution"`);
+    expect(page).toContain(`href="${prefix}/institutions/register"`);
     expect(page).toContain(`href="${prefix}/how-it-works#institutions"`);
   });
 

@@ -116,6 +116,7 @@ export interface Database {
         user_id: string;
         public_slug: string;
         institution_name: string;
+        logo_url?: string | null;
         institution_type?: string;
         affiliation: string | null;
         affiliation_code?: string | null;
@@ -549,6 +550,10 @@ export interface Database {
       }>;
     };
     Functions: {
+      register_institution_step: {
+        Args: { p_phone: string; p_action: string; p_payload: Record<string, string | undefined> };
+        Returns: { step: 'email' | 'onboarding' | 'profile' | 'complete' | 'conflict' | 'invalid'; userId?: string };
+      };
       anonymise_user: {
         Args: { p_user_id: string };
         Returns: Record<string, unknown>;

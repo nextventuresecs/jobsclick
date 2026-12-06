@@ -105,6 +105,11 @@ export class AuthService {
     return { cooldownSeconds: 60 };
   }
 
+  async sendRegistrationMobileOtp(input: SendOtpInput, clientIp?: string) {
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.institutionRegistrationMobile);
+    return this.dispatchPhoneOtp(input, clientIp, `institution-registration:${input.phone}`);
+  }
+
   private async checkPhoneOtpChallenge(token: string | undefined, clientIp?: string, action?: string) {
     // 1. Verify Cloudflare Turnstile bot challenge via injected TurnstileVerifier
     if (!token?.trim()) {
@@ -118,7 +123,7 @@ export class AuthService {
     }
   }
 
-  private async dispatchPhoneOtp(input: Pick<SendOtpInput, 'phone' | 'language'>, clientIp?: string) {
+  private async dispatchPhoneOtp(input: Pick<SendOtpInput, 'phone' | 'language'>, clientIp?: string, otpKey = input.phone) {
     // 2. Enforce normalized phone & IP rate limits (sliding window IP, 60s cooldown, 10/day cap)
     const limitResult = await this.rateLimitService.checkAndIncrementOtpLimits(input.phone, clientIp);
     const uniqueMember = limitResult.uniqueMember;
@@ -127,7 +132,7 @@ export class AuthService {
     const otpCode = this.otpGenerator.generate();
 
     // 4. Store salted HMAC hash in Redis cluster with 5-minute (300s) TTL
-    await this.otpRedisService.storeOtp(input.phone, otpCode, 300);
+    await this.otpRedisService.storeOtp(otpKey, otpCode, 300);
 
     // 5. Dispatch SMS via approved MSG91 DLT template (language-aware: EN or HI)
     let smsResult: { success: boolean; message: string; messageId?: string };
@@ -139,13 +144,13 @@ export class AuthService {
       });
     } catch {
       await this.otpRedisService.releaseOtpLimits(input.phone, clientIp || '127.0.0.1', uniqueMember);
-      await this.otpRedisService.deleteOtp(input.phone);
+      await this.otpRedisService.deleteOtp(otpKey);
       throw new ServiceUnavailableException('Failed to deliver SMS. Please try again later.');
     }
 
     if (!smsResult.success) {
       await this.otpRedisService.releaseOtpLimits(input.phone, clientIp || '127.0.0.1', uniqueMember);
-      await this.otpRedisService.deleteOtp(input.phone);
+      await this.otpRedisService.deleteOtp(otpKey);
       throw new ServiceUnavailableException('Failed to deliver SMS. Please try again later.');
     }
 
@@ -242,6 +247,10 @@ export class AuthService {
       });
     }
 
+    return this.issueUserSession(userRow);
+  }
+
+  async issueUserSession(userRow: UserRow): Promise<VerifyOtpResult> {
     // Touch last login timestamp safely
     if (typeof this.userRepository.touchLastLogin === 'function') {
       const res = this.userRepository.touchLastLogin(userRow.id);
