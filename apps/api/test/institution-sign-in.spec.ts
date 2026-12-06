@@ -94,4 +94,12 @@ describe('existing institution sign-in', () => {
     await expect(auth.sendInstitutionOtp(input)).resolves.toEqual({ cooldownSeconds: 60 });
     expect(sms.sendOtp).toHaveBeenCalledOnce();
   });
+
+  it('uses the common phone limits but keeps registration OTPs separate from sign-in', async () => {
+    const { auth, otp, rates, turnstile } = await setup();
+    await auth.sendRegistrationMobileOtp({ phone: institution.phone, language: 'en', turnstileToken: 'fixture' }, '127.0.0.1');
+    expect(turnstile.verify).toHaveBeenCalledWith('fixture', '127.0.0.1', OTP_TURNSTILE_ACTIONS.institutionRegistrationMobile);
+    expect(rates.checkAndIncrementOtpLimits).toHaveBeenCalledWith(institution.phone, '127.0.0.1');
+    expect(otp.storeOtp).toHaveBeenCalledWith(`institution-registration:${institution.phone}`, '123456', 300);
+  });
 });

@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { getLocale } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
 import { publicInstitutionDirectoryItemSchema, type PublicInstitutionDirectoryItem } from '@indian-job-portal/validation';
@@ -74,6 +74,7 @@ export default async function InstitutionsDirectoryPage({
   const localePrefix = (await getLocale()) === 'hi' ? '/hi' : '';
   const directoryPath = `${localePrefix}/institutions`;
   const workspacePath = `${localePrefix}/workspace?signIn=institution`;
+  const registration = await getTranslations('InstitutionRegistration');
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const query = resolvedSearchParams?.query?.trim() || '';
   const typeFilter = resolvedSearchParams?.type?.trim() || '';
@@ -178,13 +179,13 @@ export default async function InstitutionsDirectoryPage({
 
             <div className="flex shrink-0 flex-wrap items-center gap-3">
               <Link
-                href="#institutional-onboarding"
+                href={`${directoryPath}/register`}
                 className={
                   'inline-flex min-h-12 items-center gap-2 rounded-xl border border-surface-border bg-white px-4 py-2.5 text-sm font-semibold text-charcoal shadow-xs transition-colors duration-150 hover:border-brand-orange/40 hover:text-brand-orange ' +
                   focusRing
                 }
               >
-                <span>Register Institution</span>
+                <span>{registration('title')}</span>
               </Link>
               <Link
                 href={workspacePath}
@@ -194,7 +195,7 @@ export default async function InstitutionsDirectoryPage({
                 }
               >
                 <Users aria-hidden="true" className="h-4 w-4" />
-                <span>Placement Officer Login</span>
+                <span>{registration('signIn')}</span>
               </Link>
             </div>
           </header>
@@ -470,7 +471,7 @@ export default async function InstitutionsDirectoryPage({
               How ITIs, Polytechnics &amp; Colleges Register
             </h2>
             <p className="text-sm leading-relaxed text-gray-text">
-              To protect student data and prevent unauthorized bulk uploads, institutional placement accounts are verified against DGT, AICTE, AISHE, or State Directorate records before activation.
+              {registration('directoryIntro')}
             </p>
           </div>
 
@@ -480,10 +481,10 @@ export default async function InstitutionsDirectoryPage({
                 01
               </span>
               <h3 className="mt-3 text-base font-bold text-charcoal-dark">
-                Accreditation &amp; TPO Provisioning
+                {registration('directoryVerify')}
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-gray-text">
-                Your institution&apos;s affiliation code (DGT / AISHE / NCVT) and Placement Officer credentials are verified and provisioned by the JobsClick onboarding team.
+                {registration('directoryVerifyHelp')}
               </p>
             </li>
             <li className="rounded-xl border border-surface-border bg-surface-muted p-5">
@@ -491,10 +492,10 @@ export default async function InstitutionsDirectoryPage({
                 02
               </span>
               <h3 className="mt-3 text-base font-bold text-charcoal-dark">
-                Campus Profile &amp; QR Setup
+                {registration('directoryProfile')}
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-gray-text">
-                Sign in to your TPO Workspace to publish your trades offered, placement metrics, campus page, and downloadable Campus QR code for notice boards.
+                {registration('directoryProfileHelp')}
               </p>
             </li>
             <li className="rounded-xl border border-surface-border bg-surface-muted p-5">

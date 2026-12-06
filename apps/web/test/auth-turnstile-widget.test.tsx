@@ -6,6 +6,7 @@ import { LinkPhoneModal } from '../src/components/auth/LinkPhoneModal';
 import { NextIntlClientProvider } from 'next-intl';
 import messages from '../messages/en.json';
 
+const role = vi.hoisted(() => ({ current: 'job_seeker' }));
 function renderAuthModal() {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" timeZone="Asia/Kolkata" messages={messages}>
@@ -26,7 +27,7 @@ vi.mock('@/context/AppContext', () => ({
   useAppContext: () => ({
     isAuthModalOpen: true,
     closeAuthModal: vi.fn(),
-    authModalDefaultRole: 'job_seeker',
+    authModalDefaultRole: role.current,
     refreshSession: vi.fn(),
     addToast: vi.fn(),
     user: { id: 'fixture-account', requiresPhoneLink: true },
@@ -38,6 +39,7 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    role.current = 'job_seeker';
     process.env = { ...originalEnv };
   });
 
@@ -50,6 +52,16 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
 
     expect(html.match(/role="radio"/g)).toHaveLength(3);
     expect(html).toContain('>Institution</span>');
+  });
+
+  it('describes SMS delivery while using a registered email to identify the institution account', () => {
+    role.current = 'institution';
+    const html = renderAuthModal();
+    expect(html).toContain(messages.Auth.registeredInstitutionEmail);
+    expect(html).toContain(messages.Auth.institutionSmsConsent);
+    expect(html).toContain(messages.Auth.institutionSendCode);
+    expect(html).not.toContain(messages.Auth.emailConsent);
+    expect(html).toContain('href="/institutions/register"');
   });
 
   it('renders Cloudflare Turnstile widget container when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured', () => {

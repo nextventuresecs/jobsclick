@@ -819,6 +819,7 @@ export type Database = {
           institution_type: string | null
           is_published: boolean
           is_sponsorship_active: boolean
+          logo_url: string | null
           pincode: string | null
           placement_brochure_url: string | null
           principal_name: string | null
@@ -860,6 +861,7 @@ export type Database = {
           institution_type?: string | null
           is_published?: boolean
           is_sponsorship_active?: boolean
+          logo_url?: string | null
           pincode?: string | null
           placement_brochure_url?: string | null
           principal_name?: string | null
@@ -900,6 +902,7 @@ export type Database = {
           institution_type?: string | null
           is_published?: boolean
           is_sponsorship_active?: boolean
+          logo_url?: string | null
           pincode?: string | null
           placement_brochure_url?: string | null
           principal_name?: string | null
@@ -949,6 +952,31 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      institution_registration_drafts: {
+        Row: {
+          consent_version: string
+          email_verified_at: string | null
+          onboarding: Json | null
+          phone: string
+          verified_email: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          consent_version: string
+          email_verified_at?: string | null
+          onboarding?: Json | null
+          phone: string
+          verified_email?: string | null
+        }
+        Update: {
+          consent_version?: string
+          email_verified_at?: string | null
+          onboarding?: Json | null
+          phone?: string
+          verified_email?: string | null
+        }
+        Relationships: []
       }
       institution_sponsorships: {
         Row: {
@@ -2208,6 +2236,10 @@ export type Database = {
       reclaim_stale_sending_invitations: {
         Args: { p_batch_id: string; p_stale_minutes?: number }
         Returns: number
+      }
+      register_institution_step: {
+        Args: { p_action: string; p_payload: Json; p_phone: string }
+        Returns: Json
       }
       release_qstash_delivery: {
         Args: { p_message_id: string }
