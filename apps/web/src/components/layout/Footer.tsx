@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { JobsClickLogo } from '@indian-job-portal/ui';
-import { Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
+import { CircleHelp, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 
 const DESTINATIONS = [
   ['/jobs', 'findJobs'],
@@ -36,9 +36,15 @@ export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = fal
         <div className="mx-auto flex max-w-7xl flex-col gap-x-8 gap-y-1 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p className="text-sm font-medium text-gray-text">© {new Date().getFullYear()} {t('copyright')}</p>
           <nav aria-label={t('workspaceLinks')} className="flex flex-wrap gap-x-5 gap-y-1">
-            <Link href={prefix + '/how-it-works'} className={linkStyle}>{navT('howItWorks')}</Link>
-            <a href="mailto:help@jobsclick.in" className={linkStyle}>{t('contactSupport')}</a>
-            <Link href={prefix + '/privacy'} className={linkStyle}>{navT('privacy')}</Link>
+            <Link href={prefix + '/how-it-works'} className={linkStyle + ' gap-2'}>
+              <CircleHelp aria-hidden="true" className="size-4 shrink-0" />{navT('howItWorks')}
+            </Link>
+            <a href="mailto:help@jobsclick.in" className={linkStyle + ' gap-2'}>
+              <Mail aria-hidden="true" className="size-4 shrink-0" />{t('contactSupport')}
+            </a>
+            <Link href={prefix + '/privacy'} className={linkStyle + ' gap-2'}>
+              <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />{navT('privacy')}
+            </Link>
           </nav>
         </div>
       </footer>
