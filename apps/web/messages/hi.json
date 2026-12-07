@@ -37,6 +37,7 @@
     "postJob": "नौकरी पोस्ट करें",
     "roleSwitcher": "रोल स्विचर",
     "myWorkspace": "मेरा वर्कस्पेस",
+    "skipToWorkspace": "वर्कस्पेस की सामग्री पर जाएँ",
     "signOut": "साइन आउट",
     "signOutOptions": "साइन आउट के विकल्प",
     "signOutAll": "सभी डिवाइस से साइन आउट करें",
@@ -260,6 +261,8 @@
     "helpline": "हेल्पलाइन संपर्क",
     "helplineNumber": "1800 294 8800 (टोल फ्री)",
     "supportEmail": "सहायता: help@jobsclick.in",
+    "workspaceLinks": "वर्कस्पेस सहायता और गोपनीयता",
+    "contactSupport": "सहायता से संपर्क करें",
     "copyright": "जॉब्सक्लिक। सर्वाधिकार सुरक्षित। भारतीय एमएसएमई और नौकरी चाहने वालों के लिए समर्पित।",
     "dpdpCompliance": "डीपीडीपी अधिनियम 2023 के अनुरूप"
   },

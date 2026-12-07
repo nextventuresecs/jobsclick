@@ -24,11 +24,26 @@ const CATEGORIES = [
 const linkStyle =
   'inline-flex min-h-11 min-w-0 items-center rounded-md break-words text-sm font-medium text-gray-text underline-offset-4 transition-colors duration-150 hover:text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
 
-export const Footer: React.FC = () => {
+export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = false }) => {
   const t = useTranslations('Footer');
   const navT = useTranslations('Navigation');
   const catT = useTranslations('Categories');
   const prefix = useLocale() === 'hi' ? '/hi' : '';
+
+  if (compact) {
+    return (
+      <footer className="border-t border-surface-border bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-x-8 gap-y-1 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <p className="text-sm font-medium text-gray-text">© {new Date().getFullYear()} {t('copyright')}</p>
+          <nav aria-label={t('workspaceLinks')} className="flex flex-wrap gap-x-5 gap-y-1">
+            <Link href={prefix + '/how-it-works'} className={linkStyle}>{navT('howItWorks')}</Link>
+            <a href="mailto:help@jobsclick.in" className={linkStyle}>{t('contactSupport')}</a>
+            <Link href={prefix + '/privacy'} className={linkStyle}>{navT('privacy')}</Link>
+          </nav>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="mt-12 border-t border-surface-border bg-white">

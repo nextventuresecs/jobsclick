@@ -37,6 +37,7 @@
     "postJob": "Post a Job",
     "roleSwitcher": "Role Switcher",
     "myWorkspace": "My Workspace",
+    "skipToWorkspace": "Skip to workspace content",
     "signOut": "Sign Out",
     "signOutOptions": "Sign-out options",
     "signOutAll": "Sign out of all devices",
@@ -260,6 +261,8 @@
     "helpline": "Contact Helpline",
     "helplineNumber": "1800 294 8800 (Toll Free)",
     "supportEmail": "Support: help@jobsclick.in",
+    "workspaceLinks": "Workspace help and privacy",
+    "contactSupport": "Contact support",
     "copyright": "JobsClick. All rights reserved. Designed for Indian MSMEs & Job Seekers.",
     "dpdpCompliance": "DPDP Act 2023 Compliant"
   },

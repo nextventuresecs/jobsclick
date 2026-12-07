@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Navbar } from '../src/components/layout/Navbar';
 import { LanguageSwitcher } from '../src/components/language-switcher';
+import WorkspaceLayout from '../src/app/workspace/layout';
 import en from '../messages/en.json';
 import hi from '../messages/hi.json';
 
@@ -40,6 +41,32 @@ describe('AUTH-06 navigation', () => {
     navigation.path = '/';
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ['jobseeker', 'jobseeker'], ['employer', 'employer'], ['institution', 'institution'],
+    ['msme_dept', 'msmeDept'], ['platform_admin', 'admin'],
+  ] as const)('shows workspace navigation, account controls and support for %s', (role, roleLabel) => {
+    const originalRole = app.currentUserRole;
+    app.currentUserRole = role;
+    navigation.path = '/hi/workspace';
+    try {
+      const markup = renderToStaticMarkup(
+        <NextIntlClientProvider locale="hi" messages={hi} timeZone="UTC">
+          <WorkspaceLayout><p>Workspace content</p></WorkspaceLayout>
+        </NextIntlClientProvider>,
+      );
+      expect(markup).toContain('href="#workspace-main"');
+      expect(markup).toContain('<main id="workspace-main"');
+      expect(markup).toMatch(/<a[^>]*(aria-current="page"[^>]*href="\/hi\/workspace"|href="\/hi\/workspace"[^>]*aria-current="page")/);
+      expect(markup).toContain(hi.Roles[roleLabel]);
+      expect(markup).toContain(hi.Navigation.signOutAll);
+      expect(markup).toContain('<footer');
+      expect(markup).toContain('href="/hi/privacy"');
+      expect(markup).toContain('href="mailto:help@jobsclick.in"');
+    } finally {
+      app.currentUserRole = originalRole;
+    }
   });
 
   it('keeps the job filters and fragment when changing to Hindi', async () => {

@@ -57,7 +57,7 @@ export default function WorkspacePage() {
 
   if (!isLoadingSession && !isAuthenticated && isInstitutionEntry) {
     return (
-      <main className="mx-auto max-w-md px-4 py-16 text-center">
+      <div className="mx-auto max-w-md px-4 py-16 text-center">
         <h1 className="text-2xl font-semibold text-charcoal-dark">{t('accountInstitution')}</h1>
         <button
           type="button"
@@ -66,7 +66,7 @@ export default function WorkspacePage() {
         >
           {t('signInTitle')}
         </button>
-      </main>
+      </div>
     );
   }
 
