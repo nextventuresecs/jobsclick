@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { WorkspaceSections } from './WorkspaceSections';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import {
@@ -43,35 +44,18 @@ export function EmployerWorkspace() {
       />
 
       {/* Tabs */}
-      <nav aria-label="Employer workspace sections" className="flex items-center gap-1 overflow-x-auto border-b border-surface-border">
-        {([
+      <WorkspaceSections
+        activeSection={activeTab}
+        onChange={setActiveTab}
+        sections={[
           { id: 'overview', label: t('tabOverview'), icon: Briefcase },
           { id: 'manage-jobs', label: `${t('tabManageJobs')} (${companyJobs.length})`, icon: Eye },
           { id: 'post-job', label: t('tabPostJob'), icon: PlusCircle },
           { id: 'applicants', label: `${t('tabApplicants')} (${applicants.length})`, icon: Users },
           { id: 'profile', label: t('tabProfile'), icon: Building2 },
           { id: 'qr-code', label: t('tabWalkinPoster'), icon: QrCode },
-        ] as const).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`min-h-11 flex items-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 ${
-                isActive
-                  ? 'border-brand-orange bg-brand-orange-subtle/60 text-brand-orange'
-                  : 'border-transparent text-gray-muted hover:border-gray-light hover:text-charcoal'
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+        ]}
+      />
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (

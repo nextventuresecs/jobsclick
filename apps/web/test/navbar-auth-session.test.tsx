@@ -5,6 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Navbar } from '../src/components/layout/Navbar';
 import { LanguageSwitcher } from '../src/components/language-switcher';
 import WorkspaceLayout from '../src/app/workspace/layout';
+import WorkspaceSettingsPage from '../src/app/workspace/settings/page';
+import { WorkspaceSections } from '../src/components/workspaces/WorkspaceSections';
+import { User } from 'lucide-react';
 import en from '../messages/en.json';
 import hi from '../messages/hi.json';
 
@@ -61,12 +64,39 @@ describe('AUTH-06 navigation', () => {
       expect(markup).toMatch(/<a[^>]*(aria-current="page"[^>]*href="\/hi\/workspace"|href="\/hi\/workspace"[^>]*aria-current="page")/);
       expect(markup).toContain(hi.Roles[roleLabel]);
       expect(markup).toContain(hi.Navigation.signOutAll);
+      expect(markup).toContain('href="/hi/workspace/settings"');
       expect(markup).toContain('<footer');
       expect(markup).toContain('href="/hi/privacy"');
       expect(markup).toContain('href="mailto:help@jobsclick.in"');
     } finally {
       app.currentUserRole = originalRole;
     }
+  });
+
+  it('offers localized language and privacy settings', () => {
+    navigation.path = '/hi/workspace/settings';
+    const markup = renderToStaticMarkup(
+      <NextIntlClientProvider locale="hi" messages={hi} timeZone="UTC">
+        <WorkspaceSettingsPage />
+      </NextIntlClientProvider>,
+    );
+    expect(markup).toContain(hi.Navigation.displayLanguage);
+    expect(markup).toContain('href="/hi/privacy"');
+    expect(markup).toContain('href="/hi/workspace"');
+  });
+
+  it('renders every small-screen section option and selects the current one', () => {
+    const markup = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <WorkspaceSections
+          activeSection="profile"
+          onChange={vi.fn()}
+          sections={[{ id: 'overview', label: 'Overview', icon: User }, { id: 'profile', label: 'Profile', icon: User }]}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(markup).toContain('<option value="overview">Overview</option>');
+    expect(markup).toContain('<option value="profile" selected="">Profile</option>');
   });
 
   it('keeps the job filters and fragment when changing to Hindi', async () => {
