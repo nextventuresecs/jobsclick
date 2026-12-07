@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { JobsClickLogo, Button } from '@indian-job-portal/ui';
 import { Menu, X, ShieldCheck, Briefcase, LayoutDashboard, LogOut } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { LanguageSwitcher } from '../language-switcher';
 import type { ClientRole } from '@indian-job-portal/validation';
 
 interface NavbarProps {
@@ -88,7 +89,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
           </Link>
 
           {/* Zone 2: Navigation Links */}
-          <nav className="hidden items-center gap-0.5 text-[13px] font-medium lg:flex xl:gap-1.5 xl:text-sm">
+          <nav className="hidden items-center gap-1.5 text-sm font-medium xl:flex">
             {NAV_LINKS.map(({ path, labelKey }) => {
               const active = isActive(path);
               return (
@@ -108,7 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
           </nav>
 
           {/* Zone 3: Actions (Role Switcher, Auth) */}
-          <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-3">
+          <div className="hidden shrink-0 items-center gap-3 xl:flex">
             {app?.isAuthenticated && app?.currentUserRole && (
               <div
                 className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-950"
@@ -185,13 +186,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
             )}
           </div>
 
-          {/* Mobile menu trigger */}
-          <div className="flex shrink-0 items-center gap-1 lg:hidden">
+          <div className="flex shrink-0 items-center gap-1">
+            <LanguageSwitcher />
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className={
-                'grid size-12 place-items-center rounded-lg text-gray-text transition-colors duration-150 hover:bg-gray-soft ' +
+                'grid size-12 place-items-center rounded-lg text-gray-text motion-safe:transition-colors duration-150 hover:bg-gray-soft xl:hidden ' +
                 focusRing
               }
               aria-label={t('toggleMenu')}
@@ -214,11 +215,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
           <div
             aria-hidden="true"
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-x-0 top-16 bottom-0 z-30 bg-charcoal-dark/25 backdrop-blur-xs lg:hidden"
+            className="fixed inset-x-0 top-16 bottom-0 z-30 bg-charcoal-dark/25 backdrop-blur-xs xl:hidden"
           />
           <nav
             id="mobile-navigation"
-            className="relative z-40 max-h-[calc(100dvh-4rem)] space-y-2 overflow-y-auto border-b border-surface-border bg-white px-4 pt-3 pb-6 shadow-lg lg:hidden"
+            className="relative z-40 max-h-[calc(100dvh-4rem)] space-y-1 overflow-y-auto border-b border-surface-border bg-white px-4 pt-3 pb-6 shadow-lg sm:px-6 xl:hidden"
           >
             {NAV_LINKS.map(({ path, labelKey }) => {
               const active = isActive(path);

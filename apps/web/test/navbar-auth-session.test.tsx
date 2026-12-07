@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Navbar } from '../src/components/layout/Navbar';
+import { LanguageSwitcher } from '../src/components/language-switcher';
 import en from '../messages/en.json';
 import hi from '../messages/hi.json';
 
@@ -14,7 +15,15 @@ const app = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/context/AppContext', () => ({ useApp: () => app }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
+vi.mock('react', async (importOriginal) => ({
+  ...await importOriginal<typeof React>(),
+  useTransition: () => [false, (callback: () => void) => callback()],
+}));
+const navigation = vi.hoisted(() => ({ path: '/', push: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => navigation.path,
+  useRouter: () => ({ push: navigation.push }),
+}));
 
 function findAction(node: React.ReactNode, label: string): (() => Promise<void>) | undefined {
   for (const child of React.Children.toArray(node)) {
@@ -28,8 +37,28 @@ function findAction(node: React.ReactNode, label: string): (() => Promise<void>)
 
 describe('AUTH-06 navigation', () => {
   afterEach(() => {
+    navigation.path = '/';
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it('keeps the job filters and fragment when changing to Hindi', async () => {
+    navigation.path = '/jobs';
+    vi.stubGlobal('window', { location: { search: '?city=Pune&minPay=20000', hash: '#job-results' } });
+    vi.stubGlobal('document', { cookie: '' });
+    let switchLanguage: (() => Promise<void>) | undefined;
+    function CaptureSwitcher() {
+      const tree = LanguageSwitcher({});
+      switchLanguage = findAction(tree, 'हिन्दी');
+      return tree;
+    }
+    renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <CaptureSwitcher />
+      </NextIntlClientProvider>,
+    );
+    await switchLanguage!();
+    expect(navigation.push).toHaveBeenCalledWith('/hi/jobs?city=Pune&minPay=20000#job-results');
   });
 
   it.each([
@@ -43,6 +72,8 @@ describe('AUTH-06 navigation', () => {
     );
     expect(markup).toContain(label);
     expect(markup).toContain(messages.Navigation.signOut);
+    expect(markup).toContain('lang="en">EN</button>');
+    expect(markup).toContain('lang="hi">हिन्दी</button>');
   });
 
   it('requires confirmation for all devices and leaves single-device sign-out available', async () => {

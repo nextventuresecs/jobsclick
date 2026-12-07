@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 
 export interface SectorOption {
   readonly value: string;
@@ -33,7 +33,6 @@ interface JobsFilterPanelProps {
   readonly selectedCategory: string;
   readonly selectedEmploymentType: string;
   readonly selectedMinPay: string;
-  readonly activeFilterCount: number;
   readonly hasActiveSearchOrFilter: boolean;
   readonly sectorGroups: readonly SectorGroup[];
   readonly employmentOptions: readonly SelectOption[];
@@ -60,41 +59,18 @@ export function JobsFilterPanel({
   selectedCategory,
   selectedEmploymentType,
   selectedMinPay,
-  activeFilterCount,
   hasActiveSearchOrFilter,
   sectorGroups,
   employmentOptions,
   minPayOptions,
 }: JobsFilterPanelProps) {
-  const [isOpen, setIsOpen] = useState<boolean>(activeFilterCount > 0);
-
   return (
     <div className="border-t border-surface-border pt-3.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          aria-expanded={isOpen}
-          aria-controls="jobs-horizontal-filters"
-          className={
-            'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-surface-border bg-surface-muted px-4 py-2 text-sm font-semibold text-charcoal-dark motion-safe:transition-colors hover:border-brand-orange/40 hover:bg-brand-orange-subtle ' +
-            focusClass
-          }
-        >
+        <span className="inline-flex items-center gap-2 text-sm font-semibold text-charcoal-dark">
           <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-brand-orange" />
-          <span>{filterLabel}</span>
-          {activeFilterCount > 0 && (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-orange px-1.5 text-xs font-bold text-white">
-              {activeFilterCount}
-            </span>
-          )}
-          <ChevronDown
-            aria-hidden="true"
-            className={`h-4 w-4 text-gray-muted motion-safe:transition-transform duration-200 ${
-              isOpen ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
+          {filterLabel}
+        </span>
 
         {hasActiveSearchOrFilter && (
           <Link
@@ -110,95 +86,92 @@ export function JobsFilterPanel({
         )}
       </div>
 
-      {isOpen && (
-        <fieldset
-          id="jobs-horizontal-filters"
-          className="mt-4 border-t border-surface-border pt-4"
-        >
-          <legend className="sr-only">{filterLabel}</legend>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
-            <div>
-              <label
-                htmlFor="jobs-category"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text"
-              >
-                {sectorsLabel}
-              </label>
-              <select
-                id="jobs-category"
-                name="category"
-                defaultValue={selectedCategory}
-                className={selectClass}
-              >
-                <option value="">{allCategoriesLabel}</option>
-                {sectorGroups.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.options.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="jobs-type"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text"
-              >
-                {jobTypeLabel}
-              </label>
-              <select
-                id="jobs-type"
-                name="employmentType"
-                defaultValue={selectedEmploymentType}
-                className={selectClass}
-              >
-                <option value="">{allTypesLabel}</option>
-                {employmentOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="jobs-pay"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text"
-              >
-                {minimumPayLabel}
-              </label>
-              <select
-                id="jobs-pay"
-                name="minPay"
-                defaultValue={selectedMinPay}
-                className={selectClass}
-              >
-                <option value="">{anyPayLabel}</option>
-                {minPayOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button
-              type="submit"
-              className={
-                'inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-charcoal-dark px-5 text-sm font-semibold text-white shadow-xs motion-safe:transition-colors hover:bg-black lg:w-auto ' +
-                focusClass
-              }
+      <fieldset
+        className="mt-3"
+      >
+        <legend className="sr-only">{filterLabel}</legend>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+          <div>
+            <label
+              htmlFor="jobs-category"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text"
             >
-              {applyFiltersLabel}
-            </button>
+              {sectorsLabel}
+            </label>
+            <select
+              id="jobs-category"
+              name="category"
+              defaultValue={selectedCategory}
+              className={selectClass}
+            >
+              <option value="">{allCategoriesLabel}</option>
+              {sectorGroups.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </div>
-        </fieldset>
-      )}
+
+          <div>
+            <label
+              htmlFor="jobs-type"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text"
+            >
+              {jobTypeLabel}
+            </label>
+            <select
+              id="jobs-type"
+              name="employmentType"
+              defaultValue={selectedEmploymentType}
+              className={selectClass}
+            >
+              <option value="">{allTypesLabel}</option>
+              {employmentOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="jobs-pay"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text"
+            >
+              {minimumPayLabel}
+            </label>
+            <select
+              id="jobs-pay"
+              name="minPay"
+              defaultValue={selectedMinPay}
+              className={selectClass}
+            >
+              <option value="">{anyPayLabel}</option>
+              {minPayOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            className={
+              'inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-charcoal-dark px-5 text-sm font-semibold text-white shadow-xs motion-safe:transition-colors hover:bg-black lg:w-auto ' +
+              focusClass
+            }
+          >
+            {applyFiltersLabel}
+          </button>
+        </div>
+      </fieldset>
     </div>
   );
 }

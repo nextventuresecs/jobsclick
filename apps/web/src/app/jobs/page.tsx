@@ -89,6 +89,8 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
   const jobsPath = locale === 'hi' ? '/hi/jobs' : '/jobs';
   const number = new Intl.NumberFormat(locale + '-IN');
   const date = new Intl.DateTimeFormat(locale + '-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
+  const relativeDate = new Intl.RelativeTimeFormat(locale + '-IN', { numeric: 'auto' });
+  const now = Date.now();
   const keyword = param(resolvedSearchParams?.keyword);
   const city = param(resolvedSearchParams?.city);
   const rawCategory = param(resolvedSearchParams?.category);
@@ -107,7 +109,6 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
   const offset = (pageNumber - 1) * PAGE_SIZE;
   const filters = { keyword, city, category, employmentType, minPay: minPay ? String(minPay) : '' };
   const active = Object.values(filters).some(Boolean);
-  const activeFilterCount = [category, employmentType, filters.minPay].filter(Boolean).length;
   const sectorGroups: readonly SectorGroup[] = [
     {
       label: 'Core MSME & Tech Sectors',
@@ -297,7 +298,6 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
               selectedCategory={category}
               selectedEmploymentType={employmentType}
               selectedMinPay={filters.minPay}
-              activeFilterCount={activeFilterCount}
               hasActiveSearchOrFilter={active}
               sectorGroups={sectorGroups}
               employmentOptions={employmentOptions}
@@ -372,6 +372,7 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
                 const categoryKey = CATEGORIES.find((key) => key === job.category);
                 const categoryTheme = categoryKey ? CATEGORY_CONFIGS[categoryKey] : undefined;
                 const posted = new Date(job.postedDate);
+                const ageHours = Math.max(0, Math.floor((now - posted.valueOf()) / 3_600_000));
                 const employmentKey = EMPLOYMENT_LABELS[job.employmentType];
                 const hasSalary = job.salaryMin > 0 && job.salaryMax > 0;
                 return (
@@ -441,7 +442,11 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
                         {Number.isFinite(posted.valueOf()) && (
                           <span className="inline-flex items-center gap-1 rounded-lg border border-surface-border bg-surface-muted px-2.5 py-1">
                             <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-muted" />
-                            <time dateTime={job.postedDate}>{date.format(posted)}</time>
+                            <time dateTime={job.postedDate} title={date.format(posted)}>
+                              {ageHours < 24 ? relativeDate.format(-ageHours, 'hour')
+                                : ageHours < 720 ? relativeDate.format(-Math.floor(ageHours / 24), 'day')
+                                  : date.format(posted)}
+                            </time>
                           </span>
                         )}
                       </div>

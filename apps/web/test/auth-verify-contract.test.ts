@@ -5,12 +5,20 @@ import {
 } from '@indian-job-portal/validation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildVerifyPayload, getOtpVerifyError } from '../src/lib/otp-verify';
+import { getOtpSendCooldown } from '../src/lib/otp-send';
 import en from '../messages/en.json';
 import hi from '../messages/hi.json';
 
 const phone = '9876543210';
 const code = '123456';
 const signup = { code, role: 'job_seeker', consentVersion: 'test-version' } as const;
+
+it('uses the server cooldown and falls back to 60 seconds for an invalid response', () => {
+  expect(getOtpSendCooldown({ cooldownSeconds: 75 })).toBe(75);
+  expect(getOtpSendCooldown({ cooldownSeconds: -1 })).toBe(60);
+  expect(getOtpSendCooldown({ cooldownSeconds: '75' })).toBe(60);
+  expect(getOtpSendCooldown(null)).toBe(60);
+});
 
 describe('OTP verify request contracts', () => {
   const cases = [
