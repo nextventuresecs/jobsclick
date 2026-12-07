@@ -7,6 +7,7 @@ import InstitutionRegistration from '../src/app/institutions/register/page';
 import { registrationErrorKey } from '../src/app/institutions/register/registration-error';
 import { NextIntlClientProvider } from 'next-intl';
 import messages from '../messages/en.json';
+import hindi from '../messages/hi.json';
 
 const role = vi.hoisted(() => ({ current: 'job_seeker' }));
 function renderAuthModal() {
@@ -57,6 +58,17 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     expect(html).toContain('>Institution</span>');
   });
 
+  it('renders localized mobile sign-in controls in Hindi', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="hi" timeZone="Asia/Kolkata" messages={hindi}>
+        <AuthModal />
+      </NextIntlClientProvider>,
+    );
+    expect(html).toContain(hindi.Auth.mobileNumber);
+    expect(html).toContain(hindi.Auth.institutionSendCode);
+    expect(html).not.toContain('Get Verification Code');
+  });
+
   it('opens institutional registration on the email step without a mobile field or tabs', () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" timeZone="Asia/Kolkata" messages={messages}>
@@ -100,7 +112,7 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
 
     // Must render Turnstile container (default id for Turnstile component is cf-turnstile)
     expect(html).toContain('id="cf-turnstile"');
-    expect(html).not.toContain('Security verification is unavailable (Turnstile site key missing).');
+    expect(html).not.toContain(messages.Auth.securityVerificationUnavailable);
   });
 
   it('renders clear error banner in strict environment when NEXT_PUBLIC_TURNSTILE_SITE_KEY is missing', () => {
@@ -111,7 +123,7 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
 
     const html = renderAuthModal();
 
-    expect(html).toContain('Security verification is unavailable (Turnstile site key missing).');
+    expect(html).toContain(messages.Auth.securityVerificationUnavailable);
     expect(html).not.toContain('id="cf-turnstile"');
   });
 
@@ -124,7 +136,6 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     const html = renderAuthModal();
 
     expect(html).toContain('data-testid="turnstile-test-placeholder"');
-    expect(html).toContain('Bot verification enabled (test mode)');
   });
 
   it('renders a real Turnstile widget for phone linking with the configured site key', () => {

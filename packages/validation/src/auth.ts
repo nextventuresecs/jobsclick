@@ -213,6 +213,7 @@ export const verifyEmailSchema = z.object({
 });
 
 export const OTP_TURNSTILE_ACTIONS = {
+  phoneOtp: 'phone_otp',
   emailOtp: 'email_otp',
   institutionOtp: 'institution_otp',
   institutionRegistrationEmail: 'institution_register_email',

@@ -230,7 +230,7 @@ export default async function HomePage() {
                   key={category}
                   href={jobsPath + '?category=' + category}
                   className={
-                    'inline-flex min-h-9 items-center rounded-full border border-surface-border bg-white px-3.5 py-1.5 text-xs font-semibold text-charcoal transition-colors duration-150 hover:border-brand-orange/40 hover:bg-brand-orange-subtle hover:text-brand-orange ' +
+                    'inline-flex min-h-11 items-center rounded-full border border-surface-border bg-white px-3.5 py-1.5 text-xs font-semibold text-charcoal motion-safe:transition-colors duration-150 hover:border-brand-orange/40 hover:bg-brand-orange-subtle hover:text-brand-orange active:bg-brand-orange-subtle ' +
                     focusRing
                   }
                 >

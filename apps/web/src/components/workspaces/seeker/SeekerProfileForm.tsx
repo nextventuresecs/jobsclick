@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
+import { useProfileSave } from '../useProfileSave';
 import { ArrowLeft, ArrowRight, Save, Download } from 'lucide-react';
 import type { SeekerFormData } from './seekerFormTypes';
 import { SeekerDemographicsFields } from './SeekerDemographicsFields';
@@ -12,7 +13,7 @@ import { SeekerSkillsAndPrefsFields } from './SeekerSkillsAndPrefsFields';
 interface SeekerProfileFormProps {
   formData: SeekerFormData;
   updateField: <K extends keyof SeekerFormData>(key: K, value: SeekerFormData[K]) => void;
-  onSubmit: (e: React.FormEvent) => void;
+  onSubmit: (e: React.FormEvent) => Promise<void>;
   onCancel: () => void;
   onDownloadPdf?: () => void;
   isDownloadingPdf?: boolean;
@@ -36,6 +37,8 @@ export function SeekerProfileForm({
   isDownloadingPdf,
 }: SeekerProfileFormProps) {
   const t = useTranslations('SeekerWorkspace');
+  const tSave = useTranslations('ProfileForm');
+  const { saving, submit } = useProfileSave(onSubmit);
   const [step, setStep] = useState(0);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const initialFormDataRef = useRef<SeekerFormData | null>(null);
@@ -58,7 +61,7 @@ export function SeekerProfileForm({
 
   function submitStep(event: React.FormEvent<HTMLFormElement>) {
     if (step === lastStep) {
-      onSubmit(event);
+      void submit(event);
       return;
     }
     event.preventDefault();
@@ -66,7 +69,7 @@ export function SeekerProfileForm({
   }
 
   return (
-    <form onSubmit={submitStep} className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+    <form onSubmit={submitStep} aria-busy={saving} className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
       <div className="space-y-3 border-b border-surface-border pb-5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -148,6 +151,7 @@ export function SeekerProfileForm({
         <Button
           type="button"
           variant="ghost"
+          disabled={saving}
           onClick={() => {
             if (isDirty) {
               setConfirmingDiscard(true);
@@ -159,13 +163,13 @@ export function SeekerProfileForm({
           {t('cancel')}
         </Button>
         {step > 0 && (
-          <Button type="button" variant="outline" onClick={() => goToStep(step - 1)}>
+          <Button type="button" variant="outline" disabled={saving} onClick={() => goToStep(step - 1)}>
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />{t('profileBack')}
           </Button>
         )}
-        <Button type="submit" className="ml-auto">
+        <Button type="submit" disabled={saving} className="ml-auto">
           {step === lastStep
-            ? <><Save aria-hidden="true" className="h-5 w-5" />{t('saveProfile')}</>
+            ? <><Save aria-hidden="true" className="h-5 w-5" />{saving ? tSave('saving') : t('saveProfile')}</>
             : <>{t('profileNext')}<ArrowRight aria-hidden="true" className="h-5 w-5" /></>}
         </Button>
       </div>

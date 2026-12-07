@@ -8,6 +8,7 @@ import { IndianPhoneSchema, OTP_TURNSTILE_ACTIONS, SelfSignupRoleSchema, SendEma
 import { isStrictEnv, isTestEnv } from '@/lib/client-env';
 import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
 import { buildVerifyPayload, getOtpVerifyError } from '@/lib/otp-verify';
+import { getOtpSendCooldown } from '@/lib/otp-send';
 import { Turnstile } from '@marsidev/react-turnstile';
 import {
   AlertCircle,
@@ -47,7 +48,7 @@ export function AuthModal() {
   const institutionSignIn = selectedRole === 'institution';
   const turnstileAction = institutionSignIn
     ? OTP_TURNSTILE_ACTIONS.institutionOtp
-    : authChannel === 'email' ? OTP_TURNSTILE_ACTIONS.emailOtp : undefined;
+    : authChannel === 'email' ? OTP_TURNSTILE_ACTIONS.emailOtp : OTP_TURNSTILE_ACTIONS.phoneOtp;
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
 
   // Never prefill live phone numbers or Udyam numbers (Fixes P1 live phone spam)
@@ -59,13 +60,26 @@ export function AuthModal() {
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const [turnstileGeneration, setTurnstileGeneration] = useState<number>(0);
 
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [pendingAction, setPendingAction] = useState<'send' | 'verify' | 'google' | null>(null);
+  const isSubmitting = pendingAction !== null;
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState<number>(0);
+  const [compactChallenge, setCompactChallenge] = useState(false);
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   const modalRef = useRef<HTMLDivElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  useEffect(() => {
+    if (!isAuthModalOpen || !siteKey) return;
+    const narrow = window.matchMedia('(max-width: 399px)');
+    const update = () => setCompactChallenge(narrow.matches);
+    update();
+    narrow.addEventListener('change', update);
+    return () => narrow.removeEventListener('change', update);
+  }, [isAuthModalOpen, siteKey]);
 
   // Sync default role when modal opens
   useEffect(() => {
@@ -74,6 +88,7 @@ export function AuthModal() {
       setAuthChannel(authModalDefaultRole === 'institution' ? 'email' : 'phone');
       setStep('phone');
       setErrorMessage(null);
+      setFieldError(null);
       setTurnstileToken('');
       setTurnstileGeneration((generation) => generation + 1);
       setOtpDigits(['', '', '', '', '', '']);
@@ -131,25 +146,41 @@ export function AuthModal() {
     setTurnstileGeneration((g) => g + 1);
   };
 
+  const canSend = consentAccepted && Boolean(turnstileToken || isTestEnv());
+
+  const showSendError = (status: number, body: unknown) => {
+    if (status === 429) {
+      const error = getOtpVerifyError(status, body);
+      if (error.key === 'otpVerifyRateLimitRetry') {
+        setResendCooldown(error.seconds);
+        setErrorMessage(t(error.key, { seconds: error.seconds }));
+        return;
+      }
+      setErrorMessage(t('otpVerifyRateLimit'));
+      return;
+    }
+    setErrorMessage(t(status === 503 ? 'otpVerifyUnavailable' : 'otpSendFailed'));
+  };
+
   const handleRequestOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setErrorMessage(null);
+    setFieldError(null);
 
     const parsedPhone = IndianPhoneSchema.safeParse(phoneInput);
     if (!parsedPhone.success) {
-      setErrorMessage(
-        parsedPhone.error.issues[0]?.message ?? 'Enter a valid 10-digit mobile number.'
-      );
+      setFieldError(t('invalidMobile'));
+      phoneInputRef.current?.focus();
       return;
     }
 
     if (!consentAccepted) {
-      setErrorMessage('Please accept the Terms of Service & DPDP Privacy Notice to continue.');
+      setErrorMessage(t('consentRequired'));
       return;
     }
 
-    if (isStrictEnv() && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) {
-      setErrorMessage('Security verification service is misconfigured (missing Turnstile site key).');
+    if (isStrictEnv() && !siteKey) {
+      setErrorMessage(t('securityVerificationUnavailable'));
       return;
     }
 
@@ -159,67 +190,68 @@ export function AuthModal() {
       (isTestEnv() ? 'test_turnstile_token' : '');
 
     if (!effectiveTurnstile) {
-      setErrorMessage('Please complete the security verification check.');
+      setErrorMessage(t('securityVerificationRequired'));
       return;
     }
 
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
     if (!apiBaseUrl) {
-      setErrorMessage('Service configuration error: API URL is not configured.');
+      setErrorMessage(t('otpVerifyUnavailable'));
       return;
     }
 
     try {
-      setIsSubmitting(true);
+      setPendingAction('send');
       const res = await fetch(`${apiBaseUrl}/auth/otp/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: parsedPhone.data,
           turnstileToken: effectiveTurnstile,
-          language: document.documentElement.lang === 'hi' ? 'hi' : 'en',
+          language: locale === 'hi' ? 'hi' : 'en',
         }),
       });
 
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         resetTurnstile();
-        setErrorMessage(
-          body?.message || 'Unable to send OTP right now. Please try again in a moment.'
-        );
+        showSendError(res.status, body);
         return;
       }
 
       setNormalizedPhone(parsedPhone.data);
       setStep('otp');
-      setResendCooldown(30);
+      setResendCooldown(getOtpSendCooldown(body));
+      setOtpDigits(['', '', '', '', '', '']);
       resetTurnstile();
       setTimeout(() => otpRefs.current[0]?.focus(), 50);
     } catch {
       resetTurnstile();
-      setErrorMessage('Network error while contacting authentication server.');
+      setErrorMessage(t('otpVerifyUnavailable'));
     } finally {
-      setIsSubmitting(false);
+      setPendingAction(null);
     }
   };
 
   const handleRequestEmailOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setErrorMessage(null);
+    setFieldError(null);
 
     const parsedEmail = SendEmailOtpSchema.shape.email.safeParse(emailInput);
     if (!parsedEmail.success) {
-      setErrorMessage('Please enter a valid email address.');
+      setFieldError(t('invalidEmail'));
+      phoneInputRef.current?.focus();
       return;
     }
 
     if (!consentAccepted) {
-      setErrorMessage('Please accept the Terms of Service & DPDP Privacy Notice to continue.');
+      setErrorMessage(t('consentRequired'));
       return;
     }
 
-    if (isStrictEnv() && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) {
-      setErrorMessage('Security verification service is misconfigured (missing Turnstile site key).');
+    if (isStrictEnv() && !siteKey) {
+      setErrorMessage(t('securityVerificationUnavailable'));
       return;
     }
 
@@ -228,18 +260,18 @@ export function AuthModal() {
       (isTestEnv() ? 'test_turnstile_token' : '');
 
     if (!effectiveTurnstile) {
-      setErrorMessage('Please complete the security verification check.');
+      setErrorMessage(t('securityVerificationRequired'));
       return;
     }
 
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
     if (!apiBaseUrl) {
-      setErrorMessage('Service configuration error: API URL is not configured.');
+      setErrorMessage(t('otpVerifyUnavailable'));
       return;
     }
 
     try {
-      setIsSubmitting(true);
+      setPendingAction('send');
       const path = institutionSignIn ? 'institution/otp/send' : 'email/send-otp';
       const res = await fetch(`${apiBaseUrl}/auth/${path}`, {
         method: 'POST',
@@ -248,28 +280,27 @@ export function AuthModal() {
           email: parsedEmail.data,
           ...(institutionSignIn ? {} : { role: selectedRole }),
           turnstileToken: effectiveTurnstile,
-          language: document.documentElement.lang === 'hi' ? 'hi' : 'en',
+          language: locale === 'hi' ? 'hi' : 'en',
         }),
       });
 
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         resetTurnstile();
-        setErrorMessage(
-          institutionSignIn ? t('otpVerifyFailed') : body?.message || 'Unable to send verification code to this email. Please try again later.'
-        );
+        showSendError(res.status, body);
         return;
       }
 
       setStep('otp');
-      setResendCooldown(60);
+      setResendCooldown(getOtpSendCooldown(body));
+      setOtpDigits(['', '', '', '', '', '']);
       resetTurnstile();
       setTimeout(() => otpRefs.current[0]?.focus(), 50);
     } catch {
       resetTurnstile();
-      setErrorMessage('Network error while contacting authentication server.');
+      setErrorMessage(t('otpVerifyUnavailable'));
     } finally {
-      setIsSubmitting(false);
+      setPendingAction(null);
     }
   };
 
@@ -277,12 +308,12 @@ export function AuthModal() {
     setErrorMessage(null);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setErrorMessage('Google Sign-In is not currently available. Please sign in with Mobile or Email.');
+      setErrorMessage(t('googleUnavailable'));
       return;
     }
 
     try {
-      setIsSubmitting(true);
+      setPendingAction('google');
       const redirectUrl = `${window.location.origin}/auth/callback?role=${selectedRole}`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -292,12 +323,12 @@ export function AuthModal() {
       });
 
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(t('googleUnavailable'));
       }
     } catch {
-      setErrorMessage('Failed to initiate Google Sign-In. Please try again.');
+      setErrorMessage(t('googleUnavailable'));
     } finally {
-      setIsSubmitting(false);
+      setPendingAction(null);
     }
   };
 
@@ -348,24 +379,24 @@ export function AuthModal() {
 
     const code = otpDigits.join('');
     if (code.length !== 6) {
-      setErrorMessage('Please enter all 6 digits of your verification code.');
+      setErrorMessage(t('enterOtp'));
       return;
     }
 
     const roleCheck = SelfSignupRoleSchema.safeParse(selectedRole);
     if (!institutionSignIn && !roleCheck.success) {
-      setErrorMessage('Invalid role selection.');
+      setErrorMessage(t('otpVerifyFailed'));
       return;
     }
 
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
     if (!apiBaseUrl) {
-      setErrorMessage('Service configuration error: API URL is not configured.');
+      setErrorMessage(t('otpVerifyUnavailable'));
       return;
     }
 
     try {
-      setIsSubmitting(true);
+      setPendingAction('verify');
 
       // 1. Verify OTP against NestJS backend
       const path = institutionSignIn ? 'institution/otp/verify' : authChannel === 'email' ? 'email/verify-otp' : 'otp/verify';
@@ -413,15 +444,15 @@ export function AuthModal() {
       if (!refreshedUser?.requiresPhoneLink) {
         addToast({
           type: 'success',
-          title: 'Signed in securely',
-          description: 'Welcome to your verified JobsClick workspace.',
+          title: t('loginSuccess'),
+          description: t('workspaceWelcome'),
         });
         router.push(locale === 'hi' ? '/hi/workspace' : '/workspace');
       }
     } catch {
       setErrorMessage(t('otpVerifyFailed'));
     } finally {
-      setIsSubmitting(false);
+      setPendingAction(null);
     }
   };
 
@@ -435,7 +466,7 @@ export function AuthModal() {
     >
       <div
         ref={modalRef}
-        className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl sm:p-8"
+        className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 bg-white p-4 shadow-2xl sm:p-8"
       >
         {/* Top Header */}
         <div className="flex items-start justify-between gap-4">
@@ -447,6 +478,7 @@ export function AuthModal() {
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
+              <p className="mb-1 text-xs font-semibold text-gray-text">{t('verificationStep', { step: step === 'phone' ? 1 : 2 })}</p>
               <h2
                 id="jc-auth-modal-title"
                 className="text-xl font-semibold tracking-tight text-charcoal-dark"
@@ -454,9 +486,7 @@ export function AuthModal() {
                 {step === 'phone'
                   ? t(institutionSignIn ? 'signInTitle' : 'accountAccessTitle')
                   : institutionSignIn ? t('institutionVerifyCode')
-                  : authChannel === 'email'
-                  ? 'Verify your email'
-                  : 'Verify your mobile'}
+                  : t(authChannel === 'email' ? 'verifyEmailTitle' : 'verifyMobileTitle')}
               </h2>
               <p
                 id="jc-auth-modal-desc"
@@ -465,9 +495,9 @@ export function AuthModal() {
                 {step === 'phone'
                   ? institutionSignIn ? t('institutionSignInHelp') : t('passwordlessHelp')
                   : institutionSignIn ? t('institutionCodeHelp')
-                  : authChannel === 'email'
-                  ? `Enter the 6-digit code sent to ${emailInput}`
-                  : `Enter the 6-digit code sent to +91 ${normalizedPhone.slice(0, 2)}•••••${normalizedPhone.slice(-3)}`}
+                  : t('codeSentTo', {
+                    destination: authChannel === 'email' ? emailInput : `+91 ${normalizedPhone.slice(0, 2)}•••••${normalizedPhone.slice(-3)}`,
+                  })}
               </p>
             </div>
           </div>
@@ -476,7 +506,7 @@ export function AuthModal() {
             type="button"
             onClick={closeAuthModal}
             aria-label={t('closeSignIn')}
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-gray-muted transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-gray-muted motion-safe:transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -501,9 +531,10 @@ export function AuthModal() {
                     setSelectedRole(role);
                     setAuthChannel(role === 'institution' ? 'email' : 'phone');
                     setErrorMessage(null);
+                    setFieldError(null);
                     resetTurnstile();
                   }}
-                  className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 text-center text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange sm:text-sm ${
+                  className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 text-center text-xs font-semibold motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange sm:text-sm ${
                     selectedRole === role
                       ? 'border-brand-orange bg-brand-orange-subtle text-charcoal-dark'
                       : 'border-surface-border bg-white text-gray-text hover:bg-gray-soft'
@@ -531,7 +562,7 @@ export function AuthModal() {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={isSubmitting}
-                className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-gray-light bg-white px-4 py-3 text-sm font-semibold text-charcoal-dark shadow-xs transition-all duration-150 hover:border-gray-300 hover:bg-gray-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-soft disabled:text-gray-muted"
+                className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-gray-light bg-white px-4 py-3 text-sm font-semibold text-charcoal-dark shadow-xs motion-safe:transition-colors duration-150 hover:border-gray-300 hover:bg-gray-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-soft disabled:text-gray-muted"
               >
                 <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -551,14 +582,13 @@ export function AuthModal() {
                     d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                   />
                 </svg>
-                Continue with Google
+                {t('continueGoogle')}
               </button>
 
               <div className="relative my-4 flex items-center justify-center">
-                <div className="w-full border-t border-gray-light"></div>
-                <span className="relative bg-white px-3 text-xs font-medium uppercase tracking-wider text-gray-muted">
-                  or sign in with
-                </span>
+                <span className="h-px flex-1 bg-gray-light" />
+                <span className="px-3 text-center text-xs font-medium text-gray-muted">{t('orSignInWith')}</span>
+                <span className="h-px flex-1 bg-gray-light" />
               </div>
               </div>
             )}
@@ -567,35 +597,41 @@ export function AuthModal() {
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-gray-light bg-gray-soft p-1">
                 <button
                   type="button"
+                  aria-pressed={authChannel === 'phone'}
+                  disabled={isSubmitting}
                   onClick={() => {
                     if (authChannel !== 'phone') resetTurnstile();
                     setAuthChannel('phone');
                     setErrorMessage(null);
+                    setFieldError(null);
                   }}
-                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
+                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold motion-safe:transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
                     authChannel === 'phone'
                       ? 'bg-white text-charcoal-dark shadow-xs ring-1 ring-black/5'
                       : 'text-gray-text hover:text-charcoal-dark'
                   }`}
                 >
                   <Smartphone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Mobile Number</span>
+                  <span>{t('mobileNumber')}</span>
                 </button>
                 <button
                   type="button"
+                  aria-pressed={authChannel === 'email'}
+                  disabled={isSubmitting}
                   onClick={() => {
                     if (authChannel !== 'email') resetTurnstile();
                     setAuthChannel('email');
                     setErrorMessage(null);
+                    setFieldError(null);
                   }}
-                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
+                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold motion-safe:transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
                     authChannel === 'email'
                       ? 'bg-white text-charcoal-dark shadow-xs ring-1 ring-black/5'
                       : 'text-gray-text hover:text-charcoal-dark'
                   }`}
                 >
                   <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Email Address</span>
+                  <span>{t('emailAddress')}</span>
                 </button>
               </div>
             </div>}
@@ -627,9 +663,9 @@ export function AuthModal() {
                   htmlFor="jc-phone-input"
                   className="block text-sm font-medium text-charcoal-dark"
                 >
-                  Mobile Number
+                  {t('mobileNumber')}
                 </label>
-                <div className="mt-1.5 flex min-h-12 rounded-xl border border-gray-300 bg-white transition-colors focus-within:border-brand-orange focus-within:ring-2 focus-within:ring-brand-orange/20">
+                <div className="mt-1.5 flex min-h-12 rounded-xl border border-gray-300 bg-white motion-safe:transition-colors focus-within:border-brand-orange focus-within:ring-2 focus-within:ring-brand-orange/20">
                   <span className="inline-flex select-none items-center rounded-l-xl border-r border-gray-200 bg-gray-surface px-3.5 text-sm font-semibold text-gray-text">
                     +91
                   </span>
@@ -638,12 +674,18 @@ export function AuthModal() {
                     id="jc-phone-input"
                     name="phone"
                     type="tel"
+                    disabled={isSubmitting}
                     inputMode="numeric"
                     autoComplete="tel-national"
-                    placeholder="Enter 10-digit mobile number"
+                    placeholder={t('mobilePlaceholder')}
+                    aria-describedby={fieldError ? 'jc-contact-error' : undefined}
+                    aria-invalid={Boolean(fieldError)}
                     maxLength={10}
                     value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      setPhoneInput(e.target.value.replace(/\D/g, ''));
+                      setFieldError(null);
+                    }}
                     required
                     className="w-full rounded-r-xl border-0 bg-transparent px-3.5 py-2.5 text-base text-charcoal-dark placeholder:text-gray-400 focus:outline-none"
                   />
@@ -655,18 +697,24 @@ export function AuthModal() {
                   htmlFor="jc-email-input"
                   className="block text-sm font-medium text-charcoal-dark"
                 >
-                  {institutionSignIn ? t('registeredInstitutionEmail') : 'Email Address'}
+                  {t(institutionSignIn ? 'registeredInstitutionEmail' : 'emailAddress')}
                 </label>
-                <div className="mt-1.5 flex min-h-12 rounded-xl border border-gray-300 bg-white transition-colors focus-within:border-brand-orange focus-within:ring-2 focus-within:ring-brand-orange/20">
+                <div className="mt-1.5 flex min-h-12 rounded-xl border border-gray-300 bg-white motion-safe:transition-colors focus-within:border-brand-orange focus-within:ring-2 focus-within:ring-brand-orange/20">
                   <input
                     ref={phoneInputRef}
                     id="jc-email-input"
                     name="email"
                     type="email"
+                    disabled={isSubmitting}
                     autoComplete="email"
-                    placeholder={institutionSignIn ? t('institutionEmailPlaceholder') : 'Enter your email address'}
+                    placeholder={t(institutionSignIn ? 'institutionEmailPlaceholder' : 'emailPlaceholder')}
+                    aria-describedby={fieldError ? 'jc-contact-error' : undefined}
+                    aria-invalid={Boolean(fieldError)}
                     value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
+                    onChange={(e) => {
+                      setEmailInput(e.target.value);
+                      setFieldError(null);
+                    }}
                     required
                     className="w-full rounded-xl border-0 bg-transparent px-3.5 py-2.5 text-base text-charcoal-dark placeholder:text-gray-400 focus:outline-none"
                   />
@@ -674,11 +722,14 @@ export function AuthModal() {
               </div>
             )}
 
+            {fieldError && <p id="jc-contact-error" role="alert" className="text-sm text-red-800">{fieldError}</p>}
+
             {/* Mandatory DPDP Act 2023 Consent */}
             <div className="flex items-start gap-3 rounded-xl border border-gray-light bg-gray-surface/60 p-3">
               <input
                 id="jc-dpdp-consent"
                 type="checkbox"
+                disabled={isSubmitting}
                 checked={consentAccepted}
                 onChange={(e) => setConsentAccepted(e.target.checked)}
                 className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 accent-brand-orange focus:ring-brand-orange"
@@ -705,35 +756,33 @@ export function AuthModal() {
               key={turnstileGeneration}
               className="my-3 flex min-h-[72px] flex-col items-center justify-center rounded-xl border border-gray-light/80 bg-gray-surface/50 px-2 py-2"
             >
-              {isStrictEnv() && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
+              {isStrictEnv() && !siteKey ? (
                 <div
                   role="alert"
                   className="w-full rounded-lg border border-red-200 bg-red-50 p-2.5 text-center text-xs font-medium text-red-700"
                 >
-                  Security verification is unavailable (Turnstile site key missing).
+                  {t('securityVerificationUnavailable')}
                 </div>
-              ) : process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
+              ) : siteKey ? (
                 <Turnstile
-                  siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+                  siteKey={siteKey}
                   onSuccess={(token) => setTurnstileToken(token)}
                   onError={() => resetTurnstile()}
                   onExpire={() => resetTurnstile()}
                   options={{
                     action: turnstileAction,
                     theme: 'light',
-                    size: 'normal',
+                    size: compactChallenge ? 'compact' : 'flexible',
                   }}
                 />
               ) : isTestEnv() ? (
-                <div data-testid="turnstile-test-placeholder" className="text-xs text-gray-muted">
-                  Bot verification enabled (test mode)
-                </div>
+                <div data-testid="turnstile-test-placeholder" />
               ) : (
                 <div
                   role="alert"
                   className="w-full rounded-lg border border-red-200 bg-red-50 p-2.5 text-center text-xs font-medium text-red-700"
                 >
-                  Security verification is unavailable.
+                  {t('securityVerificationUnavailable')}
                 </div>
               )}
             </div>
@@ -741,15 +790,13 @@ export function AuthModal() {
             <button
               type="submit"
               disabled={
-                isSubmitting ||
+                isSubmitting || !canSend ||
                 (authChannel === 'phone' ? phoneInput.length !== 10 : !emailInput.trim())
               }
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-white shadow-xs motion-safe:transition-colors duration-150 hover:bg-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
-              <span>{institutionSignIn
-                ? t(isSubmitting ? 'institutionSendingCode' : 'institutionSendCode')
-                : isSubmitting ? 'Sending verification code…' : 'Get Verification Code'}</span>
+              <span>{t(pendingAction === 'send' ? 'institutionSendingCode' : 'institutionSendCode')}</span>
             </button>
           </form>
         ) : (
@@ -760,7 +807,7 @@ export function AuthModal() {
                 htmlFor="jc-otp-digit-0"
                 className="block text-sm font-medium text-charcoal-dark"
               >
-                6-Digit Verification Code
+                {t('verificationCode')}
               </label>
               <div className="mt-2 grid grid-cols-6 gap-2 sm:gap-3">
                 {otpDigits.map((digit, idx) => (
@@ -773,12 +820,12 @@ export function AuthModal() {
                     type="text"
                     inputMode="numeric"
                     autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                    aria-label={`Digit ${idx + 1} of 6`}
+                    aria-label={t('codeDigit', { digit: idx + 1 })}
                     maxLength={6}
                     value={digit}
                     onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                    className="h-12 w-full rounded-xl border border-gray-300 bg-gray-surface text-center text-lg font-bold text-charcoal-dark transition-all duration-150 focus:border-brand-orange focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
+                    className="h-12 w-full rounded-xl border border-gray-300 bg-gray-surface text-center text-lg font-bold text-charcoal-dark motion-safe:transition-colors duration-150 focus:border-brand-orange focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
                   />
                 ))}
               </div>
@@ -789,65 +836,63 @@ export function AuthModal() {
               key={`resend-${turnstileGeneration}`}
               className="my-2 flex min-h-[72px] flex-col items-center justify-center rounded-xl border border-gray-light/80 bg-gray-surface/50 px-2 py-2"
             >
-              {isStrictEnv() && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
+              {isStrictEnv() && !siteKey ? (
                 <div
                   role="alert"
                   className="w-full rounded-lg border border-red-200 bg-red-50 p-2.5 text-center text-xs font-medium text-red-700"
                 >
-                  Security verification is unavailable (Turnstile site key missing).
+                  {t('securityVerificationUnavailable')}
                 </div>
-              ) : process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
+              ) : siteKey ? (
                 <Turnstile
-                  siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+                  siteKey={siteKey}
                   onSuccess={(token) => setTurnstileToken(token)}
                   onError={() => resetTurnstile()}
                   onExpire={() => resetTurnstile()}
                   options={{
                     action: turnstileAction,
                     theme: 'light',
-                    size: 'normal',
+                    size: compactChallenge ? 'compact' : 'flexible',
                   }}
                 />
               ) : isTestEnv() ? (
-                <div data-testid="turnstile-test-placeholder" className="text-xs text-gray-muted">
-                  Bot verification enabled (test mode)
-                </div>
+                <div data-testid="turnstile-test-placeholder" />
               ) : null}
             </div>
 
             <div className="flex items-center justify-between text-xs font-medium">
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => {
                   resetTurnstile();
                   setStep('phone');
                   setErrorMessage(null);
                 }}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-gray-text transition-colors hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-gray-text motion-safe:transition-colors hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Change {authChannel === 'phone' ? 'mobile number' : 'email'}</span>
+                <span>{t(authChannel === 'phone' ? 'changeMobile' : 'changeEmail')}</span>
               </button>
 
               <button
                 type="button"
-                disabled={resendCooldown > 0 || isSubmitting}
+                disabled={resendCooldown > 0 || isSubmitting || !canSend}
                 onClick={() => (authChannel === 'phone' ? void handleRequestOtp() : void handleRequestEmailOtp())}
-                className="inline-flex min-h-11 items-center rounded-lg px-1.5 font-semibold text-brand-orange transition-colors hover:text-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:cursor-not-allowed disabled:text-gray-400"
+                className="inline-flex min-h-11 items-center rounded-lg px-1.5 font-semibold text-brand-orange motion-safe:transition-colors hover:text-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:cursor-not-allowed disabled:text-gray-400"
               >
-                {resendCooldown > 0
-                  ? `Resend code in ${resendCooldown}s`
-                  : 'Resend code'}
+                {pendingAction === 'send' ? t('institutionSendingCode')
+                  : resendCooldown > 0 ? t('resendCountdown', { seconds: resendCooldown }) : t('resendCode')}
               </button>
             </div>
 
             <button
               type="submit"
               disabled={isSubmitting || otpDigits.join('').length !== 6}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-white shadow-xs motion-safe:transition-colors duration-150 hover:bg-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
-              <span>{isSubmitting ? 'Verifying…' : 'Verify & Continue'}</span>
+              <span>{t(pendingAction === 'verify' ? 'verifyingCode' : 'verifyAndContinue')}</span>
             </button>
           </form>
         )}

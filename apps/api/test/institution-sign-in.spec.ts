@@ -50,6 +50,12 @@ async function setup() {
   return { auth: module.get(AuthService), users, otp, rates, sms, turnstile, emailOtp };
 }
 
+it('binds the phone sign-in challenge to the phone OTP action', async () => {
+  const { auth, turnstile } = await setup();
+  await auth.sendOtp({ phone: institution.phone, language: 'en', turnstileToken: 'fixture' }, '127.0.0.1');
+  expect(turnstile.verify).toHaveBeenCalledWith('fixture', '127.0.0.1', 'phone_otp');
+});
+
 describe('existing institution sign-in', () => {
   it('signs in the existing account using a canonical email and its assigned mobile', async () => {
     const { auth, otp, users } = await setup();

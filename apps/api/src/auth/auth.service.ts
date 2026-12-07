@@ -97,7 +97,7 @@ export class AuthService {
    * Hard Invariant #4: Turnstile before send, per-number/device/IP limits, cool-down, daily cap.
    */
   async sendOtp(input: SendOtpInput, clientIp?: string): Promise<SendOtpResult> {
-    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp);
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.phoneOtp);
     return this.dispatchPhoneOtp(input, clientIp);
   }
 
@@ -115,14 +115,12 @@ export class AuthService {
     return { cooldownSeconds: 60 };
   }
 
-  private async checkPhoneOtpChallenge(token: string | undefined, clientIp?: string, action?: string) {
+  private async checkPhoneOtpChallenge(token: string | undefined, clientIp: string | undefined, action: string) {
     // 1. Verify Cloudflare Turnstile bot challenge via injected TurnstileVerifier
     if (!token?.trim()) {
       throw new BadRequestException('Cloudflare Turnstile token is required');
     }
-    const isValid = action
-      ? await this.turnstileVerifier.verify(token, clientIp, action)
-      : await this.turnstileVerifier.verify(token, clientIp);
+    const isValid = await this.turnstileVerifier.verify(token, clientIp, action);
     if (!isValid) {
       throw new BadRequestException('Bot challenge verification failed. Please try again.');
     }
@@ -163,7 +161,7 @@ export class AuthService {
       success: true,
       message: 'OTP dispatched successfully',
       expiresInSeconds: 300,
-      cooldownSeconds: 60,
+      cooldownSeconds: Number(process.env['OTP_COOLDOWN_SEC'] || 60),
     };
   }
 

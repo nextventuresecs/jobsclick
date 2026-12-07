@@ -3,6 +3,7 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
+import { useProfileSave } from '../useProfileSave';
 import type { CompanyItem } from '../../../data/sampleCompanies';
 import { Save } from 'lucide-react';
 import { CompanyBasicDetailsFields } from './CompanyBasicDetailsFields';
@@ -73,15 +74,17 @@ export interface CompanyEditFormData {
 
 interface CompanyProfileFormProps {
   readonly formData: CompanyEditFormData;
-  readonly onSubmit: (e: React.FormEvent) => void;
+  readonly onSubmit: (e: React.FormEvent) => Promise<void>;
   readonly onCancel: () => void;
 }
 
 export function CompanyProfileForm({ formData: d, onSubmit, onCancel }: CompanyProfileFormProps) {
   const t = useTranslations('EmployerWorkspace');
+  const tSave = useTranslations('ProfileForm');
+  const { saving, submit } = useProfileSave(onSubmit);
 
   return (
-    <form onSubmit={onSubmit} className="space-y-8 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+    <form onSubmit={submit} aria-busy={saving} className="space-y-8 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
       <div className="flex flex-col gap-4 border-b border-surface-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-bold text-charcoal-dark">{t('profileHeading')}</h2>
@@ -90,14 +93,15 @@ export function CompanyProfileForm({ formData: d, onSubmit, onCancel }: CompanyP
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={saving}
             onClick={onCancel}
             className="min-h-11 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
           >
             {t('cancel')}
           </button>
-          <Button type="submit" variant="primary" size="sm" className="min-h-11 inline-flex items-center gap-1.5">
+          <Button type="submit" disabled={saving} variant="primary" size="sm" className="min-h-11 inline-flex items-center gap-1.5">
             <Save className="h-4 w-4" aria-hidden="true" />
-            <span>{t('saveBusinessProfile')}</span>
+            <span>{saving ? tSave('saving') : t('saveBusinessProfile')}</span>
           </Button>
         </div>
       </div>
@@ -112,14 +116,15 @@ export function CompanyProfileForm({ formData: d, onSubmit, onCancel }: CompanyP
       <div className="flex items-center justify-end gap-3 border-t border-surface-border pt-4">
         <button
           type="button"
+          disabled={saving}
           onClick={onCancel}
           className="min-h-11 rounded-xl border border-surface-border px-4 py-2.5 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
         >
           {t('cancel')}
         </button>
-        <Button type="submit" variant="primary" size="md" className="min-h-11 inline-flex items-center gap-1.5 font-semibold">
+        <Button type="submit" disabled={saving} variant="primary" size="md" className="min-h-11 inline-flex items-center gap-1.5 font-semibold">
           <Save className="h-4 w-4" aria-hidden="true" />
-          <span>{t('saveBusinessProfile')}</span>
+          <span>{saving ? tSave('saving') : t('saveBusinessProfile')}</span>
         </Button>
       </div>
     </form>

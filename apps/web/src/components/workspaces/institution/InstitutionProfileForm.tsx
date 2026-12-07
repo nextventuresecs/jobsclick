@@ -3,6 +3,7 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
+import { useProfileSave } from '../useProfileSave';
 import type { InstitutionProfileData } from '../../../data/sampleWorkspaces';
 import { Save } from 'lucide-react';
 import { InstitutionGovernanceFields } from './InstitutionGovernanceFields';
@@ -57,27 +58,29 @@ export interface InstitutionEditFormData {
 
 interface InstitutionProfileFormProps {
   readonly formData: InstitutionEditFormData;
-  readonly onSubmit: (e: React.FormEvent) => void;
+  readonly onSubmit: (e: React.FormEvent) => Promise<void>;
   readonly onCancel: () => void;
 }
 
 export function InstitutionProfileForm({ formData: d, onSubmit, onCancel }: InstitutionProfileFormProps) {
   const t = useTranslations('InstitutionWorkspace');
+  const tSave = useTranslations('ProfileForm');
+  const { saving, submit } = useProfileSave(onSubmit);
 
   return (
-    <form onSubmit={onSubmit} className="bg-white rounded-2xl p-5 sm:p-8 border border-surface-border shadow-card space-y-6">
+    <form onSubmit={submit} aria-busy={saving} className="bg-white rounded-2xl p-5 sm:p-8 border border-surface-border shadow-card space-y-6">
       <div className="flex items-center justify-between pb-4 border-b border-gray-200">
         <div>
           <h2 className="text-base font-bold text-gray-900">{t('profileHeading')}</h2>
           <p className="text-xs text-gray-500">{t('profileSubheading')}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={onCancel} className="px-3 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 rounded-lg border border-gray-300">
+          <button type="button" disabled={saving} onClick={onCancel} className="min-h-11 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal-dark">
             {t('cancel')}
           </button>
-          <Button type="submit" variant="primary" size="sm" className="inline-flex items-center gap-1.5">
-            <Save className="w-4 h-4" />
-            <span>{t('saveInstituteProfile')}</span>
+          <Button type="submit" disabled={saving} variant="primary" size="sm" className="inline-flex min-h-11 items-center gap-1.5">
+            <Save aria-hidden="true" className="w-4 h-4" />
+            <span>{saving ? tSave('saving') : t('saveInstituteProfile')}</span>
           </Button>
         </div>
       </div>
@@ -166,12 +169,12 @@ export function InstitutionProfileForm({ formData: d, onSubmit, onCancel }: Inst
       </div>
 
       <div className="pt-4 border-t border-gray-200 flex items-center justify-end gap-3">
-        <button type="button" onClick={onCancel} className="px-4 py-2.5 rounded-xl border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+        <button type="button" disabled={saving} onClick={onCancel} className="min-h-11 rounded-xl border border-gray-300 px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal-dark">
           {t('cancel')}
         </button>
-        <Button type="submit" variant="primary" size="md" className="inline-flex items-center gap-1.5 font-semibold">
-          <Save className="w-4 h-4" />
-          <span>{t('saveInstituteProfile')}</span>
+        <Button type="submit" disabled={saving} variant="primary" size="md" className="inline-flex items-center gap-1.5 font-semibold">
+          <Save aria-hidden="true" className="w-4 h-4" />
+          <span>{saving ? tSave('saving') : t('saveInstituteProfile')}</span>
         </Button>
       </div>
     </form>

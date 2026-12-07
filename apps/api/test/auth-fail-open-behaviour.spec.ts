@@ -112,7 +112,7 @@ describe('Spec 0: Fail-Open Auth Behaviour (No DI Overrides)', () => {
   it('surfaces SMS delivery failure as ServiceUnavailableException instead of faking success', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
       if (String(url).includes('turnstile')) {
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
+        return new Response(JSON.stringify({ success: true, action: 'phone_otp' }), { status: 200 });
       }
       if (String(url).includes('msg91')) {
         return new Response(JSON.stringify({ message: 'Downstream gateway timeout' }), { status: 504, statusText: 'Gateway Timeout' });
