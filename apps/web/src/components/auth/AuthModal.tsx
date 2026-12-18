@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Smartphone,
   User,
+  UserRoundCog,
   X,
 } from 'lucide-react';
 
@@ -29,6 +30,7 @@ const ACCOUNT_OPTIONS = [
   { role: 'job_seeker', label: 'accountJobSeeker', icon: User },
   { role: 'employer', label: 'accountEmployer', icon: Building2 },
   { role: 'institution', label: 'accountInstitution', icon: GraduationCap },
+  { role: 'admin', label: 'accountAdmin', icon: UserRoundCog },
 ] as const;
 
 export function AuthModal() {
@@ -43,11 +45,14 @@ export function AuthModal() {
     addToast,
   } = useAppContext();
 
-  const [selectedRole, setSelectedRole] = useState(authModalDefaultRole);
+  const [selectedRole, setSelectedRole] = useState<(typeof ACCOUNT_OPTIONS)[number]['role']>(authModalDefaultRole);
   const [authChannel, setAuthChannel] = useState<'phone' | 'email'>(authModalDefaultRole === 'institution' ? 'email' : 'phone');
   const institutionSignIn = selectedRole === 'institution';
+  const adminSignIn = selectedRole === 'admin';
+  const phoneOtpPath = adminSignIn ? 'admin/otp' : 'otp';
   const turnstileAction = institutionSignIn
     ? OTP_TURNSTILE_ACTIONS.institutionOtp
+    : adminSignIn ? OTP_TURNSTILE_ACTIONS.adminOtp
     : authChannel === 'email' ? OTP_TURNSTILE_ACTIONS.emailOtp : OTP_TURNSTILE_ACTIONS.phoneOtp;
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
 
@@ -202,7 +207,7 @@ export function AuthModal() {
 
     try {
       setPendingAction('send');
-      const res = await fetch(`${apiBaseUrl}/auth/otp/send`, {
+      const res = await fetch(`${apiBaseUrl}/auth/${phoneOtpPath}/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -384,7 +389,7 @@ export function AuthModal() {
     }
 
     const roleCheck = SelfSignupRoleSchema.safeParse(selectedRole);
-    if (!institutionSignIn && !roleCheck.success) {
+    if (!institutionSignIn && !adminSignIn && !roleCheck.success) {
       setErrorMessage(t('otpVerifyFailed'));
       return;
     }
@@ -399,10 +404,12 @@ export function AuthModal() {
       setPendingAction('verify');
 
       // 1. Verify OTP against NestJS backend
-      const path = institutionSignIn ? 'institution/otp/verify' : authChannel === 'email' ? 'email/verify-otp' : 'otp/verify';
-      const signup = { code, role: roleCheck.data ?? 'job_seeker', consentVersion: DPDP_CONSENT_VERSION };
+      const path = institutionSignIn ? 'institution/otp/verify' : authChannel === 'email' ? 'email/verify-otp' : `${phoneOtpPath}/verify`;
+      const verification = { code, consentVersion: DPDP_CONSENT_VERSION };
+      const signup = { ...verification, role: roleCheck.data ?? 'job_seeker' };
       const payload = institutionSignIn
-        ? { email: emailInput, code, consentVersion: DPDP_CONSENT_VERSION }
+        ? { email: emailInput, ...verification }
+        : adminSignIn ? { phone: normalizedPhone, ...verification }
         : buildVerifyPayload(authChannel === 'email'
           ? { channel: 'email', email: emailInput, ...signup }
           : { channel: 'phone', phone: normalizedPhone, ...signup });
@@ -484,7 +491,7 @@ export function AuthModal() {
                 className="text-xl font-semibold tracking-tight text-charcoal-dark"
               >
                 {step === 'phone'
-                  ? t(institutionSignIn ? 'signInTitle' : 'accountAccessTitle')
+                  ? t(adminSignIn ? 'adminSignInTitle' : institutionSignIn ? 'signInTitle' : 'accountAccessTitle')
                   : institutionSignIn ? t('institutionVerifyCode')
                   : t(authChannel === 'email' ? 'verifyEmailTitle' : 'verifyMobileTitle')}
               </h2>
@@ -493,8 +500,9 @@ export function AuthModal() {
                 className="mt-1 text-sm leading-relaxed text-gray-muted"
               >
                 {step === 'phone'
-                  ? institutionSignIn ? t('institutionSignInHelp') : t('passwordlessHelp')
+                  ? t(adminSignIn ? 'adminSignInHelp' : institutionSignIn ? 'institutionSignInHelp' : 'passwordlessHelp')
                   : institutionSignIn ? t('institutionCodeHelp')
+                  : adminSignIn ? t('adminCodeHelp')
                   : t('codeSentTo', {
                     destination: authChannel === 'email' ? emailInput : `+91 ${normalizedPhone.slice(0, 2)}•••••${normalizedPhone.slice(-3)}`,
                   })}
@@ -517,7 +525,7 @@ export function AuthModal() {
             <div
               role="radiogroup"
               aria-label={t('chooseRole')}
-              className="mt-6 grid grid-cols-3 gap-2"
+              className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
             >
               {ACCOUNT_OPTIONS.map(({ role, label, icon: Icon }) => (
                 <button
@@ -556,7 +564,7 @@ export function AuthModal() {
             </p>}
 
             {/* Google OAuth Button */}
-            {!institutionSignIn && process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN === 'true' && (
+            {!institutionSignIn && !adminSignIn && process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN === 'true' && (
             <div className="mt-4">
               <button
                 type="button"
@@ -592,7 +600,7 @@ export function AuthModal() {
               </div>
               </div>
             )}
-            {!institutionSignIn && <div className="mt-4">
+            {!institutionSignIn && !adminSignIn && <div className="mt-4">
               {/* Channel Switcher: Mobile vs Email */}
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-gray-light bg-gray-soft p-1">
                 <button
