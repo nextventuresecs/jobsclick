@@ -51,11 +51,23 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     process.env = originalEnv;
   });
 
-  it('offers institution sign-in alongside job seeker and employer', () => {
+  it('offers institution and admin sign-in alongside job seeker and employer', () => {
     const html = renderAuthModal();
 
-    expect(html.match(/role="radio"/g)).toHaveLength(3);
+    expect(html.match(/role="radio"/g)).toHaveLength(4);
     expect(html).toContain('>Institution</span>');
+    expect(html).toContain('>Admin</span>');
+  });
+
+  it('shows a mobile-only sign-in for provisioned admin accounts', () => {
+    role.current = 'admin';
+    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN = 'true';
+    const html = renderAuthModal();
+    expect(html).toContain('Admin sign-in');
+    expect(html).toContain('Platform Admin and MSME Admin');
+    expect(html).toContain(messages.Auth.mobileNumber);
+    expect(html).not.toContain(messages.Auth.emailAddress);
+    expect(html).not.toContain(messages.Auth.continueGoogle);
   });
 
   it('renders localized mobile sign-in controls in Hindi', () => {

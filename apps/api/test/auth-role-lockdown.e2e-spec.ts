@@ -44,6 +44,65 @@ describe('Audit P0-5 & PR #97: Role Lockdown & Indian Phone Normalization (E2E)'
     await app.close();
   });
 
+  it.each([
+    ['admin', '9876514210'],
+    ['msme_admin', '9876514211'],
+  ] as const)('signs in a provisioned %s using mobile OTP and the stored role', async (role, phone) => {
+    await otpRedisService.resetForTest(phone);
+    const user = await userRepo.create({ phone, role, status: 'active', source: 'test' });
+    const withoutChallenge = await app.inject({
+      method: 'POST', url: '/auth/admin/otp/send', payload: { phone },
+    });
+    expect(withoutChallenge.statusCode).toBe(400);
+
+    const send = await app.inject({
+      method: 'POST', url: '/auth/admin/otp/send', payload: { phone, turnstileToken: 'test-token' },
+    });
+    expect(send.statusCode).toBe(200);
+
+    const result = await app.inject({
+      method: 'POST', url: '/auth/admin/otp/verify', payload: { phone, code: '123456' },
+    });
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({ user: { id: user.id, role }, accessToken: expect.any(String) });
+  });
+
+  it('does not dispatch or sign in through the admin flow for ineligible accounts', async () => {
+    const accounts = [
+      { phone: '9876514212', role: 'employer', status: 'active' },
+      { phone: '9876514213', role: 'admin', status: 'disabled' },
+      { phone: '9876514214', role: 'msme_admin', status: 'invited' },
+      { phone: '9876514215' },
+    ] as const;
+    for (const account of accounts) {
+      if ('role' in account) await userRepo.create({ ...account, source: 'test' });
+      const { phone } = account;
+      await otpRedisService.resetForTest(phone);
+      const send = await app.inject({
+        method: 'POST', url: '/auth/admin/otp/send', payload: { phone, turnstileToken: 'test-token' },
+      });
+      expect(send.statusCode).toBe(200);
+      expect(await otpRedisService.verifyOtp(phone, '123456')).toMatchObject({ status: 'EXPIRED' });
+
+      // A code from the normal sign-in flow must not bypass the admin eligibility check.
+      await otpRedisService.storeOtp(phone, '123456', 300);
+      const result = await app.inject({
+        method: 'POST', url: '/auth/admin/otp/verify', payload: { phone, code: '123456' },
+      });
+      expect(result.statusCode).toBe(401);
+      expect(result.json()).not.toHaveProperty('accessToken');
+      expect((await userRepo.findByPhone(phone))?.status ?? null).toBe('status' in account ? account.status : null);
+    }
+  });
+
+  it('rejects a requested role on the login-only admin endpoint', async () => {
+    const result = await app.inject({
+      method: 'POST', url: '/auth/admin/otp/verify',
+      payload: { phone: '9876514216', code: '123456', role: 'admin' },
+    });
+    expect(result.statusCode).toBe(400);
+  });
+
   it('signs in an existing institution by registered email and mobile OTP', async () => {
     const phone = '9876514201';
     const email = 'placement@example.com';

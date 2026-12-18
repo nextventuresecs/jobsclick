@@ -16,6 +16,7 @@ import {
   SendOtpInput,
   SendInstitutionOtpInput,
   VerifyOtpInput,
+  VerifyAdminOtpInput,
   VerifyInstitutionOtpInput,
   AddEmailInput,
   UserRole,
@@ -75,6 +76,10 @@ function hasVerifiedInstitutionEmail(user: UserRow): boolean {
     && Boolean(user.email_verified_at && normalizeEmail(user.email));
 }
 
+function isActiveAdmin(user: UserRow | null): user is UserRow {
+  return user?.status === 'active' && (user.role === 'admin' || user.role === 'msme_admin');
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -99,6 +104,19 @@ export class AuthService {
   async sendOtp(input: SendOtpInput, clientIp?: string): Promise<SendOtpResult> {
     await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.phoneOtp);
     return this.dispatchPhoneOtp(input, clientIp);
+  }
+
+  async sendAdminOtp(input: SendOtpInput, clientIp?: string) {
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.adminOtp);
+    const user = await this.userRepository.findByPhone(input.phone);
+    if (isActiveAdmin(user)) {
+      const { cooldownSeconds } = await this.dispatchPhoneOtp(input, clientIp);
+      return { cooldownSeconds };
+    }
+
+    // Apply the same request limits and acknowledge the request without disclosing eligibility.
+    await this.rateLimitService.checkAndIncrementOtpLimits(input.phone, clientIp);
+    return { cooldownSeconds: Number(process.env['OTP_COOLDOWN_SEC'] || 60) };
   }
 
   async sendInstitutionOtp(input: SendInstitutionOtpInput, clientIp?: string) {
@@ -175,6 +193,14 @@ export class AuthService {
     return this.verifyPhoneOtp(input);
   }
 
+  async verifyAdminOtp(input: VerifyAdminOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
+    await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    await this.verifyPhoneOtpCode(input);
+    const user = await this.userRepository.findByPhone(input.phone);
+    if (!isActiveAdmin(user)) throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+    return this.issueUserSession(user);
+  }
+
   async verifyInstitutionOtp(input: VerifyInstitutionOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
     await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
     const user = await this.userRepository.findByEmail(input.email);
@@ -198,8 +224,7 @@ export class AuthService {
     );
   }
 
-  private async verifyPhoneOtp(input: VerifyOtpInput, institution?: { id: string; email: string }): Promise<VerifyOtpResult> {
-
+  private async verifyPhoneOtpCode(input: Pick<VerifyOtpInput, 'phone' | 'code'>): Promise<void> {
     // 1. Atomically verify OTP with brute-force attempt lockout guard
     const verifyResult = await this.otpRedisService.verifyOtp(input.phone, input.code);
 
@@ -220,6 +245,10 @@ export class AuthService {
     if (verifyResult.status === 'EXPIRED') {
       throw new UnauthorizedException('Invalid or expired OTP code');
     }
+  }
+
+  private async verifyPhoneOtp(input: VerifyOtpInput, institution?: { id: string; email: string }): Promise<VerifyOtpResult> {
+    await this.verifyPhoneOtpCode(input);
 
     // 2. Query persistent database by normalized 10-digit phone number
     let userRow = await this.userRepository.findByPhone(input.phone);
