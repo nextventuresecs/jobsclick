@@ -4,12 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { AuthModal } from '../src/components/auth/AuthModal';
 import { LinkPhoneModal } from '../src/components/auth/LinkPhoneModal';
 import InstitutionRegistration from '../src/app/institutions/register/page';
+import AdminSignInPage, { metadata as adminSignInMetadata } from '../src/app/admin/sign-in/page';
 import { registrationErrorKey } from '../src/app/institutions/register/registration-error';
 import { NextIntlClientProvider } from 'next-intl';
 import messages from '../messages/en.json';
 import hindi from '../messages/hi.json';
 
-const role = vi.hoisted(() => ({ current: 'job_seeker' }));
+const role = vi.hoisted(() => ({ current: 'job_seeker', modalOpen: true }));
 function renderAuthModal() {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" timeZone="Asia/Kolkata" messages={messages}>
@@ -29,7 +30,7 @@ vi.mock('next/navigation', () => ({
 // Mock AppContext
 vi.mock('@/context/AppContext', () => ({
   useAppContext: () => ({
-    isAuthModalOpen: true,
+    isAuthModalOpen: role.modalOpen,
     closeAuthModal: vi.fn(),
     authModalDefaultRole: role.current,
     refreshSession: vi.fn(),
@@ -44,6 +45,7 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
   beforeEach(() => {
     vi.restoreAllMocks();
     role.current = 'job_seeker';
+    role.modalOpen = true;
     process.env = { ...originalEnv };
   });
 
@@ -51,11 +53,36 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     process.env = originalEnv;
   });
 
-  it('offers institution sign-in alongside job seeker and employer', () => {
+  it('offers only job seeker, employer, and institution in the main sign-in', () => {
     const html = renderAuthModal();
 
     expect(html.match(/role="radio"/g)).toHaveLength(3);
     expect(html).toContain('>Institution</span>');
+    expect(html).toContain('>Job seeker</span>');
+    expect(html).toContain('>Employer</span>');
+    expect(html).not.toContain('Admin');
+  });
+
+  it('serves the standalone admin sign-in in English and Hindi with indexing disabled', () => {
+    role.modalOpen = false;
+    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN = 'true';
+    expect(adminSignInMetadata.robots).toEqual({ index: false, follow: false });
+
+    for (const [locale, catalog] of [['en', messages], ['hi', hindi]] as const) {
+      const html = renderToStaticMarkup(
+        <NextIntlClientProvider locale={locale} timeZone="Asia/Kolkata" messages={catalog}>
+          <AdminSignInPage />
+        </NextIntlClientProvider>,
+      );
+      expect(html).toContain('<main');
+      expect(html).toContain(catalog.Auth.adminSignInTitle);
+      expect(html).toContain(catalog.Auth.adminSignInHelp);
+      expect(html).toContain(catalog.Auth.mobileNumber);
+      expect(html).not.toContain(catalog.Auth.emailAddress);
+      expect(html).not.toContain(catalog.Auth.continueGoogle);
+      expect(html).not.toContain('role="radio"');
+      expect(html).not.toContain('role="dialog"');
+    }
   });
 
   it('renders localized mobile sign-in controls in Hindi', () => {

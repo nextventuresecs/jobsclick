@@ -31,23 +31,26 @@ const ACCOUNT_OPTIONS = [
   { role: 'institution', label: 'accountInstitution', icon: GraduationCap },
 ] as const;
 
-export function AuthModal() {
+export function AuthModal({ adminSignIn = false }: { readonly adminSignIn?: boolean } = {}) {
   const router = useRouter();
   const t = useTranslations('Auth');
   const locale = useLocale();
   const {
-    isAuthModalOpen,
+    isAuthModalOpen: isPublicModalOpen,
     closeAuthModal,
     authModalDefaultRole,
     refreshSession,
     addToast,
   } = useAppContext();
 
-  const [selectedRole, setSelectedRole] = useState(authModalDefaultRole);
-  const [authChannel, setAuthChannel] = useState<'phone' | 'email'>(authModalDefaultRole === 'institution' ? 'email' : 'phone');
-  const institutionSignIn = selectedRole === 'institution';
+  const isOpen = adminSignIn || isPublicModalOpen;
+  const [selectedRole, setSelectedRole] = useState<(typeof ACCOUNT_OPTIONS)[number]['role']>(authModalDefaultRole);
+  const [authChannel, setAuthChannel] = useState<'phone' | 'email'>(!adminSignIn && authModalDefaultRole === 'institution' ? 'email' : 'phone');
+  const institutionSignIn = !adminSignIn && selectedRole === 'institution';
+  const phoneOtpPath = adminSignIn ? 'admin/otp' : 'otp';
   const turnstileAction = institutionSignIn
     ? OTP_TURNSTILE_ACTIONS.institutionOtp
+    : adminSignIn ? OTP_TURNSTILE_ACTIONS.adminOtp
     : authChannel === 'email' ? OTP_TURNSTILE_ACTIONS.emailOtp : OTP_TURNSTILE_ACTIONS.phoneOtp;
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
 
@@ -73,17 +76,17 @@ export function AuthModal() {
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
-    if (!isAuthModalOpen || !siteKey) return;
+    if (!isOpen || !siteKey) return;
     const narrow = window.matchMedia('(max-width: 399px)');
     const update = () => setCompactChallenge(narrow.matches);
     update();
     narrow.addEventListener('change', update);
     return () => narrow.removeEventListener('change', update);
-  }, [isAuthModalOpen, siteKey]);
+  }, [isOpen, siteKey]);
 
   // Sync default role when modal opens
   useEffect(() => {
-    if (isAuthModalOpen) {
+    if (isPublicModalOpen && !adminSignIn) {
       setSelectedRole(authModalDefaultRole);
       setAuthChannel(authModalDefaultRole === 'institution' ? 'email' : 'phone');
       setStep('phone');
@@ -96,7 +99,7 @@ export function AuthModal() {
       return () => clearTimeout(focusTimer);
     }
     return undefined;
-  }, [isAuthModalOpen, authModalDefaultRole]);
+  }, [isPublicModalOpen, authModalDefaultRole, adminSignIn]);
 
   // Countdown timer for OTP resend
   useEffect(() => {
@@ -109,7 +112,7 @@ export function AuthModal() {
 
   // Accessibility: Escape key & Focus Trap (Figma / Adobe Spectrum standard)
   useEffect(() => {
-    if (!isAuthModalOpen) return;
+    if (!isPublicModalOpen || adminSignIn) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -136,9 +139,9 @@ export function AuthModal() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAuthModalOpen, closeAuthModal]);
+  }, [isPublicModalOpen, adminSignIn, closeAuthModal]);
 
-  if (!isAuthModalOpen) return null;
+  if (!isOpen) return null;
 
   const resetTurnstile = () => {
     // Forces a fresh single-use Turnstile token on error or OTP resend
@@ -202,7 +205,7 @@ export function AuthModal() {
 
     try {
       setPendingAction('send');
-      const res = await fetch(`${apiBaseUrl}/auth/otp/send`, {
+      const res = await fetch(`${apiBaseUrl}/auth/${phoneOtpPath}/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -384,7 +387,7 @@ export function AuthModal() {
     }
 
     const roleCheck = SelfSignupRoleSchema.safeParse(selectedRole);
-    if (!institutionSignIn && !roleCheck.success) {
+    if (!institutionSignIn && !adminSignIn && !roleCheck.success) {
       setErrorMessage(t('otpVerifyFailed'));
       return;
     }
@@ -399,10 +402,12 @@ export function AuthModal() {
       setPendingAction('verify');
 
       // 1. Verify OTP against NestJS backend
-      const path = institutionSignIn ? 'institution/otp/verify' : authChannel === 'email' ? 'email/verify-otp' : 'otp/verify';
-      const signup = { code, role: roleCheck.data ?? 'job_seeker', consentVersion: DPDP_CONSENT_VERSION };
+      const path = institutionSignIn ? 'institution/otp/verify' : authChannel === 'email' ? 'email/verify-otp' : `${phoneOtpPath}/verify`;
+      const verification = { code, consentVersion: DPDP_CONSENT_VERSION };
+      const signup = { ...verification, role: roleCheck.data ?? 'job_seeker' };
       const payload = institutionSignIn
-        ? { email: emailInput, code, consentVersion: DPDP_CONSENT_VERSION }
+        ? { email: emailInput, ...verification }
+        : adminSignIn ? { phone: normalizedPhone, ...verification }
         : buildVerifyPayload(authChannel === 'email'
           ? { channel: 'email', email: emailInput, ...signup }
           : { channel: 'phone', phone: normalizedPhone, ...signup });
@@ -439,7 +444,7 @@ export function AuthModal() {
 
       // 3. Hydrate server-verified user state and navigate to workspace
       const refreshedUser = await refreshSession();
-      closeAuthModal();
+      if (!adminSignIn) closeAuthModal();
 
       if (!refreshedUser?.requiresPhoneLink) {
         addToast({
@@ -456,17 +461,23 @@ export function AuthModal() {
     }
   };
 
+  const Heading = adminSignIn ? 'h1' : 'h2';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-dark/50 p-4 backdrop-blur-sm motion-safe:transition-opacity duration-200"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="jc-auth-modal-title"
-      aria-describedby="jc-auth-modal-desc"
+      className={adminSignIn
+        ? 'flex w-full justify-center'
+        : 'fixed inset-0 z-50 flex items-center justify-center bg-charcoal-dark/50 p-4 backdrop-blur-sm motion-safe:transition-opacity duration-200'}
+      role={adminSignIn ? undefined : 'dialog'}
+      aria-modal={adminSignIn ? undefined : true}
+      aria-labelledby={adminSignIn ? undefined : 'jc-auth-modal-title'}
+      aria-describedby={adminSignIn ? undefined : 'jc-auth-modal-desc'}
     >
       <div
         ref={modalRef}
-        className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 bg-white p-4 shadow-2xl sm:p-8"
+        className={`relative w-full max-w-md rounded-2xl border border-gray-200 bg-white p-4 sm:p-8 ${adminSignIn
+          ? 'shadow-sm'
+          : 'max-h-[92dvh] overflow-y-auto shadow-2xl'}`}
       >
         {/* Top Header */}
         <div className="flex items-start justify-between gap-4">
@@ -479,22 +490,23 @@ export function AuthModal() {
             </div>
             <div>
               <p className="mb-1 text-xs font-semibold text-gray-text">{t('verificationStep', { step: step === 'phone' ? 1 : 2 })}</p>
-              <h2
+              <Heading
                 id="jc-auth-modal-title"
                 className="text-xl font-semibold tracking-tight text-charcoal-dark"
               >
                 {step === 'phone'
-                  ? t(institutionSignIn ? 'signInTitle' : 'accountAccessTitle')
+                  ? t(adminSignIn ? 'adminSignInTitle' : institutionSignIn ? 'signInTitle' : 'accountAccessTitle')
                   : institutionSignIn ? t('institutionVerifyCode')
                   : t(authChannel === 'email' ? 'verifyEmailTitle' : 'verifyMobileTitle')}
-              </h2>
+              </Heading>
               <p
                 id="jc-auth-modal-desc"
                 className="mt-1 text-sm leading-relaxed text-gray-muted"
               >
                 {step === 'phone'
-                  ? institutionSignIn ? t('institutionSignInHelp') : t('passwordlessHelp')
+                  ? t(adminSignIn ? 'adminSignInHelp' : institutionSignIn ? 'institutionSignInHelp' : 'passwordlessHelp')
                   : institutionSignIn ? t('institutionCodeHelp')
+                  : adminSignIn ? t('adminCodeHelp')
                   : t('codeSentTo', {
                     destination: authChannel === 'email' ? emailInput : `+91 ${normalizedPhone.slice(0, 2)}•••••${normalizedPhone.slice(-3)}`,
                   })}
@@ -502,19 +514,19 @@ export function AuthModal() {
             </div>
           </div>
 
-          <button
+          {!adminSignIn && <button
             type="button"
             onClick={closeAuthModal}
             aria-label={t('closeSignIn')}
             className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-gray-muted motion-safe:transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
           >
             <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          </button>}
         </div>
 
         {step === 'phone' && (
           <>
-            <div
+            {!adminSignIn && <div
               role="radiogroup"
               aria-label={t('chooseRole')}
               className="mt-6 grid grid-cols-3 gap-2"
@@ -544,7 +556,7 @@ export function AuthModal() {
                   <span>{t(label)}</span>
                 </button>
               ))}
-            </div>
+            </div>}
             {institutionSignIn && <p className="mt-3 text-center text-xs text-gray-muted">
               <a
                 href={`${locale === 'hi' ? '/hi' : ''}/institutions/register`}
@@ -556,7 +568,7 @@ export function AuthModal() {
             </p>}
 
             {/* Google OAuth Button */}
-            {!institutionSignIn && process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN === 'true' && (
+            {!institutionSignIn && !adminSignIn && process.env.NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN === 'true' && (
             <div className="mt-4">
               <button
                 type="button"
@@ -592,7 +604,7 @@ export function AuthModal() {
               </div>
               </div>
             )}
-            {!institutionSignIn && <div className="mt-4">
+            {!institutionSignIn && !adminSignIn && <div className="mt-4">
               {/* Channel Switcher: Mobile vs Email */}
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-gray-light bg-gray-soft p-1">
                 <button

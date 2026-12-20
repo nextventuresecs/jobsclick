@@ -176,6 +176,10 @@ export const VerifyOtpSchema = z
   })
   .strict();
 
+export const SendAdminOtpSchema = SendOtpSchema.strict();
+export const VerifyAdminOtpSchema = VerifyOtpSchema.pick({ phone: true, code: true, consentVersion: true });
+export type VerifyAdminOtpInput = z.infer<typeof VerifyAdminOtpSchema>;
+
 export const EmailAddressSchema = z
   .string()
   .trim()
@@ -214,6 +218,7 @@ export const verifyEmailSchema = z.object({
 
 export const OTP_TURNSTILE_ACTIONS = {
   phoneOtp: 'phone_otp',
+  adminOtp: 'admin_otp',
   emailOtp: 'email_otp',
   institutionOtp: 'institution_otp',
   institutionRegistrationEmail: 'institution_register_email',
