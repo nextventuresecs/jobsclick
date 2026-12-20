@@ -36,16 +36,17 @@ import {
 
 interface InstitutionCmsEditorProps {
   readonly institutionId: string;
+  readonly initialSection?: 'courses' | 'inquiries';
 }
 
-export function InstitutionCmsEditor({ institutionId }: InstitutionCmsEditorProps) {
+export function InstitutionCmsEditor({ institutionId, initialSection = 'courses' }: InstitutionCmsEditorProps) {
   const t = useTranslations('InstitutionWorkspace');
   const { addToast, isAuthenticated } = useApp();
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
   const [activeSubTab, setActiveSubTab] = useState<
     'courses' | 'subjects' | 'fees' | 'departments' | 'faculty' | 'paste-ai' | 'inquiries'
-  >('courses');
+  >(initialSection);
 
   const [courses, setCourses] = useState<CourseItem[]>([
     {

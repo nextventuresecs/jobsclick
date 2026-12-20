@@ -8,6 +8,7 @@ import { JobsClickLogo, Button } from '@indian-job-portal/ui';
 import { Menu, X, ShieldCheck, Briefcase, LayoutDashboard, LogOut } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { LanguageSwitcher } from '../language-switcher';
+import { WorkspaceAccountMenu } from './WorkspaceAccountMenu';
 import type { ClientRole } from '@indian-job-portal/validation';
 
 interface NavbarProps {
@@ -67,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
 
   const isActive = (path: string) => {
     const localPath = pathname.replace(/^\/hi(?=\/|$)/, '') || '/';
-    return localPath === path || localPath.startsWith(`${path}/`);
+    return localPath === path || (path !== '/workspace' && localPath.startsWith(`${path}/`));
   };
   const localHref = (path: string) => (locale === 'hi' ? '/hi' + (path === '/' ? '' : path) : path);
 
@@ -103,7 +104,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
             className={'flex min-h-12 shrink-0 items-center rounded-md text-left ' + focusRing}
             aria-label={t('home')}
           >
-            <JobsClickLogo variant="full" size="sm" className="sm:[&_svg]:h-9" />
+            <JobsClickLogo variant="full" size="sm" className={workspace ? '[&_svg]:h-5 sm:[&_svg]:h-9' : 'sm:[&_svg]:h-9'} />
           </Link>
 
           {/* Zone 2: Navigation Links */}
@@ -138,9 +139,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
               </div>
             )}
 
-            {app?.isAuthenticated ? (
+            {app?.isAuthenticated && !workspace ? (
               <div className="flex items-center gap-2">
-                {!workspace && <Link
+                <Link
                   href={localHref('/workspace')}
                   className={
                     'inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-charcoal-dark px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-charcoal ' +
@@ -149,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
                 >
                   <LayoutDashboard aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>{t('myWorkspace')}</span>
-                </Link>}
+                </Link>
                 <details className="relative">
                   <summary
                     className={'grid size-11 cursor-pointer list-none place-items-center rounded-lg text-gray-muted hover:bg-gray-soft hover:text-error ' + focusRing}
@@ -206,6 +207,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
 
           <div className="flex shrink-0 items-center gap-1">
             <LanguageSwitcher />
+            {workspace && app?.isAuthenticated && (
+              <WorkspaceAccountMenu
+                settingsHref={localHref('/workspace/settings')}
+                settingsCurrent={isActive('/workspace/settings')}
+                busy={signingOutAll}
+                onSignOut={() => app.logout()}
+                onSignOutAll={handleSignOutAll}
+              />
+            )}
             <button
               ref={mobileMenuButton}
               type="button"
@@ -268,8 +278,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
               );
             })}
 
-            {(app?.isAuthenticated || !workspace) && <div className="flex flex-col gap-2.5 border-t border-surface-border pt-3">
-              {!workspace && app?.isAuthenticated && app?.currentUserRole && (
+            {!workspace && <div className="flex flex-col gap-2.5 border-t border-surface-border pt-3">
+              {app?.isAuthenticated && app?.currentUserRole && (
                 <div className="w-full rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-center text-xs font-semibold text-orange-950">
                   {tRoles(ROLE_LABEL_KEYS[app.currentUserRole])}
                 </div>
@@ -277,7 +287,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
 
               {app?.isAuthenticated ? (
                 <div className="grid grid-cols-2 gap-2.5">
-                  {!workspace && <Link
+                  <Link
                     href={localHref('/workspace')}
                     onClick={() => setMobileMenuOpen(false)}
                     className={
@@ -286,7 +296,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
                     }
                   >
                     {t('myWorkspace')}
-                  </Link>}
+                  </Link>
                   <button
                     type="button"
                     disabled={signingOutAll}
@@ -295,7 +305,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
                       app.logout();
                     }}
                     className={
-                      (workspace ? 'col-span-2 ' : '') +
                       'flex min-h-12 items-center justify-center rounded-xl bg-red-50 px-3 py-2.5 text-center text-sm font-semibold text-error ' +
                       focusRing
                     }
