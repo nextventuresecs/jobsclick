@@ -18,8 +18,10 @@ import type { FastifyRequest } from 'fastify';
 import { getClientIp } from '../common/ip-normalizer.js';
 import {
   SendOtpSchema,
+  SendAdminOtpSchema,
   SendInstitutionOtpSchema,
   VerifyOtpSchema,
+  VerifyAdminOtpSchema,
   VerifyInstitutionOtpSchema,
   AddEmailSchema,
   SendEmailOtpSchema,
@@ -61,6 +63,24 @@ export class AuthController {
       throw new BadRequestException(parsed.error.flatten());
     }
     return this.authService.verifyOtp(parsed.data, clientIp);
+  }
+
+  @Public()
+  @Post('admin/otp/send')
+  @HttpCode(HttpStatus.OK)
+  async sendAdminOtp(@Body() rawBody: unknown, @Req() req: FastifyRequest) {
+    const parsed = SendAdminOtpSchema.safeParse(rawBody);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.authService.sendAdminOtp(parsed.data, getClientIp(req));
+  }
+
+  @Public()
+  @Post('admin/otp/verify')
+  @HttpCode(HttpStatus.OK)
+  async verifyAdminOtp(@Body() rawBody: unknown, @Req() req: FastifyRequest) {
+    const parsed = VerifyAdminOtpSchema.safeParse(rawBody);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.authService.verifyAdminOtp(parsed.data, getClientIp(req));
   }
 
   @Public()
