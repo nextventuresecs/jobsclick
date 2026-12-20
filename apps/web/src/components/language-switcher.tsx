@@ -19,7 +19,10 @@ export function LanguageSwitcher({ className = '' }: { className?: string }) {
     document.cookie = `NEXT_LOCALE=${newLocale}; path=/; max-age=31536000; SameSite=Lax`;
     startTransition(() => {
       if (target === pathname) router.refresh();
-      else router.push(target + search + hash);
+      else {
+        router.push(target + search + hash);
+        router.refresh();
+      }
     });
   };
 

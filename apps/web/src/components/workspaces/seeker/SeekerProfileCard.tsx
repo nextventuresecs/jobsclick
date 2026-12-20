@@ -42,7 +42,7 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div>
             <span className="text-gray-500">{t('labelFullName')}</span>
-            <p className="font-bold text-gray-900 mt-0.5 text-sm">{profile.name}</p>
+            <p className="font-bold text-gray-900 mt-0.5 text-sm">{profile.name || t('notProvided')}</p>
           </div>
           <div>
             <span className="text-gray-500">{t('labelCandidateType')}</span>
@@ -52,7 +52,7 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
           </div>
           <div>
             <span className="text-gray-500">{t('labelGenderDob')}</span>
-            <p className="font-bold text-gray-900 mt-0.5">{profile.gender} • {profile.dob}</p>
+            <p className="font-bold text-gray-900 mt-0.5">{[profile.gender && t(`gender${profile.gender}`), profile.dob].filter(Boolean).join(' • ') || t('notProvided')}</p>
           </div>
           <div>
             <span className="text-gray-500">{t('labelCurrentRole')}</span>
@@ -61,7 +61,7 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
           <div>
             <span className="text-gray-500">{t('labelLocation')}</span>
             <p className="font-bold text-gray-900 mt-0.5">
-              {profile.city}, {profile.district}, {profile.state} ({profile.pincode})
+              {[...new Set([profile.city, profile.district, profile.state, profile.pincode].filter(Boolean))].join(', ') || t('notProvided')}
             </p>
           </div>
           <div>
@@ -94,7 +94,7 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                    <span>Unverified</span>
+                    <span>{t('unverified')}</span>
                   </span>
                 )
               )}
@@ -107,11 +107,9 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
           </div>
           <div>
             <span className="text-gray-500">{t('labelDpdpConsent')}</span>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span className="font-bold text-emerald-700">{t('consentActive')}</span>
-            </div>
-            <p className="text-[10px] text-gray-400 mt-0.5">{t('dpdpGuidelines')}</p>
+            {profile.dpdpConsentGiven ? (
+              <p className="font-bold text-emerald-700">{t('consentActive')}</p>
+            ) : <p>{t('consentMissing')}</p>}
           </div>
         </div>
       </div>
@@ -125,16 +123,16 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div>
             <span className="text-gray-500">{t('labelHighestQual')}</span>
-            <p className="font-bold text-gray-900 mt-0.5">{profile.qualification}</p>
+            <p className="font-bold text-gray-900 mt-0.5">{profile.qualification || t('notProvided')}</p>
           </div>
           <div>
             <span className="text-gray-500">{t('labelTrainingInstitute')}</span>
-            <p className="font-bold text-gray-900 mt-0.5">{profile.institution}</p>
+            <p className="font-bold text-gray-900 mt-0.5">{profile.institution || t('notProvided')}</p>
           </div>
           <div>
             <span className="text-gray-500">{t('labelPassingYear')}</span>
             <p className="font-bold text-gray-900 mt-0.5">
-              Batch of {profile.graduationYear} • {profile.experienceYears} {t('yearsExp')}
+              {profile.graduationYear || t('notProvided')}
             </p>
           </div>
         </div>
@@ -150,6 +148,7 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
           <div>
             <span className="text-xs font-semibold text-gray-500 block mb-1.5">{t('labelTradeSkills')}:</span>
             <div className="flex flex-wrap gap-2">
+              {!profile.skills.length && t('notProvided')}
               {profile.skills.map((s, idx) => (
                 <span key={idx} className="px-3 py-1 bg-orange-50 text-orange-800 text-xs font-semibold rounded-lg border border-orange-200">
                   {s}
@@ -159,12 +158,12 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
           </div>
           <div className="pt-2 text-xs">
             <span className="text-gray-500 font-semibold">{t('labelLanguages')}:</span>
-            <span className="font-bold text-gray-800 ml-2">{profile.languages.join(', ')}</span>
+            <span className="font-bold text-gray-800 ml-2">{profile.languages.join(', ') || t('notProvided')}</span>
           </div>
           <div className="pt-2 text-xs">
             <span className="text-gray-500 font-semibold">{t('secBio')}:</span>
             <p className="text-gray-700 mt-1 leading-relaxed bg-gray-50 p-4 rounded-xl border border-gray-200">
-              {profile.bio}
+              {profile.bio || t('notProvided')}
             </p>
           </div>
         </div>
@@ -179,14 +178,14 @@ export function SeekerProfileCard({ profile, onEdit }: SeekerProfileCardProps) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div>
             <span className="text-gray-500">{t('preferredLocationsHeading')}</span>
-            <p className="font-bold text-gray-900 mt-0.5">{profile.preferredLocations.join(', ')}</p>
+            <p className="font-bold text-gray-900 mt-0.5">{profile.preferredLocations.join(', ') || t('notProvided')}</p>
           </div>
           <div>
             <span className="text-gray-500">{t('labelRelocate')}</span>
             <p className="font-bold text-gray-900 mt-0.5">{profile.willingToRelocate ? t('yes') : t('no')}</p>
           </div>
           <div>
-            <span className="text-gray-500">{t('hardInvariant1Notice')}</span>
+
             <div className="flex items-center gap-1 mt-0.5 text-emerald-700 font-semibold">
               <Lock className="w-3.5 h-3.5 text-emerald-600" />
               <span>{t('hardInvariant1Notice')}</span>

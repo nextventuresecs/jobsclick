@@ -46,10 +46,10 @@ export function SeekerApplicationsList({ myApplications }: SeekerApplicationsLis
             >
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
-                  <h3 className="text-base font-bold text-charcoal-dark">{app.jobTitle}</h3>
+                  <h3 className="text-base font-bold text-charcoal-dark">{app.jobTitle || t('jobUnavailable')}</h3>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-text">
                     <Building2 className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
-                    <span className="font-semibold">{app.companyName}</span>
+                    <span className="font-semibold">{app.companyName || t('notProvided')}</span>
                     <span aria-hidden="true">•</span>
                     <span className="text-gray-muted">{t('appliedOn')} {app.appliedDate}</span>
                   </p>

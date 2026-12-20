@@ -22,6 +22,7 @@ import {
 
 interface SeekerOverviewTabProps {
   readonly myApplications: readonly ApplicationData[];
+  readonly recommendationsFailed?: boolean;
   readonly recommendedJobs: readonly JobItem[];
   readonly onNavigateToApplications: () => void;
   readonly isSponsored?: boolean;
@@ -32,6 +33,7 @@ interface SeekerOverviewTabProps {
 export function SeekerOverviewTab({
   myApplications,
   recommendedJobs,
+  recommendationsFailed,
   onNavigateToApplications,
   isSponsored = false,
   sponsoredByInstitution = null,
@@ -46,7 +48,18 @@ export function SeekerOverviewTab({
     (a) => a.status === 'shortlisted' || a.status === 'under_review'
   ).length;
 
-  const freeAppsExhausted = !isSponsored && myApplications.length >= 10 && (balance ?? 0) <= 0;
+  const [checkoutAvailable, setCheckoutAvailable] = useState(false);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/wallet/packs', { cache: 'no-store', signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(packs => {
+        if (!controller.signal.aborted) setCheckoutAvailable(Array.isArray(packs) && packs.length > 0);
+      })
+      .catch(() => { /* Keep checkout hidden when availability is unknown. */ });
+    return () => controller.abort();
+  }, []);
+  const freeAppsExhausted = checkoutAvailable && !isSponsored && myApplications.length >= 10 && balance === 0;
   const formattedExpiry = sponsorshipExpiresAt
     ? new Date(sponsorshipExpiresAt).toLocaleDateString()
     : null;
@@ -107,7 +120,7 @@ export function SeekerOverviewTab({
       )}
 
       {/* Quick Metrics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={checkoutAvailable ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" : "grid grid-cols-1 gap-4 sm:grid-cols-3"}>
         <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
           <span className="text-xs font-semibold text-gray-muted">{t('statActiveApplications')}</span>
           <p className="mt-1.5 text-2xl font-bold text-charcoal-dark">{myApplications.length}</p>
@@ -126,13 +139,13 @@ export function SeekerOverviewTab({
           </div>
           <p className="mt-1 text-xs text-gray-muted">{t('statPrivacyStatusDesc')}</p>
         </div>
-        <div className="flex flex-col justify-between rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+        {checkoutAvailable && <div className="flex flex-col justify-between rounded-2xl border border-surface-border bg-white p-5 shadow-card">
           <div>
             <span className="text-xs font-semibold text-gray-muted">{tWallet('currentBalance')}</span>
             <div className="mt-1.5 flex items-center gap-2">
               <CreditCard className="h-5 w-5 text-sky-600" aria-hidden="true" />
               <p className="text-2xl font-bold text-sky-700">
-                {isBalanceLoading ? '...' : `${balance ?? 0}`}
+                {isBalanceLoading ? '...' : `${balance ?? '—'}`}
               </p>
             </div>
             {isSponsored && (
@@ -150,7 +163,7 @@ export function SeekerOverviewTab({
               + {tWallet('rechargeButton')}
             </button>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Active Applications preview */}
@@ -178,10 +191,10 @@ export function SeekerOverviewTab({
                 className="flex flex-col justify-between gap-3 rounded-xl border border-gray-light/70 bg-gray-surface/70 p-4 transition-colors duration-150 hover:bg-gray-surface sm:flex-row sm:items-center"
               >
                 <div>
-                  <h3 className="text-sm font-bold text-charcoal-dark">{app.jobTitle}</h3>
+                  <h3 className="text-sm font-bold text-charcoal-dark">{app.jobTitle || t('jobUnavailable')}</h3>
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-muted">
                     <Building2 className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
-                    <span>{app.companyName}</span>
+                    <span>{app.companyName || t('notProvided')}</span>
                     <span aria-hidden="true">•</span>
                     <span>{t('appliedOn')} {app.appliedDate}</span>
                   </p>
@@ -219,14 +232,7 @@ export function SeekerOverviewTab({
 
         {recommendedJobs.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface py-8 text-center">
-            <p className="text-sm font-medium text-gray-muted">{t('emptyFeaturedDesc')}</p>
-            <Link
-              href="/jobs"
-              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-orange hover:underline"
-            >
-              <span>{t('browseAllJobs')}</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <p className="text-sm font-medium text-gray-muted">{t(recommendationsFailed ? 'jobsFailed' : 'emptyFeaturedDesc')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -263,11 +269,11 @@ export function SeekerOverviewTab({
         )}
       </div>
 
-      <RechargeModal
+      {checkoutAvailable && <RechargeModal
         isOpen={isRechargeOpen}
         onClose={() => setIsRechargeOpen(false)}
         currentBalance={balance ?? 0}
-      />
+      />}
     </div>
   );
 }

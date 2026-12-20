@@ -25,6 +25,7 @@ export function SeekerKycAndEduFields({ formData, updateField }: SeekerKycAndEdu
             <input
               type="checkbox"
               id="dpdp-consent-checkbox"
+              required={Boolean(formData.formAadhaarLastFour || formData.formApaarId)}
               checked={formData.formDpdpConsent}
               onChange={(e) => updateField('formDpdpConsent', e.target.checked)}
               className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-brand-orange focus:ring-brand-orange"
@@ -45,6 +46,7 @@ export function SeekerKycAndEduFields({ formData, updateField }: SeekerKycAndEdu
               inputMode="numeric"
               type="text"
               maxLength={4}
+              pattern="[0-9]{4}"
               value={formData.formAadhaarLastFour}
               onChange={(e) => updateField('formAadhaarLastFour', e.target.value.replace(/\D/g, ''))}
               className="min-h-12 w-full px-3 py-2 text-base font-mono rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"

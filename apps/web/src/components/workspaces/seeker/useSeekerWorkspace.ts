@@ -19,7 +19,7 @@ const defaultEmptySeekerProfile: SeekerProfileData = {
   phone: '',
   email: '',
   seekerType: 'individual',
-  gender: 'Male',
+  gender: '',
   dob: '',
   address: '',
   city: '',
@@ -50,7 +50,6 @@ export function useSeekerWorkspace() {
   const [profile, setProfile] = useState<SeekerProfileData>(defaultEmptySeekerProfile);
   const [applications, setApplications] = useState<readonly ApplicationData[]>([]);
   const [recommendedJobs, setRecommendedJobs] = useState<readonly JobItem[]>([]);
-  const [creditsBalance, setCreditsBalance] = useState<number | null>(null);
   const [isOnboardingComplete, setIsOnboardingComplete] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -58,6 +57,9 @@ export function useSeekerWorkspace() {
   const { formData, updateField, syncFromProfile, resetFromProfile } = useSeekerProfileFormState(profile);
 
   const myApplications = applications;
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'failed' | 'ready'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [recommendationsFailed, setRecommendationsFailed] = useState(false);
 
   // Mount effect to fetch remote profile, applications, credit balance, & live recommendations
   useEffect(() => {
@@ -71,21 +73,27 @@ export function useSeekerWorkspace() {
       process.env.API_URL ||
       'http://localhost:3001';
     const userId = user.id;
+    setLoadStatus('loading');
+    setRecommendationsFailed(false);
 
     const loadRecommendations = (category?: string) => {
       const categoryParam = category ? `?category=${encodeURIComponent(category)}` : '';
       fetch(`${apiUrl}/jobs${categoryParam}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((jobsData) => {
-          if (!isMounted || !jobsData?.jobs) return;
+          if (!isMounted) return;
+          if (!Array.isArray(jobsData?.jobs)) throw new Error('JOBS_UNAVAILABLE');
           const mapped = jobsData.jobs.map((j: ApiJobPayload) => mapApiJobToJobItem(j));
           setRecommendedJobs(mapped.slice(0, 3));
         })
-        .catch(() => {});
+        .catch(() => { if (isMounted) setRecommendationsFailed(true); });
     };
 
     // 1. Fetch Seeker Profile & trigger recommendations
-    fetchSeekerProfile(apiUrl, '', userId).then((data) => {
+    Promise.all([
+      fetchSeekerProfile(apiUrl, '', userId),
+      fetchSeekerApplications(apiUrl, '', userId),
+    ]).then(([data, mappedApps]) => {
       if (!isMounted) return;
       if (data) {
         setProfile((prev) => ({
@@ -104,30 +112,16 @@ export function useSeekerWorkspace() {
       } else {
         loadRecommendations();
       }
-    });
-
-    // 2. Fetch Seeker Applications
-    fetchSeekerApplications(apiUrl, '', userId).then((mappedApps) => {
-      if (!isMounted) return;
       setApplications(mappedApps);
+      setLoadStatus('ready');
+    }).catch(() => {
+      if (isMounted) setLoadStatus('failed');
     });
-
-    // 3. Fetch Credit Ledger Balance via BFF
-    fetch('/api/wallet/balance', {
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((balanceData) => {
-        if (!isMounted || balanceData?.balance === undefined) return;
-        setCreditsBalance(balanceData.balance);
-      })
-      .catch(() => {});
 
     return () => {
       isMounted = false;
     };
-  }, [user?.id]);
+  }, [user?.id, attempt]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,11 +131,11 @@ export function useSeekerWorkspace() {
     const locationsArray = formData.formLocationsInput.split(',').map((loc) => loc.trim()).filter(Boolean);
 
     const validationResult = jobSeekerProfileSchema.safeParse({
-      fullName: formData.formName,
+      fullName: formData.formName.trim(),
       seekerType: formData.formSeekerType,
-      gender: formData.formGender,
-      dob: formData.formDob,
-      city: formData.formCity,
+      gender: formData.formGender || undefined,
+      dob: formData.formDob || undefined,
+      city: formData.formCity.trim(),
       district: formData.formDistrict,
       state: formData.formState,
       stateCode: formData.formStateCode,
@@ -154,7 +148,7 @@ export function useSeekerWorkspace() {
       currentRole: formData.formCurrentRole,
       skills: skillsArray,
       languages: languagesArray,
-      preferredCategories: profile.preferredCategories,
+      preferredCategories: formData.formCategories ?? profile.preferredCategories,
       preferredLocations: locationsArray,
       willingToRelocate: formData.formWillingToRelocate,
       bio: formData.formBio,
@@ -164,16 +158,16 @@ export function useSeekerWorkspace() {
     });
 
     if (!validationResult.success) {
-      const err = validationResult.error.issues[0]?.message || t('toastValidationError');
-      addToast({ type: 'error', title: t('toastValidationError'), message: err });
+      const err = t(validationResult.error.issues[0]?.path[0] === 'dpdpConsentGiven' ? 'checkIdentity' : 'checkFields');
+      addToast({ type: 'error', title: t('toastValidationError'), description: err });
       return;
     }
 
     if (!user?.id) {
       addToast({
         type: 'error',
-        title: 'Authentication Required',
-        message: 'You must be logged in to save your profile.',
+        title: t('loadFailed'),
+        description: t('signInAgain'),
       });
       return;
     }
@@ -186,16 +180,16 @@ export function useSeekerWorkspace() {
 
     try {
       const saveResult = await saveSeekerProfile(apiUrl, '', userId, validationResult.data);
-      const completeness = saveResult.completenessScore ?? 100;
+      const completeness = saveResult.completenessScore ?? profile.completionPercentage;
 
       setProfile((prev) => ({
         ...prev,
-        name: formData.formName,
+        name: validationResult.data.fullName,
         seekerType: formData.formSeekerType,
         gender: formData.formGender,
         dob: formData.formDob,
         address: formData.formAddress,
-        city: formData.formCity,
+        city: validationResult.data.city,
         district: formData.formDistrict,
         state: formData.formState,
         stateCode: formData.formStateCode,
@@ -206,9 +200,10 @@ export function useSeekerWorkspace() {
         graduationYear: formData.formGraduationYear,
         experienceYears: Number(formData.formExperienceYears),
         currentRole: formData.formCurrentRole,
-        skills: skillsArray.length > 0 ? skillsArray : prev.skills,
-        languages: languagesArray.length > 0 ? languagesArray : prev.languages,
-        preferredLocations: locationsArray.length > 0 ? locationsArray : prev.preferredLocations,
+        preferredCategories: validationResult.data.preferredCategories,
+        skills: skillsArray,
+        languages: languagesArray,
+        preferredLocations: locationsArray,
         willingToRelocate: formData.formWillingToRelocate,
         bio: formData.formBio,
         aadhaarLastFour: formData.formAadhaarLastFour,
@@ -220,17 +215,18 @@ export function useSeekerWorkspace() {
       }));
 
       setIsOnboardingComplete(true);
+      setAttempt(n => n + 1);
       setIsEditing(false);
       addToast({
         type: 'success',
         title: t('toastProfileSaved'),
-        message: t('toastProfileSavedDesc'),
+        description: t('toastProfileSavedDesc'),
       });
-    } catch (err) {
+    } catch {
       addToast({
         type: 'error',
-        title: 'Failed to Save Profile',
-        message: err instanceof Error ? err.message : 'Unable to save profile.',
+        title: t('saveFailed'),
+        description: t('retry'),
       });
     }
   };
@@ -243,13 +239,13 @@ export function useSeekerWorkspace() {
     if (!user?.id || isDownloadingPdf) return;
 
     setIsDownloadingPdf(true);
-    addToast({ type: 'info', title: t('downloadPdf'), message: t('resumePreparing') });
+    addToast({ type: 'info', title: t('downloadPdf'), description: t('resumePreparing') });
     try {
       await downloadSeekerPdfApi(profile.name);
-      addToast({ type: 'success', title: t('downloadPdf'), message: t('resumeReady') });
+      addToast({ type: 'success', title: t('downloadPdf'), description: t('resumeReady') });
     } catch (error) {
       const pending = error instanceof Error && error.message === 'RESUME_PENDING';
-      addToast({ type: 'error', title: t('downloadPdf'), message: t(pending ? 'resumePending' : 'resumeUnavailable') });
+      addToast({ type: 'error', title: t('downloadPdf'), description: t(pending ? 'resumePending' : 'resumeUnavailable') });
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -261,12 +257,14 @@ export function useSeekerWorkspace() {
   };
 
   return {
+    loadStatus,
+    retry: () => setAttempt(n => n + 1),
+    recommendationsFailed,
     activeTab,
     setActiveTab,
     profile,
     myApplications,
     recommendedJobs,
-    creditsBalance,
     isOnboardingComplete,
     isEditing,
     setIsEditing,

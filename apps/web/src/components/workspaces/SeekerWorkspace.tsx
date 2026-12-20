@@ -17,6 +17,7 @@ import {
 export function SeekerWorkspace() {
   const t = useTranslations('SeekerWorkspace');
   const {
+    loadStatus, retry, recommendationsFailed,
     activeTab,
     setActiveTab,
     profile,
@@ -33,6 +34,14 @@ export function SeekerWorkspace() {
     handleDownloadPdf,
     isDownloadingPdf,
   } = useSeekerWorkspace();
+
+  if (loadStatus === 'loading') return <p role="status">{t('loading')}</p>;
+  if (loadStatus === 'failed') return (
+    <div role="alert" className="rounded-xl bg-white p-6">
+      <p>{t('loadFailed')}</p>
+      <button className="min-h-12 font-semibold underline" onClick={retry}>{t('retry')}</button>
+    </div>
+  );
 
   return (
     <div className="space-y-8">
@@ -63,6 +72,7 @@ export function SeekerWorkspace() {
         <SeekerOverviewTab
           myApplications={myApplications}
           recommendedJobs={recommendedJobs}
+          recommendationsFailed={recommendationsFailed}
           onNavigateToApplications={() => setActiveTab('applications')}
           isSponsored={profile.isSponsored}
           sponsoredByInstitution={profile.sponsoredByInstitution ?? profile.enrolledViaInstitution ?? null}
@@ -78,7 +88,9 @@ export function SeekerWorkspace() {
       {/* TAB 3: PROFILE & ONBOARDING KYC */}
       {activeTab === 'profile' && (
         <div className="space-y-6">
-          {!isEditing ? (
+          {!isEditing && !profile.name ? (
+            <button className="min-h-12 font-semibold underline" onClick={() => setIsEditing(true)}>{t('emptyProfile')}</button>
+          ) : !isEditing ? (
             <SeekerProfileCard
               profile={profile}
               onEdit={() => setIsEditing(true)}
@@ -89,15 +101,16 @@ export function SeekerWorkspace() {
               updateField={updateField}
               onSubmit={handleSaveProfile}
               onCancel={handleCancelEdit}
-              onDownloadPdf={handleDownloadPdf}
-              isDownloadingPdf={isDownloadingPdf}
             />
           )}
         </div>
       )}
 
       {/* TAB 4: CV PREVIEW & PRINT */}
-      {activeTab === 'cv-preview' && (
+      {activeTab === 'cv-preview' && !profile.name && (
+        <button className="min-h-12 font-semibold underline" onClick={() => { setActiveTab('profile'); setIsEditing(true); }}>{t('createCv')}</button>
+      )}
+      {activeTab === 'cv-preview' && profile.name && (
         <SeekerDigitalCvPreview
           profile={profile}
           onPrint={handlePrint}

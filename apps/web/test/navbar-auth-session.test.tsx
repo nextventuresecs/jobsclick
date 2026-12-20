@@ -23,10 +23,10 @@ vi.mock('react', async (importOriginal) => ({
   ...await importOriginal<typeof React>(),
   useTransition: () => [false, (callback: () => void) => callback()],
 }));
-const navigation = vi.hoisted(() => ({ path: '/', push: vi.fn() }));
+const navigation = vi.hoisted(() => ({ path: '/', push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.path,
-  useRouter: () => ({ push: navigation.push }),
+  useRouter: () => ({ push: navigation.push, refresh: navigation.refresh }),
 }));
 
 function findAction(node: React.ReactNode, label: string): (() => Promise<void>) | undefined {
@@ -115,6 +115,7 @@ describe('AUTH-06 navigation', () => {
       </NextIntlClientProvider>,
     );
     await switchLanguage!();
+    expect(navigation.refresh).toHaveBeenCalled();
     expect(navigation.push).toHaveBeenCalledWith('/hi/jobs?city=Pune&minPay=20000#job-results');
   });
 

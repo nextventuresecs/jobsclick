@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Button, CATEGORY_CONFIGS, getCategoryCardBorderClass } from '@indian-job-portal/ui';
-import { employmentTypeSchema, type EmploymentType } from '@indian-job-portal/validation';
+import { experienceLevelSchema, postedDaysSchema, employmentTypeSchema, type EmploymentType } from '@indian-job-portal/validation';
 import {
   ArrowRight,
   Briefcase,
@@ -38,20 +38,20 @@ const CATEGORIES = [
 type CoreCategory = (typeof CATEGORIES)[number];
 
 const EXTENDED_SECTORS = {
-  finance_banking: { label: 'Banking, Finance & Insurance', parent: 'sales_operations' },
-  accounting_audit: { label: 'Accounting, Audit & Taxation', parent: 'sales_operations' },
-  hr_admin: { label: 'Human Resources & Administration', parent: 'sales_operations' },
-  bpo_support: { label: 'BPO, Call Centre & Customer Support', parent: 'sales_operations' },
-  retail_ecommerce: { label: 'Retail, Store Ops & E-Commerce', parent: 'sales_operations' },
-  construction_infra: { label: 'Construction, Civil & Real Estate', parent: 'manufacturing' },
-  automotive_ev: { label: 'Automotive, EV & Maintenance', parent: 'manufacturing' },
-  telecom_networking: { label: 'Telecom, Hardware & Networking', parent: 'technology' },
-  education_training: { label: 'Education, Training & EdTech', parent: 'creative_services' },
-  media_marketing: { label: 'Digital Marketing, Media & PR', parent: 'creative_services' },
-  hospitality_travel: { label: 'Hospitality, Food & Travel', parent: 'healthcare_services' },
-  pharma_biotech: { label: 'Pharma, Biotech & Diagnostics', parent: 'healthcare_services' },
-  agriculture_agritech: { label: 'Agriculture, Dairy & AgriTech', parent: 'logistics_supply' },
-} as const satisfies Record<string, { readonly label: string; readonly parent: CoreCategory }>;
+  finance_banking: { parent: 'sales_operations' },
+  accounting_audit: { parent: 'sales_operations' },
+  hr_admin: { parent: 'sales_operations' },
+  bpo_support: { parent: 'sales_operations' },
+  retail_ecommerce: { parent: 'sales_operations' },
+  construction_infra: { parent: 'manufacturing' },
+  automotive_ev: { parent: 'manufacturing' },
+  telecom_networking: { parent: 'technology' },
+  education_training: { parent: 'creative_services' },
+  media_marketing: { parent: 'creative_services' },
+  hospitality_travel: { parent: 'healthcare_services' },
+  pharma_biotech: { parent: 'healthcare_services' },
+  agriculture_agritech: { parent: 'logistics_supply' },
+} as const satisfies Record<string, { readonly parent: CoreCategory }>;
 
 type ExtendedSectorKey = keyof typeof EXTENDED_SECTORS;
 
@@ -102,39 +102,47 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
       : '';
   const type = employmentTypeSchema.safeParse(param(resolvedSearchParams?.employmentType));
   const employmentType = type.success ? type.data : '';
+  const experienceLevel = experienceLevelSchema.safeParse(param(resolvedSearchParams?.experienceLevel)).data ?? '';
+  const postedDays = postedDaysSchema.safeParse(param(resolvedSearchParams?.postedDays)).data ?? '';
+  const extraFilters = [
+    { name: 'experienceLevel', label: t('experienceFilter'), selected: experienceLevel,
+      options: experienceLevelSchema.options.map((value, index) => ({ value, label: t('exp' + index) })) },
+    { name: 'postedDays', label: t('dateFilter'), selected: postedDays,
+      options: postedDaysSchema.options.map(value => ({ value, label: t('days' + value) })) },
+  ];
   const rawPay = Number(param(resolvedSearchParams?.minPay));
   const minPay = Number.isFinite(rawPay) && rawPay > 0 ? rawPay : 0;
   const page = Number(param(resolvedSearchParams?.page));
   const pageNumber = Number.isSafeInteger(page) && page > 1 && page <= 10000 ? page : 1;
   const offset = (pageNumber - 1) * PAGE_SIZE;
-  const filters = { keyword, city, category, employmentType, minPay: minPay ? String(minPay) : '' };
+  const filters = { keyword, city, category, employmentType, experienceLevel, postedDays, minPay: minPay ? String(minPay) : '' };
   const active = Object.values(filters).some(Boolean);
   const sectorGroups: readonly SectorGroup[] = [
     {
-      label: 'Core MSME & Tech Sectors',
+      label: t('sectorGroup13'),
       options: CATEGORIES.map((key) => ({ value: key, label: categoryT(key) })),
     },
     {
-      label: 'Banking, Corporate & Support',
+      label: t('sectorGroup14'),
       options: [
-        { value: 'finance_banking', label: EXTENDED_SECTORS.finance_banking.label },
-        { value: 'accounting_audit', label: EXTENDED_SECTORS.accounting_audit.label },
-        { value: 'hr_admin', label: EXTENDED_SECTORS.hr_admin.label },
-        { value: 'bpo_support', label: EXTENDED_SECTORS.bpo_support.label },
-        { value: 'retail_ecommerce', label: EXTENDED_SECTORS.retail_ecommerce.label },
+        { value: 'finance_banking', label: t('finance_banking') },
+        { value: 'accounting_audit', label: t('accounting_audit') },
+        { value: 'hr_admin', label: t('hr_admin') },
+        { value: 'bpo_support', label: t('bpo_support') },
+        { value: 'retail_ecommerce', label: t('retail_ecommerce') },
       ],
     },
     {
-      label: 'Engineering, Services & Growth',
+      label: t('sectorGroup15'),
       options: [
-        { value: 'construction_infra', label: EXTENDED_SECTORS.construction_infra.label },
-        { value: 'automotive_ev', label: EXTENDED_SECTORS.automotive_ev.label },
-        { value: 'telecom_networking', label: EXTENDED_SECTORS.telecom_networking.label },
-        { value: 'education_training', label: EXTENDED_SECTORS.education_training.label },
-        { value: 'media_marketing', label: EXTENDED_SECTORS.media_marketing.label },
-        { value: 'hospitality_travel', label: EXTENDED_SECTORS.hospitality_travel.label },
-        { value: 'pharma_biotech', label: EXTENDED_SECTORS.pharma_biotech.label },
-        { value: 'agriculture_agritech', label: EXTENDED_SECTORS.agriculture_agritech.label },
+        { value: 'construction_infra', label: t('construction_infra') },
+        { value: 'automotive_ev', label: t('automotive_ev') },
+        { value: 'telecom_networking', label: t('telecom_networking') },
+        { value: 'education_training', label: t('education_training') },
+        { value: 'media_marketing', label: t('media_marketing') },
+        { value: 'hospitality_travel', label: t('hospitality_travel') },
+        { value: 'pharma_biotech', label: t('pharma_biotech') },
+        { value: 'agriculture_agritech', label: t('agriculture_agritech') },
       ],
     },
   ];
@@ -168,8 +176,10 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
     if (city) query.set('city', city);
     if (apiCategory) query.set('category', apiCategory);
     if (employmentType) query.set('employmentType', employmentType);
+    if (postedDays) query.set('postedDays', postedDays);
+    if (experienceLevel) query.set('experienceLevel', experienceLevel);
     if (minPay) query.set('minPay', String(minPay));
-    const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
+    const apiUrl = process.env['API_URL'] || process.env['NEXT_PUBLIC_API_URL'] || 'http://localhost:3001';
     const response = await fetch(apiUrl + '/jobs?' + query, {
       headers: { Accept: 'application/json' },
       next: { revalidate: 30 },
@@ -193,10 +203,13 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
   const categoryLabel = isCoreCategory(category)
     ? categoryT(category)
     : isExtendedSector(category)
-      ? EXTENDED_SECTORS[category].label
+      ? t(category)
       : '';
 
   const activeFilters = [
+    ...extraFilters.map(filter => ({
+      key: filter.name, label: filter.options.find(option => option.value === filter.selected)?.label ?? '',
+    })),
     { key: 'keyword', label: keyword },
     { key: 'city', label: city },
     { key: 'category', label: categoryLabel },
@@ -295,6 +308,8 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
               applyFiltersLabel={t('applyFilters')}
               resetFiltersLabel={t('resetFilters')}
               jobsPath={jobsPath}
+              extraFilters={extraFilters}
+              anyValue={t('anyValue')}
               selectedCategory={category}
               selectedEmploymentType={employmentType}
               selectedMinPay={filters.minPay}

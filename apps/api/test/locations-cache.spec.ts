@@ -37,6 +37,15 @@ describe('CACHE-02 + CACHE-04: Locations Reference Cache & Invalidation', () => 
     return { redis, cache, invalidation, service };
   }
 
+  it('JS-02 recovers after an empty roster is populated without a 24-hour wait', async () => {
+    const { service } = await createIsolatedCache();
+    mockRepo.findAllStates.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { lgd_code: 23, name_en: 'Madhya Pradesh', name_hi: null, is_ut: false },
+    ]);
+    expect((await service.getStates()).states).toHaveLength(0);
+    expect((await service.getStates()).states).toHaveLength(1);
+  });
+
   it('caches states, districts, and pincode lookups across L1 and Redis', async () => {
     const { cache, invalidation, service } = await createIsolatedCache();
 

@@ -41,13 +41,13 @@ export function SeekerHeader({
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center bg-brand-orange-light text-xl font-bold text-brand-orange">
-                {profile.name.charAt(0)}
+                {(profile.name || t('defaultRole')).charAt(0)}
               </div>
             )}
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-charcoal-dark sm:text-2xl">{profile.name}</h1>
+              <h1 className="text-xl font-bold text-charcoal-dark sm:text-2xl">{profile.name || t('defaultRole')}</h1>
               {profile.isVerified || profile.aadhaarVerified ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                   <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
@@ -55,7 +55,7 @@ export function SeekerHeader({
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                  <span>Unverified</span>
+                  <span>{t('unverified')}</span>
                 </span>
               )}
               {profile.enrolledViaInstitution && (
@@ -75,14 +75,11 @@ export function SeekerHeader({
               )}
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-muted">
-              <span className="font-medium text-gray-text">{profile.currentRole || t('defaultRole')}</span>
-              <span aria-hidden="true">•</span>
-              <span className="flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
-                {profile.city}, {profile.state}
-              </span>
-              <span aria-hidden="true">•</span>
-              <span className="font-mono text-gray-muted">ID: {profile.id}</span>
+              {profile.currentRole && <span>{profile.currentRole}</span>}
+              {profile.city && <span className="flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                {[profile.city, profile.state].filter(Boolean).join(', ')}
+              </span>}
             </p>
           </div>
         </div>

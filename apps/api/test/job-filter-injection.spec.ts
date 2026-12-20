@@ -68,3 +68,14 @@ describe('T2 PostgREST filter injection', () => {
     expect(calls.find(([m]) => m === 'ilike')![1]).toEqual(['city', 'Jabalpur\\_123']);
   });
 });
+
+it('JOB-02 scopes experience and posting date before pagination', async () => {
+  const { client, calls, rpcCalls } = recordingClient();
+  const repo = new JobRepository(client as never, false);
+  const filters = jobFilterSchema.parse({ experienceLevel: 'Fresher', postedDays: '7' });
+  await repo.findMany(filters);
+  expect(rpcCalls).toHaveLength(0);
+  expect(calls).toContainEqual(['eq', ['experience_level', 'Fresher']]);
+  expect(calls).toContainEqual(['gte', ['created_at', expect.any(String)]]);
+  expect(jobFilterSchema.safeParse({ postedDays: '0' }).success).toBe(false);
+});

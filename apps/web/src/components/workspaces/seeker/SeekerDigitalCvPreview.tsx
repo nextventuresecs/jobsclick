@@ -68,7 +68,7 @@ export function SeekerDigitalCvPreview({
             <JobsClickLogo variant="full" size="md" />
             <h2 className="text-2xl font-bold text-gray-900 mt-4">{profile.name}</h2>
             <p className="text-sm font-semibold text-gray-600 mt-0.5">
-              {profile.qualification} • {profile.city}, {profile.state}
+              {[profile.qualification, profile.city, profile.state].filter(Boolean).join(' • ')}
             </p>
             {profile.enrolledViaInstitution && (
               <p className="text-xs text-teal-700 font-medium mt-1 flex items-center gap-1">
@@ -85,10 +85,10 @@ export function SeekerDigitalCvPreview({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full">
-                <span>Unverified</span>
+                <span>{t('unverified')}</span>
               </span>
             )}
-            <p className="text-[11px] text-gray-400 font-mono mt-2">{t('candidateRef')} {profile.id}</p>
+
           </div>
         </div>
 
@@ -100,31 +100,30 @@ export function SeekerDigitalCvPreview({
           <span>{t('statPrivacyStatusDesc')}</span>
         </div>
 
-        {/* Profile summary */}
-        <div>
+        {profile.bio && <div>
           <h3 className="text-xs font-bold uppercase tracking-wider text-orange-600 mb-2">
             {t('secBio')}
           </h3>
           <p className="text-sm text-gray-700 leading-relaxed">{profile.bio}</p>
-        </div>
+        </div>}
 
         {/* Qualifications */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-gray-100">
-          <div>
+          {(profile.qualification || profile.institution || profile.graduationYear) && <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-orange-600 mb-2">
               {t('secEducation')}
             </h3>
             <p className="font-bold text-gray-900 text-sm">{profile.qualification}</p>
             <p className="text-xs text-gray-600 mt-0.5">{profile.institution}</p>
-            <p className="text-xs text-gray-500 mt-0.5">{t('labelPassingYear')}: {profile.graduationYear}</p>
-          </div>
+            {profile.graduationYear && <p className="text-xs text-gray-500 mt-0.5">{t('labelPassingYear')}: {profile.graduationYear}</p>}
+          </div>}
 
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-orange-600 mb-2">
               {t('experienceHeading')}
             </h3>
             <p className="font-bold text-gray-900 text-sm">
-              {profile.experienceYears} {t('yearsExp')} {t('labelExpYears')}
+              {t('labelExpYears')}: {profile.experienceYears ?? 0}
             </p>
             <p className="text-xs text-gray-600 mt-0.5">{t('labelCurrentRole')}: {profile.currentRole || t('roleFresher')}</p>
             <p className="text-xs text-gray-500 mt-0.5">
@@ -134,12 +133,12 @@ export function SeekerDigitalCvPreview({
         </div>
 
         {/* Skills */}
-        <div className="pt-4 border-t border-gray-100">
+        {(profile.skills.length > 0 || profile.languages.length > 0) && <div className="pt-4 border-t border-gray-100">
           <h3 className="text-xs font-bold uppercase tracking-wider text-orange-600 mb-2">
             {t('secSkills')}
           </h3>
           <div className="flex flex-wrap gap-2">
-            {profile.skills.map((s, idx) => (
+            {[...profile.skills, ...profile.languages].map((s, idx) => (
               <span
                 key={idx}
                 className="px-3 py-1 bg-gray-100 text-gray-800 text-xs font-semibold rounded-md border border-gray-200"
@@ -148,7 +147,7 @@ export function SeekerDigitalCvPreview({
               </span>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );
