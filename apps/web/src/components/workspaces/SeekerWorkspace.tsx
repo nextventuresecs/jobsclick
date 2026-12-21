@@ -87,6 +87,9 @@ export function SeekerWorkspace() {
           onRetryProfile={retryProfile}
           onOpenProfile={handleOpenProfileForEdit}
           onOpenActivity={handleOpenActivity}
+          isSponsored={profile.isSponsored}
+          sponsoredByInstitution={profile.sponsoredByInstitution ?? profile.enrolledViaInstitution ?? null}
+          sponsorshipExpiresAt={profile.sponsorshipExpiresAt ?? null}
         />
       )}
 

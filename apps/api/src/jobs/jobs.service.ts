@@ -298,9 +298,9 @@ export class JobsService {
       ];
 
       const businessProfilesByUserId =
-        employerIds.length > 0
+        (employerIds.length > 0
           ? await this.profileRepository.findBusinessProfilesByUserIds(employerIds)
-          : new Map();
+          : undefined) ?? new Map();
 
       const publicJobs: PublicJobRecord[] = publishedRows.map((row) => {
         const bizProfile = businessProfilesByUserId.get(row.employer_id);

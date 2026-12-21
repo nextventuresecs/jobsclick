@@ -9,7 +9,7 @@ import type { JobFeedFilter } from './useSeekerWorkspace';
 import { SeekerHeroSearchBanner } from './SeekerHeroSearchBanner';
 import { SeekerJobCard } from './SeekerJobCard';
 import { SeekerHomeSidebar } from './SeekerHomeSidebar';
-import { AlertCircle, ArrowRight, RotateCcw } from 'lucide-react';
+import { AlertCircle, ArrowRight, GraduationCap, RotateCcw } from 'lucide-react';
 
 interface SeekerHomeTabProps {
   readonly profile: SeekerProfileData;
@@ -27,6 +27,9 @@ interface SeekerHomeTabProps {
   readonly onRetryProfile: () => void;
   readonly onOpenProfile: () => void;
   readonly onOpenActivity: (section: 'applied' | 'saved' | 'interviews') => void;
+  readonly isSponsored?: boolean;
+  readonly sponsoredByInstitution?: string | null;
+  readonly sponsorshipExpiresAt?: string | null;
 }
 
 export function SeekerHomeTab({
@@ -45,17 +48,48 @@ export function SeekerHomeTab({
   onRetryProfile,
   onOpenProfile,
   onOpenActivity,
+  isSponsored,
+  sponsoredByInstitution,
+  sponsorshipExpiresAt,
 }: SeekerHomeTabProps) {
   const t = useTranslations('SeekerWorkspace');
   const locale = useLocale();
   const jobsPath = locale === 'hi' ? '/hi/jobs' : '/jobs';
 
   const interviewsCount = applications.filter((a) => Boolean(a.interviewDate)).length;
+  const formattedExpiry = sponsorshipExpiresAt
+    ? new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: 'medium' }).format(
+        new Date(sponsorshipExpiresAt),
+      )
+    : null;
 
   return (
     <div className="space-y-6">
       {/* Top Hero Search Banner */}
       <SeekerHeroSearchBanner fullName={profile.name} defaultCity={profile.city} />
+
+      {/* Active Institutional Sponsorship Card (#182) */}
+      {isSponsored && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-teal-200 bg-teal-50/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-100 text-teal-700">
+              <GraduationCap className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-teal-950">{t('sponsoredCardTitle')}</h2>
+              <p className="mt-0.5 text-xs text-teal-800">
+                {t('sponsoredCardDesc', {
+                  institution: sponsoredByInstitution || '',
+                })}
+                {formattedExpiry ? ` · ${t('sponsoredValidUntil', { date: formattedExpiry })}` : ''}
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-teal-300 bg-white px-3 py-1 text-xs font-semibold text-teal-900">
+            {t('sponsoredZeroCreditBadge')}
+          </span>
+        </div>
+      )}
 
       {/* Independent non-blocking profile error banner */}
       {profileError && (
