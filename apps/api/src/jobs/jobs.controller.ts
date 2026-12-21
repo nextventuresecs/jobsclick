@@ -11,6 +11,7 @@ import {
   UsePipes,
   UseGuards,
   Inject,
+  BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
 import { ZodValidationPipe } from 'nestjs-zod';
@@ -60,8 +61,11 @@ export class JobsController {
   @Get()
   @Header('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=59')
   async getJobs(@Query() query: JobFilterInput) {
-    const validated = jobFilterSchema.parse(query);
-    return this.jobsService.getJobs(validated);
+    const validated = jobFilterSchema.safeParse(query);
+    if (!validated.success) {
+      throw new BadRequestException({ code: 'INVALID_JOB_FILTERS' });
+    }
+    return this.jobsService.getJobs(validated.data);
   }
 
   @Roles('job_seeker', 'admin')
