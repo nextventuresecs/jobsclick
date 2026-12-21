@@ -32,6 +32,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
             value={formData.formName}
             onChange={(e) => updateField('formName', e.target.value)}
             className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+            minLength={2}
             required
           />
         </div>
@@ -44,6 +45,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
             onChange={(e) => updateField('formGender', e.target.value as SeekerProfileData['gender'])}
             className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 bg-white"
           >
+            <option value="">{t('chooseGender')}</option>
             <option value="Male">{t('genderMale')}</option>
             <option value="Female">{t('genderFemale')}</option>
             <option value="Other">{t('genderOther')}</option>
@@ -75,17 +77,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
           </select>
         </div>
 
-        <div className="sm:col-span-2">
-          <label htmlFor={`${id}-formAddress`} className="block text-base font-semibold text-gray-700 mb-1">{t('labelPermanentAddress')}</label>
-          <input
-            id={`${id}-formAddress`}
-            autoComplete="street-address"
-            type="text"
-            value={formData.formAddress}
-            onChange={(e) => updateField('formAddress', e.target.value)}
-            className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
-          />
-        </div>
+
 
         <div>
           <label htmlFor={`${id}-formCity`} className="block text-base font-semibold text-gray-700 mb-1">
@@ -98,6 +90,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
             value={formData.formCity}
             onChange={(e) => updateField('formCity', e.target.value)}
             className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+            minLength={2}
             required
           />
         </div>

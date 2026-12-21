@@ -1,6 +1,7 @@
 import type { SeekerProfileData } from '../../../data/sampleWorkspaces';
 
 export interface SeekerFormData {
+  formCategories?: SeekerProfileData['preferredCategories'];
   formName: string;
   formGender: SeekerProfileData['gender'];
   formDob: string;

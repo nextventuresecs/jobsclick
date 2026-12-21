@@ -77,7 +77,7 @@ export default function WorkspacePage() {
   let workspaceContent: React.ReactNode;
   switch (resolveWorkspaceKind(user.role)) {
     case 'seeker':
-      workspaceContent = <SeekerWorkspace />;
+      workspaceContent = <SeekerWorkspace key={user.id} />;
       break;
     case 'employer':
       workspaceContent = <EmployerWorkspace />;

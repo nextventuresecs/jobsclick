@@ -104,6 +104,7 @@ export function StateDistrictPicker({
   const [customDistrictMode, setCustomDistrictMode] = useState(
     districtId === null && districtName.trim().length > 0,
   );
+  const [attempt, setAttempt] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
   const [pinStatus, setPinStatus] = useState<'idle' | 'checking' | 'ambiguous' | 'suggested' | 'not-found'>('idle');
   const [pinSummary, setPinSummary] = useState<{ district: string; state: string } | null>(null);
@@ -125,16 +126,16 @@ export function StateDistrictPicker({
     if (initialStates && initialStates.length > 0) return;
     const controller = new AbortController();
     fetch(`${apiUrl}/locations/states`, {
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('STATES_LOAD_FAILED'))))
       .then((data: { states?: LocationState[] }) => {
         if (controller.signal.aborted) return;
-        if (Array.isArray(data.states)) {
-          setStates(data.states);
-          setLoadFailed(false);
-        }
+        if (!Array.isArray(data.states) || !data.states.length) throw new Error('LOCATION_LIST_EMPTY');
+        setStates(data.states);
+        setLoadFailed(false);
       })
       .catch(() => {
         if (!controller.signal.aborted) setLoadFailed(true);
@@ -142,7 +143,7 @@ export function StateDistrictPicker({
     return () => {
       controller.abort();
     };
-  }, [apiUrl, initialStates]);
+  }, [attempt, apiUrl, initialStates]);
 
   useEffect(() => {
     if (stateCode === null) {
@@ -159,16 +160,16 @@ export function StateDistrictPicker({
     setDistricts([]);
     setIsLoadingDistricts(true);
     fetch(`${apiUrl}/locations/districts?state=${encodeURIComponent(String(stateCode))}`, {
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('DISTRICTS_LOAD_FAILED'))))
       .then((data: { districts?: LocationDistrict[] }) => {
         if (controller.signal.aborted) return;
-        if (Array.isArray(data.districts)) {
-          setDistricts(data.districts);
-          setLoadFailed(false);
-        }
+        if (!Array.isArray(data.districts) || !data.districts.length) throw new Error('LOCATION_LIST_EMPTY');
+        setDistricts(data.districts);
+        setLoadFailed(false);
         setIsLoadingDistricts(false);
       })
       .catch(() => {
@@ -180,7 +181,7 @@ export function StateDistrictPicker({
     return () => {
       controller.abort();
     };
-  }, [apiUrl, initialDistricts, stateCode]);
+  }, [attempt, apiUrl, initialDistricts, stateCode]);
 
   const lastResolvedPinRef = useRef<string>('');
   useEffect(() => {
@@ -197,6 +198,7 @@ export function StateDistrictPicker({
     const controller = new AbortController();
     setPinStatus('checking');
     fetch(`${apiUrl}/locations/pincode/${clean}`, {
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     })
@@ -465,7 +467,7 @@ export function StateDistrictPicker({
 
       {loadFailed && (
         <p role="status" className="text-sm text-gray-text">
-          {t('loadError')}
+          {t('loadError')} <button type="button" className="min-h-12 underline" onClick={() => setAttempt(n => n + 1)}>{t('retry')}</button>
         </p>
       )}
 

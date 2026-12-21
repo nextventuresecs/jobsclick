@@ -96,17 +96,22 @@ export class LocationsService {
   }
 
   async getStates(): Promise<{ states: LocationState[] }> {
-    return this.readThrough('states', async () => {
+    const result = await this.readThrough('states', async () => {
       const rows = await this.locationRepository.findAllStates();
       return { states: rows.map(mapState) };
     });
+    // An unseeded roster must recover on the next read, even with a warm cache.
+    if (!result.states.length) await this.invalidateReferenceCache({ states: true });
+    return result;
   }
 
   async getDistricts(stateCode: number): Promise<{ districts: LocationDistrict[] }> {
-    return this.readThrough(`dist:${stateCode}`, async () => {
+    const result = await this.readThrough(`dist:${stateCode}`, async () => {
       const rows = await this.locationRepository.findDistrictsByState(stateCode);
       return { districts: rows.map(mapDistrict) };
     });
+    if (!result.districts.length) await this.invalidateReferenceCache({ stateCode });
+    return result;
   }
 
   async lookupPincode(pincode: string): Promise<LocationPincodeResponse> {

@@ -6,6 +6,7 @@ import type { SeekerFormData } from './seekerFormTypes';
 
 export function profileToFormData(profile: SeekerProfileData): SeekerFormData {
   return {
+    formCategories: profile.preferredCategories,
     formName: profile.name,
     formGender: profile.gender,
     formDob: profile.dob,
@@ -47,6 +48,7 @@ export function useSeekerProfileFormState(initialProfile: SeekerProfileData) {
   const syncFromProfile = (data: Partial<SeekerProfileData>) => {
     setFormData((prev) => ({
       ...prev,
+      formCategories: data.preferredCategories ?? prev.formCategories,
       formName: data.name ?? prev.formName,
       formSeekerType: data.seekerType ?? prev.formSeekerType,
       formGender: data.gender ?? prev.formGender,

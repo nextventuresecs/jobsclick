@@ -20,6 +20,8 @@ export interface SelectOption {
 }
 
 interface JobsFilterPanelProps {
+  readonly extraFilters: readonly { name: string; label: string; selected: string; options: readonly SelectOption[] }[];
+  readonly anyValue: string;
   readonly filterLabel: string;
   readonly sectorsLabel: string;
   readonly allCategoriesLabel: string;
@@ -46,7 +48,7 @@ const selectClass =
   focusClass;
 
 export function JobsFilterPanel({
-  filterLabel,
+  extraFilters, anyValue, filterLabel,
   sectorsLabel,
   allCategoriesLabel,
   jobTypeLabel,
@@ -90,7 +92,7 @@ export function JobsFilterPanel({
         className="mt-3"
       >
         <legend className="sr-only">{filterLabel}</legend>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:items-end">
           <div>
             <label
               htmlFor="jobs-category"
@@ -161,6 +163,15 @@ export function JobsFilterPanel({
             </select>
           </div>
 
+          {extraFilters.map(filter => (
+            <label key={filter.name} className="block min-w-0">
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-text">{filter.label}</span>
+              <select className={selectClass} name={filter.name} defaultValue={filter.selected}>
+                <option value="">{anyValue}</option>
+                {filter.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+          ))}
           <button
             type="submit"
             className={

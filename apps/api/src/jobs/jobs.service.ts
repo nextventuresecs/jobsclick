@@ -91,6 +91,8 @@ export interface PublicJobRecord {
 }
 
 export interface ApplicationRecord {
+  jobTitle?: string;
+  companyName?: string;
   id: string;
   jobId: string;
   applicantId: string;
@@ -270,6 +272,8 @@ export class JobsService {
         city: filters.city,
         category: filters.category,
         employmentType: filters.employmentType,
+        experienceLevel: filters.experienceLevel,
+        postedDays: filters.postedDays,
         minPay: filters.minPay,
         companyId: company?.user_id,
         limit: filters.limit,
@@ -304,7 +308,7 @@ export class JobsService {
     };
 
     // Company links must bypass old unscoped list entries written before slug filtering.
-    if (filters.companyId !== undefined || !this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
+    if (filters.postedDays || filters.experienceLevel || filters.companyId !== undefined || !this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
       return loadFromDb();
     }
 
@@ -584,9 +588,19 @@ export class JobsService {
     const appRows = await this.applicationRepository.findByApplicantId(applicantId);
     const records: ApplicationRecord[] = [];
 
+    if (!appRows.length) return records;
+    const [seekerProfile, jobs] = await Promise.all([
+      this.profileRepository.findSeekerProfileByUserId(applicantId),
+      this.jobRepository.findApplicationJobs(appRows.map(app => app.job_id)),
+    ]);
+    const employers = await this.profileRepository.findBusinessProfilesByUserIds(
+      [...jobs.values()].map(job => job.employer_id),
+    );
     for (const app of appRows) {
-      const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(app.applicant_id);
+      const job = jobs.get(app.job_id);
       records.push({
+        jobTitle: job?.title,
+        companyName: job ? employers.get(job.employer_id)?.company_name : undefined,
         id: app.id,
         jobId: app.job_id,
         applicantId: app.applicant_id,

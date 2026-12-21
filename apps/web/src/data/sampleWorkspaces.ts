@@ -15,7 +15,7 @@ export interface SeekerProfileData {
   readonly email: string; // Stored securely; masked for employers
   readonly avatar?: string;
   readonly seekerType: 'student' | 'individual';
-  readonly gender: 'Male' | 'Female' | 'Other';
+  readonly gender: '' | 'Male' | 'Female' | 'Other';
   readonly dob: string;
   readonly address?: string;
   readonly city: string;

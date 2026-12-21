@@ -94,12 +94,15 @@ export const updateJobSchema = jobSchema.partial().extend({
   isActive: z.boolean().optional(),
 });
 
+export const postedDaysSchema = z.enum(['1', '7', '30']);
+
 export const jobFilterSchema = z.object({
   keyword: z.string().trim().max(100).optional(),
   city: z.string().trim().max(100).optional(),
   category: jobCategorySchema.optional(),
   employmentType: employmentTypeSchema.optional(),
   experienceLevel: experienceLevelSchema.optional(),
+  postedDays: postedDaysSchema.optional(),
   minPay: z.coerce.number().optional(),
   companyId: z.string().optional(),
   limit: z.coerce.number().int().positive().max(100).default(20),

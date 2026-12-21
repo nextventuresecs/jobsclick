@@ -205,7 +205,7 @@ export class ProfilesService {
     if (input.city) score += 20;
     if (input.skills && input.skills.length > 0) score += 20;
     if (input.photoUrl) score += 10;
-    if (input.aadhaarLastFour || input.apaarId) score += 10;
+    if (input.preferredCategories.length > 0) score += 10;
     return Math.min(score, 100);
   }
 
@@ -308,7 +308,9 @@ export class ProfilesService {
       qualification: profile.qualification || undefined,
       institution: profile.institution || undefined,
       graduationYear: profile.graduation_year || undefined,
-      experienceYears: profile.experience_years || undefined,
+      gender: profile.gender === 'Male' || profile.gender === 'Female' || profile.gender === 'Other' ? profile.gender : undefined,
+      dob: profile.dob || undefined,
+      experienceYears: profile.experience_years ?? 0,
       currentRole: profile.current_role || undefined,
       languages: profile.languages || [],
       preferredLocations: profile.preferred_locations || [],
@@ -340,20 +342,20 @@ export class ProfilesService {
       requireActiveDistrict: locationChanged,
     });
     const now = new Date().toISOString();
-    const id = existing?.id || `seeker_${userId}`;
+    const id = existing?.id || randomUUID();
 
     const row: JobSeekerProfileRow = {
       id,
       user_id: userId,
       public_slug: existing?.public_slug || generatePublicSlug(),
       full_name: input.fullName,
-      photo_url: input.photoUrl ?? null,
+      photo_url: input.photoUrl ?? existing?.photo_url ?? null,
       seeker_type: input.seekerType as 'student' | 'individual',
-      gender: null,
-      dob: null,
+      gender: input.gender ?? null,
+      dob: input.dob || null,
       apaar_id: input.apaarId ?? null,
       aadhaar_last_four: input.aadhaarLastFour ?? null,
-      aadhaar_verified: false,
+      aadhaar_verified: Boolean(existing?.aadhaar_verified && input.aadhaarLastFour && existing.aadhaar_last_four === input.aadhaarLastFour),
       dpdp_consent_given: input.dpdpConsentGiven,
       skills: input.skills ?? [],
       preferred_categories: input.preferredCategories ?? [],
