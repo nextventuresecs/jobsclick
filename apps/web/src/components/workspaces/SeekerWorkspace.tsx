@@ -1,26 +1,36 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Briefcase, Clock, User, FileText } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import {
-  SeekerHeader,
+  SeekerShell,
+  SeekerHomeTab,
+  SeekerMyJobsTab,
+  SeekerMessagesTab,
+  SeekerNotificationsTab,
   SeekerProfileCard,
-  SeekerOverviewTab,
-  SeekerApplicationsList,
   SeekerDigitalCvPreview,
   SeekerProfileForm,
   useSeekerWorkspace,
+  type MyJobsSubTab,
 } from './seeker';
 
 export function SeekerWorkspace() {
   const t = useTranslations('SeekerWorkspace');
+  const [myJobsSubTab, setMyJobsSubTab] = useState<MyJobsSubTab>('applied');
+  const [editInitialStep, setEditInitialStep] = useState<0 | 1 | 2>(0);
+
   const {
     activeTab,
     setActiveTab,
+    feedFilter,
+    handleSelectFeedFilter,
     profile,
     myApplications,
     recommendedJobs,
+    savedJobIds,
+    toggleSaveJob,
     isOnboardingComplete,
     isEditing,
     setIsEditing,
@@ -31,69 +41,84 @@ export function SeekerWorkspace() {
     handlePrint,
     handleDownloadPdf,
     isDownloadingPdf,
+    profileError,
+    retryProfile,
+    isLoadingApplications,
+    applicationsError,
+    retryApplications,
+    isLoadingJobs,
+    jobsError,
+    retryJobs,
   } = useSeekerWorkspace();
 
+  const handleOpenActivity = (section: MyJobsSubTab) => {
+    setMyJobsSubTab(section);
+    setActiveTab('my-jobs');
+  };
+
+  const handleOpenProfileForEdit = (sectionStep: 0 | 1 | 2 = 0) => {
+    setEditInitialStep(sectionStep);
+    setActiveTab('profile');
+    setIsEditing(true);
+  };
+
   return (
-    <div className="space-y-8">
-      <SeekerHeader
-        profile={profile}
-        isOnboardingComplete={isOnboardingComplete}
-        onOpenCvPreview={() => setActiveTab('cv-preview')}
-        onCompleteProfile={() => {
-          setActiveTab('profile');
-          setIsEditing(true);
-        }}
-      />
-
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-gray-200 overflow-x-auto gap-2">
-        {([
-          { id: 'overview', label: t('tabOverview'), icon: Briefcase },
-          { id: 'applications', label: `${t('tabApplications')} (${myApplications.length})`, icon: Clock },
-          { id: 'profile', label: t('tabProfile'), icon: User },
-          { id: 'cv-preview', label: t('tabCvPreview'), icon: FileText },
-        ] as const).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 py-3 px-4 border-b-2 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                isActive
-                  ? 'border-[#F97316] text-[#EA580C] bg-[#FFF0E5]/30'
-                  : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB 1: OVERVIEW */}
-      {activeTab === 'overview' && (
-        <SeekerOverviewTab
-          myApplications={myApplications}
-          recommendedJobs={recommendedJobs}
-          onNavigateToApplications={() => setActiveTab('applications')}
+    <SeekerShell
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      userName={profile.name}
+      avatarUrl={profile.avatar}
+    >
+      {/* HOME */}
+      {activeTab === 'home' && (
+        <SeekerHomeTab
+          profile={profile}
+          applications={myApplications}
+          jobs={recommendedJobs}
+          savedJobIds={savedJobIds}
+          onToggleSaveJob={toggleSaveJob}
+          feedFilter={feedFilter}
+          onSelectFeedFilter={handleSelectFeedFilter}
+          isOnboardingComplete={isOnboardingComplete}
+          isLoadingJobs={isLoadingJobs}
+          jobsError={jobsError}
+          onRetryJobs={retryJobs}
+          profileError={profileError}
+          onRetryProfile={retryProfile}
+          onOpenProfile={handleOpenProfileForEdit}
+          onOpenActivity={handleOpenActivity}
         />
       )}
 
-      {/* TAB 2: APPLICATIONS */}
-      {activeTab === 'applications' && (
-        <SeekerApplicationsList myApplications={myApplications} />
+      {/* MY JOBS (Applied / Saved / Interviews) */}
+      {activeTab === 'my-jobs' && (
+        <SeekerMyJobsTab
+          activeSubTab={myJobsSubTab}
+          onSelectSubTab={setMyJobsSubTab}
+          applications={myApplications}
+          jobs={recommendedJobs}
+          savedJobIds={savedJobIds}
+          onToggleSaveJob={toggleSaveJob}
+          isLoadingApplications={isLoadingApplications}
+          applicationsError={applicationsError}
+          onRetryApplications={retryApplications}
+        />
       )}
 
-      {/* TAB 3: PROFILE & ONBOARDING KYC */}
+      {/* MESSAGES */}
+      {activeTab === 'messages' && <SeekerMessagesTab />}
+
+      {/* NOTIFICATIONS */}
+      {activeTab === 'notifications' && <SeekerNotificationsTab />}
+
+      {/* PROFILE */}
       {activeTab === 'profile' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {!isEditing ? (
             <SeekerProfileCard
               profile={profile}
-              onEdit={() => setIsEditing(true)}
+              onEdit={handleOpenProfileForEdit}
+              onOpenCvPreview={() => setActiveTab('cv-preview')}
             />
           ) : (
             <SeekerProfileForm
@@ -103,20 +128,31 @@ export function SeekerWorkspace() {
               onCancel={handleCancelEdit}
               onDownloadPdf={handleDownloadPdf}
               isDownloadingPdf={isDownloadingPdf}
+              initialStep={editInitialStep}
             />
           )}
         </div>
       )}
 
-      {/* TAB 4: CV PREVIEW & PRINT */}
+      {/* CV PREVIEW */}
       {activeTab === 'cv-preview' && (
-        <SeekerDigitalCvPreview
-          profile={profile}
-          onPrint={handlePrint}
-          onDownloadPdf={handleDownloadPdf}
-          isDownloadingPdf={isDownloadingPdf}
-        />
+        <div className="space-y-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab('profile')}
+            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-gray-700 hover:text-[#111827] cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{t('navProfile')}</span>
+          </button>
+          <SeekerDigitalCvPreview
+            profile={profile}
+            onPrint={handlePrint}
+            onDownloadPdf={handleDownloadPdf}
+            isDownloadingPdf={isDownloadingPdf}
+          />
+        </div>
       )}
-    </div>
+    </SeekerShell>
   );
 }

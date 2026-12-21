@@ -16,6 +16,7 @@ interface SeekerProfileFormProps {
   onCancel: () => void;
   onDownloadPdf?: () => void;
   isDownloadingPdf?: boolean;
+  initialStep?: 0 | 1 | 2;
 }
 
 export function hasSeekerFormChanges(
@@ -34,9 +35,10 @@ export function SeekerProfileForm({
   onCancel,
   onDownloadPdf,
   isDownloadingPdf,
+  initialStep = 0,
 }: SeekerProfileFormProps) {
   const t = useTranslations('SeekerWorkspace');
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<number>(initialStep);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const initialFormDataRef = useRef<SeekerFormData | null>(null);
   if (initialFormDataRef.current === null) {
@@ -67,10 +69,37 @@ export function SeekerProfileForm({
 
   return (
     <form onSubmit={submitStep} className="space-y-6 rounded-xl border border-gray-light bg-white p-4 sm:p-8">
-      <div className="space-y-2 border-b border-gray-light pb-4">
+      <div className="space-y-3 border-b border-gray-light pb-4">
         <h2 className="text-xl font-bold text-charcoal">{t('formEditHeading')}</h2>
-        <p className="text-base text-gray-text">{t('formEditSubheading')}</p>
-        <p className="text-base font-semibold">{t('profileStep', { step: step + 1, total: lastStep + 1 })}</p>
+        <p className="text-sm text-gray-text">{t('formEditSubheading')}</p>
+        <p className="text-xs font-semibold text-gray-600">{t('profileStep', { step: step + 1, total: lastStep + 1 })}</p>
+        <div role="tablist" aria-label={t('formEditHeading')} className="flex flex-wrap gap-2 pt-1">
+          {(
+            [
+              { idx: 0, label: t('profileStepDetails') },
+              { idx: 1, label: t('profileStepEducation') },
+              { idx: 2, label: t('profileStepPreferences') },
+            ] as const
+          ).map((item) => {
+            const active = step === item.idx;
+            return (
+              <button
+                key={item.idx}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => goToStep(item.idx)}
+                className={`inline-flex min-h-9 items-center rounded-full px-3.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${
+                  active
+                    ? 'bg-[#111827] text-white'
+                    : 'border border-gray-200 bg-white text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="space-y-4">

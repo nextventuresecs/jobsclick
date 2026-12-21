@@ -87,11 +87,16 @@ export interface PublicJobRecord {
   createdAt: string;
   updatedAt: string;
   companySlug?: string;
+  companyName?: string;
 }
 
 export interface ApplicationRecord {
   id: string;
   jobId: string;
+  jobSlug?: string;
+  jobTitle?: string;
+  companyName?: string;
+  companySlug?: string;
   applicantId: string;
   status: ApplicationStatus;
   source: string;
@@ -142,7 +147,11 @@ function mapJobRowToRecord(row: JobRow): JobRecord {
 
 // ID-02: Public job response shape.
 // Strictly omits internal id, employerId, userId, and owner references.
-export function mapJobRowToPublicRecord(row: JobRow, companySlug?: string): PublicJobRecord {
+export function mapJobRowToPublicRecord(
+  row: JobRow,
+  companySlug?: string,
+  companyName?: string,
+): PublicJobRecord {
   const isPromoted = Boolean(
     row.is_featured &&
     row.featured_until &&
@@ -169,6 +178,7 @@ export function mapJobRowToPublicRecord(row: JobRow, companySlug?: string): Publ
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     ...(companySlug ? { companySlug } : {}),
+    ...(companyName ? { companyName } : {}),
   };
 }
 
@@ -275,20 +285,22 @@ export class JobsService {
         (row) => row.is_active && (!row.expiry_date || new Date(row.expiry_date).getTime() > nowMs),
       );
 
-      const missingCompanyEmployerIds = publishedRows
-        .filter((row) => !(row as unknown as { company_slug?: string }).company_slug && Boolean(row.employer_id))
-        .map((row) => row.employer_id);
+      const employerIds = [
+        ...new Set(publishedRows.map((row) => row.employer_id).filter(Boolean)),
+      ];
 
       const businessProfilesByUserId =
-        missingCompanyEmployerIds.length > 0
-          ? await this.profileRepository.findBusinessProfilesByUserIds(missingCompanyEmployerIds)
+        employerIds.length > 0
+          ? await this.profileRepository.findBusinessProfilesByUserIds(employerIds)
           : new Map();
 
       const publicJobs: PublicJobRecord[] = publishedRows.map((row) => {
+        const bizProfile = businessProfilesByUserId.get(row.employer_id);
         const companySlug =
           (row as unknown as { company_slug?: string }).company_slug ||
-          businessProfilesByUserId.get(row.employer_id)?.public_slug;
-        return mapJobRowToPublicRecord(row, companySlug);
+          bizProfile?.public_slug;
+        const companyName = bizProfile?.company_name || undefined;
+        return mapJobRowToPublicRecord(row, companySlug, companyName);
       });
 
       return {
@@ -332,7 +344,7 @@ export class JobsService {
         throw new NotFoundException('Job not found');
       }
       const bizProfile = await this.profileRepository.findBusinessProfileByUserId(row.employer_id);
-      return mapJobRowToPublicRecord(row, bizProfile?.public_slug);
+      return mapJobRowToPublicRecord(row, bizProfile?.public_slug, bizProfile?.company_name || undefined);
     };
 
     if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED')) {
@@ -576,13 +588,35 @@ export class JobsService {
 
   async getMyApplications(applicantId: string): Promise<ApplicationRecord[]> {
     const appRows = await this.applicationRepository.findByApplicantId(applicantId);
-    const records: ApplicationRecord[] = [];
+    const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);
 
-    for (const app of appRows) {
-      const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(app.applicant_id);
-      records.push({
+    const uniqueJobIds = [...new Set(appRows.map((a) => a.job_id).filter(Boolean))];
+    const jobsById = new Map<string, JobRow>();
+    await Promise.all(
+      uniqueJobIds.map(async (jobId) => {
+        const job = await this.jobRepository.findById(jobId);
+        if (job) jobsById.set(jobId, job);
+      }),
+    );
+
+    const employerIds = [
+      ...new Set([...jobsById.values()].map((j) => j.employer_id).filter(Boolean)),
+    ];
+    const businessProfilesByUserId =
+      employerIds.length > 0
+        ? await this.profileRepository.findBusinessProfilesByUserIds(employerIds)
+        : new Map();
+
+    return appRows.map((app) => {
+      const job = jobsById.get(app.job_id);
+      const bizProfile = job ? businessProfilesByUserId.get(job.employer_id) : undefined;
+      return {
         id: app.id,
         jobId: app.job_id,
+        ...(job?.public_slug ? { jobSlug: job.public_slug } : {}),
+        ...(job?.title ? { jobTitle: job.title } : {}),
+        ...(bizProfile?.company_name ? { companyName: bizProfile.company_name } : {}),
+        ...(bizProfile?.public_slug ? { companySlug: bizProfile.public_slug } : {}),
         applicantId: app.applicant_id,
         status: app.status as ApplicationStatus,
         source: app.source,
@@ -595,10 +629,8 @@ export class JobsService {
           skills: seekerProfile?.skills || [],
           // Hard Invariant #1: Phone & email explicitly excluded!
         },
-      });
-    }
-
-    return records;
+      };
+    });
   }
 
   async promoteJob(

@@ -1,71 +1,164 @@
 'use client';
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { StatusBadge } from '@indian-job-portal/ui';
 import type { ApplicationData } from '../../../data/sampleWorkspaces';
-import { Building2, Calendar, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  ShieldCheck,
+} from 'lucide-react';
 
 interface SeekerApplicationsListProps {
   readonly myApplications: readonly ApplicationData[];
 }
 
+const PROGRESS_ORDER: ReadonlyArray<ApplicationData['status']> = [
+  'applied',
+  'under_review',
+  'shortlisted',
+  'hired',
+];
+
+function getStepIndex(status: ApplicationData['status']): number {
+  const idx = PROGRESS_ORDER.indexOf(status);
+  return idx >= 0 ? idx : -1;
+}
+
 export function SeekerApplicationsList({ myApplications }: SeekerApplicationsListProps) {
   const t = useTranslations('SeekerWorkspace');
+  const locale = useLocale();
+  const jobsPath = locale === 'hi' ? '/hi/jobs' : '/jobs';
+
+  const steps = [
+    { key: 'applied' as const, label: t('statusStepApplied') },
+    { key: 'under_review' as const, label: t('statusStepReview') },
+    { key: 'shortlisted' as const, label: t('statusStepShortlisted') },
+    { key: 'hired' as const, label: t('statusStepHired') },
+  ];
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4">
-      <div>
-        <h2 className="text-base font-bold text-gray-900">{t('applicationsHeading')}</h2>
-        <p className="text-xs text-gray-500 mt-0.5">
-          {t('applicationsSubheading')}
-        </p>
-      </div>
+    <div className="space-y-4">
+      {myApplications.map((app) => {
+        const currentIdx = getStepIndex(app.status);
+        const showStepper = currentIdx >= 0;
+        const jobHref = app.jobId ? `${jobsPath}/${encodeURIComponent(app.jobId)}` : '';
 
-      <div className="space-y-4">
-        {myApplications.map((app) => (
-          <div
+        return (
+          <article
             key={app.id}
-            className="p-5 rounded-xl border border-gray-200 bg-gray-50/50 hover:bg-white transition-all space-y-3"
+            className="rounded-2xl border border-gray-200 bg-white p-4 transition-all hover:border-gray-300 sm:p-5"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-gray-900">{app.jobTitle}</h3>
-                <p className="text-xs text-gray-600 mt-1 flex items-center gap-2">
-                  <Building2 className="w-3.5 h-3.5 text-gray-400" />
-                  <span className="font-semibold">{app.companyName}</span>
-                  <span>•</span>
-                  <span>{t('appliedOn')} {app.appliedDate}</span>
+            {/* Header */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-[#111827] sm:text-[17px]">
+                  {app.jobTitle}
+                </h3>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Building2 className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                    <span>{app.companyName}</span>
+                  </span>
+                  {app.appliedDate && (
+                    <>
+                      <span>•</span>
+                      <span>
+                        {t('appliedOn')} {app.appliedDate}
+                      </span>
+                    </>
+                  )}
                 </p>
               </div>
-              <StatusBadge status={app.status} />
+              <div className="shrink-0">
+                <StatusBadge status={app.status} />
+              </div>
             </div>
 
+            {/* Honest Status Progress Stepper (derived strictly from real status) */}
+            {showStepper && (
+              <ol
+                aria-label={t('applicationsHeading')}
+                className="mt-4 grid grid-cols-4 gap-1.5 border-t border-gray-100 pt-4"
+              >
+                {steps.map((step, idx) => {
+                  const completed = idx <= currentIdx;
+                  const isCurrent = idx === currentIdx;
+                  return (
+                    <li key={step.key} className="min-w-0">
+                      <div
+                        className={`h-1.5 w-full rounded-full ${
+                          completed ? 'bg-[#C2410C]' : 'bg-gray-200'
+                        }`}
+                      />
+                      <span
+                        className={`mt-1.5 flex items-center gap-1 text-[11px] leading-tight sm:text-xs ${
+                          isCurrent
+                            ? 'font-bold text-[#111827]'
+                            : completed
+                              ? 'font-medium text-gray-700'
+                              : 'text-gray-400'
+                        }`}
+                      >
+                        {completed && (
+                          <CheckCircle2
+                            className="hidden h-3.5 w-3.5 shrink-0 text-[#C2410C] sm:inline"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">{step.label}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
+            {/* Recruiter Notes (only if returned by API) */}
             {app.notes && (
-              <div className="p-3 rounded-lg bg-orange-50 border border-orange-200 text-xs text-orange-950">
+              <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-sm text-orange-950">
                 <span className="font-semibold">{t('recruiterNote')}</span> {app.notes}
               </div>
             )}
 
+            {/* Interview Schedule (only if returned by API) */}
             {app.interviewDate && (
-              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-950 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-950">
+                <Calendar className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
                 <span>
-                  <strong className="font-semibold">{t('interviewScheduled')}</strong> {app.interviewDate}
+                  <strong className="font-semibold">{t('interviewScheduled')}</strong>{' '}
+                  {app.interviewDate}
                 </span>
               </div>
             )}
 
-            <div className="pt-2 border-t border-gray-200 flex flex-wrap items-center justify-between text-xs text-gray-500 gap-2">
-              <span>{t('candidateRef')} {app.candidateId}</span>
-              <span className="flex items-center gap-1 text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{t('hardInvariant1Notice')}</span>
-              </span>
+            {/* Footer */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono">{t('candidateRef')} {app.candidateId}</span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                  <span>{t('hardInvariant1Notice')}</span>
+                </span>
+              </div>
+
+              {jobHref && (
+                <Link
+                  href={jobHref}
+                  className="inline-flex min-h-9 items-center gap-1 font-semibold text-[#C2410C] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+                >
+                  <span>{t('viewJobLink')}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              )}
             </div>
-          </div>
-        ))}
-      </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
