@@ -17,6 +17,8 @@ interface SeekerHomeSidebarProps {
   readonly savedJobsCount: number;
   readonly interviewsCount: number;
   readonly isOnboardingComplete: boolean;
+  readonly canEditProfile?: boolean;
+  readonly applicationsUnavailable?: boolean;
   readonly onOpenProfile: () => void;
   readonly onOpenActivity: (section: 'applied' | 'saved' | 'interviews') => void;
 }
@@ -27,6 +29,8 @@ export function SeekerHomeSidebar({
   savedJobsCount,
   interviewsCount,
   isOnboardingComplete,
+  canEditProfile = true,
+  applicationsUnavailable = false,
   onOpenProfile,
   onOpenActivity,
 }: SeekerHomeSidebarProps) {
@@ -88,7 +92,9 @@ export function SeekerHomeSidebar({
         <button
           type="button"
           onClick={onOpenProfile}
-          className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-[#C2410C] transition-colors hover:border-[#C2410C]/40 hover:bg-orange-50/50 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+          disabled={!canEditProfile}
+          aria-disabled={!canEditProfile}
+          className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-[#C2410C] transition-colors hover:border-[#C2410C]/40 hover:bg-orange-50/50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
         >
           <span>{isOnboardingComplete ? t('editProfileCta') : t('completeProfileCta')}</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -104,7 +110,7 @@ export function SeekerHomeSidebar({
               {
                 key: 'applied' as const,
                 label: t('activityApplications'),
-                count: applicationsCount,
+                count: applicationsUnavailable ? '—' : applicationsCount,
                 Icon: Briefcase,
               },
               {
@@ -116,7 +122,7 @@ export function SeekerHomeSidebar({
               {
                 key: 'interviews' as const,
                 label: t('activityInterviews'),
-                count: interviewsCount,
+                count: applicationsUnavailable ? '—' : interviewsCount,
                 Icon: Calendar,
               },
             ] as const

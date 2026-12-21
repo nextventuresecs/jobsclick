@@ -162,10 +162,10 @@ export function SeekerShell({
               disabled={isPending}
               onClick={handleToggleLocale}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:opacity-60 cursor-pointer ${focusRing}`}
-              aria-label={locale === 'hi' ? 'Switch to English' : 'हिंदी भाषा चुनें'}
+              aria-label={t('switchLanguageAria')}
             >
               <Languages className="h-4 w-4 text-gray-500" aria-hidden="true" />
-              <span>{locale === 'hi' ? 'English' : 'हिन्दी'}</span>
+              <span>{t('switchLanguageLabel')}</span>
             </button>
 
             <button

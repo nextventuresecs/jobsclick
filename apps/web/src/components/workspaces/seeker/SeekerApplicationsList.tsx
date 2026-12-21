@@ -18,16 +18,19 @@ interface SeekerApplicationsListProps {
   readonly myApplications: readonly ApplicationData[];
 }
 
-const PROGRESS_ORDER: ReadonlyArray<ApplicationData['status']> = [
-  'applied',
-  'under_review',
-  'shortlisted',
-  'hired',
-];
+import { isInterviewApplication } from './seekerWorkspaceHelpers';
+
+const STEP_INDEX_BY_STATUS: Partial<Record<ApplicationData['status'], number>> = {
+  applied: 0,
+  under_review: 1,
+  shortlisted: 2,
+  interview_scheduled: 2,
+  selected: 3,
+  hired: 3,
+};
 
 function getStepIndex(status: ApplicationData['status']): number {
-  const idx = PROGRESS_ORDER.indexOf(status);
-  return idx >= 0 ? idx : -1;
+  return STEP_INDEX_BY_STATUS[status] ?? -1;
 }
 
 export function SeekerApplicationsList({ myApplications }: SeekerApplicationsListProps) {
@@ -137,6 +140,20 @@ export function SeekerApplicationsList({ myApplications }: SeekerApplicationsLis
               </ol>
             )}
 
+            {/* Honest outcome notices for terminal statuses */}
+            {app.status === 'selected' && (
+              <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-950">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span>{t('statusSelectedNotice')}</span>
+              </div>
+            )}
+
+            {app.status === 'rejected' && (
+              <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-700">
+                <span>{t('statusRejectedNotice')}</span>
+              </div>
+            )}
+
             {/* Recruiter Notes (only if returned by API) */}
             {app.notes && (
               <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-sm text-orange-950">
@@ -144,13 +161,19 @@ export function SeekerApplicationsList({ myApplications }: SeekerApplicationsLis
               </div>
             )}
 
-            {/* Interview Schedule (only if returned by API) */}
-            {app.interviewDate && (
+            {/* Interview Schedule (status or date returned by API) */}
+            {isInterviewApplication(app) && (
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-blue-950">
                 <Calendar className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
                 <span>
-                  <strong className="font-semibold">{t('interviewScheduled')}</strong>{' '}
-                  {app.interviewDate}
+                  {app.interviewDate ? (
+                    <>
+                      <strong className="font-semibold">{t('interviewScheduled')}</strong>{' '}
+                      {app.interviewDate}
+                    </>
+                  ) : (
+                    t('interviewDatePending')
+                  )}
                 </span>
               </div>
             )}

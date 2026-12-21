@@ -27,10 +27,14 @@ export function SeekerWorkspace() {
     feedFilter,
     handleSelectFeedFilter,
     profile,
+    profileStatus,
+    canEditProfile,
     myApplications,
     recommendedJobs,
     savedJobIds,
+    savedJobStates,
     toggleSaveJob,
+    retrySavedJob,
     isOnboardingComplete,
     isEditing,
     setIsEditing,
@@ -59,7 +63,9 @@ export function SeekerWorkspace() {
   const handleOpenProfileForEdit = (sectionStep: 0 | 1 | 2 = 0) => {
     setEditInitialStep(sectionStep);
     setActiveTab('profile');
-    setIsEditing(true);
+    if (canEditProfile) {
+      setIsEditing(true);
+    }
   };
 
   return (
@@ -80,6 +86,9 @@ export function SeekerWorkspace() {
           feedFilter={feedFilter}
           onSelectFeedFilter={handleSelectFeedFilter}
           isOnboardingComplete={isOnboardingComplete}
+          canEditProfile={canEditProfile}
+          isLoadingApplications={isLoadingApplications}
+          applicationsError={applicationsError}
           isLoadingJobs={isLoadingJobs}
           jobsError={jobsError}
           onRetryJobs={retryJobs}
@@ -101,7 +110,9 @@ export function SeekerWorkspace() {
           applications={myApplications}
           jobs={recommendedJobs}
           savedJobIds={savedJobIds}
+          savedJobStates={savedJobStates}
           onToggleSaveJob={toggleSaveJob}
+          onRetrySavedJob={retrySavedJob}
           isLoadingApplications={isLoadingApplications}
           applicationsError={applicationsError}
           onRetryApplications={retryApplications}
@@ -118,15 +129,35 @@ export function SeekerWorkspace() {
       {activeTab === 'profile' && (
         <div className="space-y-5">
           {!isEditing && !profile.name ? (
-            <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
-                onClick={() => handleOpenProfileForEdit(0)}
-              >
-                {t('emptyProfile')}
-              </button>
-            </div>
+            profileError ? (
+              <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center">
+                <h2 className="text-base font-bold text-amber-950">{t('profileLoadErrorTitle')}</h2>
+                <p className="mt-1 text-sm text-amber-800">{t('profileLoadErrorDesc')}</p>
+                <button
+                  type="button"
+                  onClick={() => void retryProfile()}
+                  className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-amber-300 bg-white px-5 text-sm font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  {t('retry')}
+                </button>
+              </div>
+            ) : profileStatus === 'missing' ? (
+              <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+                  onClick={() => handleOpenProfileForEdit(0)}
+                >
+                  {t('emptyProfile')}
+                </button>
+              </div>
+            ) : (
+              <div
+                role="status"
+                aria-label={t('loading')}
+                className="h-44 animate-pulse rounded-2xl border border-gray-200 bg-white"
+              />
+            )
           ) : !isEditing ? (
             <SeekerProfileCard
               profile={profile}
@@ -159,15 +190,35 @@ export function SeekerWorkspace() {
             <span>{t('navProfile')}</span>
           </button>
           {!profile.name ? (
-            <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
-                onClick={() => handleOpenProfileForEdit(0)}
-              >
-                {t('createCv')}
-              </button>
-            </div>
+            profileError ? (
+              <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center">
+                <h2 className="text-base font-bold text-amber-950">{t('profileLoadErrorTitle')}</h2>
+                <p className="mt-1 text-sm text-amber-800">{t('profileLoadErrorDesc')}</p>
+                <button
+                  type="button"
+                  onClick={() => void retryProfile()}
+                  className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-amber-300 bg-white px-5 text-sm font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  {t('retry')}
+                </button>
+              </div>
+            ) : profileStatus === 'missing' ? (
+              <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+                  onClick={() => handleOpenProfileForEdit(0)}
+                >
+                  {t('createCv')}
+                </button>
+              </div>
+            ) : (
+              <div
+                role="status"
+                aria-label={t('loading')}
+                className="h-44 animate-pulse rounded-2xl border border-gray-200 bg-white"
+              />
+            )
           ) : (
             <SeekerDigitalCvPreview
               profile={profile}

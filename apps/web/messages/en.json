@@ -772,7 +772,17 @@
     "statusStepShortlisted": "Shortlisted",
     "statusStepHired": "Selected",
     "viewJobLink": "View job",
-    "unverifiedLabel": "Unverified"
+    "unverifiedLabel": "Unverified",
+    "switchLanguageLabel": "हिन्दी",
+    "switchLanguageAria": "Switch language to Hindi",
+    "savedJobUnavailableTitle": "Saved job is no longer available",
+    "savedJobUnavailableDesc": "This vacancy may have been closed or removed.",
+    "savedJobErrorTitle": "Could not load saved job",
+    "savedJobErrorDesc": "Please try again or remove it from your saved list.",
+    "removeSavedJob": "Remove",
+    "interviewDatePending": "Interview scheduled — date to be shared by employer",
+    "statusSelectedNotice": "You have been selected for this role.",
+    "statusRejectedNotice": "Your application was not shortlisted this time."
   },
   "EmployerWorkspace": {
     "title": "MSME Employer Portal",

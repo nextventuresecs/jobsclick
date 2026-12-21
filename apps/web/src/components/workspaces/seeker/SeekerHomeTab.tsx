@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ApplicationData, SeekerProfileData } from '../../../data/sampleWorkspaces';
 import type { JobItem } from '../../../data/sampleJobs';
+import { isInterviewApplication } from './seekerWorkspaceHelpers';
 import type { JobFeedFilter } from './useSeekerWorkspace';
 import { SeekerHeroSearchBanner } from './SeekerHeroSearchBanner';
 import { SeekerJobCard } from './SeekerJobCard';
@@ -20,6 +21,9 @@ interface SeekerHomeTabProps {
   readonly feedFilter: JobFeedFilter;
   readonly onSelectFeedFilter: (filter: JobFeedFilter) => void;
   readonly isOnboardingComplete: boolean;
+  readonly canEditProfile?: boolean;
+  readonly isLoadingApplications?: boolean;
+  readonly applicationsError?: boolean;
   readonly isLoadingJobs: boolean;
   readonly jobsError: boolean;
   readonly onRetryJobs: () => void;
@@ -41,6 +45,9 @@ export function SeekerHomeTab({
   feedFilter,
   onSelectFeedFilter,
   isOnboardingComplete,
+  canEditProfile = true,
+  isLoadingApplications = false,
+  applicationsError = false,
   isLoadingJobs,
   jobsError,
   onRetryJobs,
@@ -56,7 +63,7 @@ export function SeekerHomeTab({
   const locale = useLocale();
   const jobsPath = locale === 'hi' ? '/hi/jobs' : '/jobs';
 
-  const interviewsCount = applications.filter((a) => Boolean(a.interviewDate)).length;
+  const interviewsCount = applications.filter(isInterviewApplication).length;
   const formattedExpiry = sponsorshipExpiresAt
     ? new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: 'medium' }).format(
         new Date(sponsorshipExpiresAt),
@@ -232,6 +239,8 @@ export function SeekerHomeTab({
             savedJobsCount={savedJobIds.length}
             interviewsCount={interviewsCount}
             isOnboardingComplete={isOnboardingComplete}
+            canEditProfile={canEditProfile}
+            applicationsUnavailable={isLoadingApplications || applicationsError}
             onOpenProfile={onOpenProfile}
             onOpenActivity={onOpenActivity}
           />

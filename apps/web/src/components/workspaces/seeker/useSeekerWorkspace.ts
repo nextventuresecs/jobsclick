@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../../context/AppContext';
 import type {
@@ -17,9 +17,17 @@ import {
   downloadSeekerPdfApi,
 } from './seekerApi';
 import { useSeekerProfileFormState } from './useSeekerProfileFormState';
+import type { SeekerFormData } from './seekerFormTypes';
 import type { SeekerNavTab } from './SeekerShell';
+import {
+  fetchPublicJobBySlug,
+  rankJobsForFeed,
+  type JobFeedFilter,
+  type SavedJobEntry,
+} from './seekerWorkspaceHelpers';
 
-export type JobFeedFilter = 'for-you' | 'latest' | 'nearby';
+export type { JobFeedFilter, SavedJobEntry } from './seekerWorkspaceHelpers';
+export type SeekerProfileStatus = 'loading' | 'loaded' | 'missing' | 'error';
 
 const defaultEmptySeekerProfile: SeekerProfileData = {
   id: '',
@@ -65,11 +73,13 @@ export function useSeekerWorkspace() {
   const [applications, setApplications] = useState<readonly ApplicationData[]>([]);
   const [recommendedJobs, setRecommendedJobs] = useState<readonly JobItem[]>([]);
   const [savedJobIds, setSavedJobIds] = useState<readonly string[]>([]);
+  const [savedJobStates, setSavedJobStates] = useState<Record<string, SavedJobEntry>>({});
   const [isOnboardingComplete, setIsOnboardingComplete] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditingState] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   // Independent request states so one failure never breaks the whole workspace
+  const [profileStatus, setProfileStatusState] = useState<SeekerProfileStatus>('loading');
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [profileError, setProfileError] = useState(false);
   const [isLoadingApplications, setIsLoadingApplications] = useState(true);
@@ -77,8 +87,57 @@ export function useSeekerWorkspace() {
   const [isLoadingJobs, setIsLoadingJobs] = useState(true);
   const [jobsError, setJobsError] = useState(false);
 
-  const { formData, updateField, syncFromProfile, resetFromProfile } =
+  // Guards for stale feed/profile responses and protecting in-progress profile edits
+  const feedRequestSeqRef = useRef(0);
+  const feedAbortRef = useRef<AbortController | null>(null);
+  const hasUserSelectedFeedFilterRef = useRef(false);
+  const feedFilterRef = useRef<JobFeedFilter>('for-you');
+  const profileRequestSeqRef = useRef(0);
+  const profileStatusRef = useRef<SeekerProfileStatus>('loading');
+  const isMountedRef = useRef(true);
+  const isEditingRef = useRef(false);
+  const hasEditedProfileRef = useRef(false);
+  const profileRef = useRef<SeekerProfileData>(defaultEmptySeekerProfile);
+  const savedJobIdsRef = useRef<readonly string[]>([]);
+  const savedJobRequestSeqRef = useRef<Map<string, number>>(new Map());
+
+  const setProfileStatus = useCallback((next: SeekerProfileStatus) => {
+    profileStatusRef.current = next;
+    setProfileStatusState(next);
+  }, []);
+
+  const canEditProfile = profileStatus === 'loaded' || profileStatus === 'missing';
+
+  const setIsEditing = useCallback((next: boolean) => {
+    if (next && profileStatusRef.current !== 'loaded' && profileStatusRef.current !== 'missing') {
+      return;
+    }
+    isEditingRef.current = next;
+    setIsEditingState(next);
+  }, []);
+
+  useEffect(() => {
+    isEditingRef.current = isEditing;
+  }, [isEditing]);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  useEffect(() => {
+    savedJobIdsRef.current = savedJobIds;
+  }, [savedJobIds]);
+
+  const { formData, updateField: baseUpdateField, syncFromProfile, resetFromProfile } =
     useSeekerProfileFormState(profile);
+
+  const updateField = useCallback(
+    <K extends keyof SeekerFormData>(key: K, value: SeekerFormData[K]) => {
+      hasEditedProfileRef.current = true;
+      baseUpdateField(key, value);
+    },
+    [baseUpdateField]
+  );
 
   const apiUrl =
     process.env.NEXT_PUBLIC_API_URL ||
@@ -105,10 +164,25 @@ export function useSeekerWorkspace() {
 
   const toggleSaveJob = useCallback(
     (jobId: string) => {
+      // Invalidate any in-flight detail fetch for this slug across unsave/re-save cycles
+      savedJobRequestSeqRef.current.set(
+        jobId,
+        (savedJobRequestSeqRef.current.get(jobId) ?? 0) + 1
+      );
       setSavedJobIds((prev) => {
-        const next = prev.includes(jobId)
+        const isRemoving = prev.includes(jobId);
+        const next = isRemoving
           ? prev.filter((id) => id !== jobId)
           : [...prev, jobId];
+        savedJobIdsRef.current = next;
+        if (isRemoving) {
+          setSavedJobStates((prevStates) => {
+            if (!(jobId in prevStates)) return prevStates;
+            const nextStates = { ...prevStates };
+            delete nextStates[jobId];
+            return nextStates;
+          });
+        }
         try {
           window.localStorage.setItem(getSavedJobsStorageKey(userId), JSON.stringify(next));
         } catch {
@@ -120,16 +194,74 @@ export function useSeekerWorkspace() {
     [userId]
   );
 
+  const resolveSavedJob = useCallback(
+    async (slug: string) => {
+      const requestId = (savedJobRequestSeqRef.current.get(slug) ?? 0) + 1;
+      savedJobRequestSeqRef.current.set(slug, requestId);
+      setSavedJobStates((prev) => ({ ...prev, [slug]: { status: 'loading' } }));
+      try {
+        const result = await fetchPublicJobBySlug(apiUrl, slug);
+        if (savedJobRequestSeqRef.current.get(slug) !== requestId) return;
+        if (!savedJobIdsRef.current.includes(slug)) return;
+        setSavedJobStates((prev) => ({
+          ...prev,
+          [slug]:
+            result.status === 'found'
+              ? { status: 'loaded', job: result.job }
+              : { status: result.status },
+        }));
+      } catch {
+        if (savedJobRequestSeqRef.current.get(slug) !== requestId) return;
+        if (!savedJobIdsRef.current.includes(slug)) return;
+        setSavedJobStates((prev) => ({ ...prev, [slug]: { status: 'error' } }));
+      }
+    },
+    [apiUrl]
+  );
+
+  // Resolve any saved job slug not already present in memory via public GET /jobs/:slug
+  useEffect(() => {
+    const missingSlugs = savedJobIds.filter((slug) => !savedJobStates[slug]);
+    if (missingSlugs.length === 0) return;
+
+    const feedMap = new Map<string, JobItem>();
+    for (const job of recommendedJobs) {
+      feedMap.set(job.slug || job.id, job);
+    }
+
+    const toFetch: string[] = [];
+    const immediate: Record<string, SavedJobEntry> = {};
+    for (const slug of missingSlugs) {
+      const hit = feedMap.get(slug);
+      if (hit) {
+        immediate[slug] = { status: 'loaded', job: hit };
+      } else {
+        immediate[slug] = { status: 'loading' };
+        toFetch.push(slug);
+      }
+    }
+
+    setSavedJobStates((prev) => ({ ...prev, ...immediate }));
+
+    for (const slug of toFetch) {
+      void resolveSavedJob(slug);
+    }
+  }, [recommendedJobs, resolveSavedJob, savedJobIds, savedJobStates]);
+
   const loadJobs = useCallback(
     async (filter: JobFeedFilter, profileSnapshot?: SeekerProfileData) => {
+      feedAbortRef.current?.abort();
+      const controller = new AbortController();
+      feedAbortRef.current = controller;
+      const requestId = ++feedRequestSeqRef.current;
+
       setIsLoadingJobs(true);
       setJobsError(false);
       try {
-        const params = new URLSearchParams({ limit: '10', offset: '0' });
-        const sourceProfile = profileSnapshot ?? profile;
-        if (filter === 'for-you' && sourceProfile.preferredCategories?.[0]) {
-          params.set('category', sourceProfile.preferredCategories[0]);
-        } else if (filter === 'nearby') {
+        const sourceProfile = profileSnapshot ?? profileRef.current;
+        const limit = filter === 'for-you' ? '25' : '10';
+        const params = new URLSearchParams({ limit, offset: '0' });
+        if (filter === 'nearby') {
           const preferredCity =
             sourceProfile.preferredLocations?.[0] || sourceProfile.city;
           if (preferredCity) {
@@ -137,39 +269,53 @@ export function useSeekerWorkspace() {
           }
         }
 
-        const res = await fetch(`${apiUrl}/jobs?${params.toString()}`);
+        const res = await fetch(`${apiUrl}/jobs?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (requestId !== feedRequestSeqRef.current) return;
         if (!res.ok) {
           setJobsError(true);
           return;
         }
         const jobsData = (await res.json()) as { jobs?: ApiJobPayload[] } | null;
+        if (requestId !== feedRequestSeqRef.current) return;
         if (Array.isArray(jobsData?.jobs)) {
           const mapped = jobsData.jobs
             .filter((j) => typeof j?.title === 'string' && j.title.length > 0)
             .map((j) => mapApiJobToJobItem(j));
-          setRecommendedJobs(mapped);
+          const ranked = rankJobsForFeed(mapped, filter, sourceProfile).slice(0, 10);
+          setRecommendedJobs(ranked);
         } else {
           setRecommendedJobs([]);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        if (requestId !== feedRequestSeqRef.current) return;
         setJobsError(true);
       } finally {
-        setIsLoadingJobs(false);
+        if (requestId === feedRequestSeqRef.current) {
+          setIsLoadingJobs(false);
+        }
       }
     },
-    [apiUrl, profile]
+    [apiUrl]
   );
 
   const loadProfile = useCallback(async () => {
     if (!userId) {
+      profileRequestSeqRef.current += 1;
+      setProfileStatus('missing');
       setIsLoadingProfile(false);
       return null;
     }
+    const requestId = ++profileRequestSeqRef.current;
+    setProfileStatus('loading');
     setIsLoadingProfile(true);
     setProfileError(false);
     try {
       // Authenticated request routed through allowlisted BFF proxy (no client Bearer token)
       const data = await fetchSeekerProfile(apiUrl, '', userId);
+      if (requestId !== profileRequestSeqRef.current) return null;
       if (data) {
         const merged: SeekerProfileData = {
           ...defaultEmptySeekerProfile,
@@ -179,21 +325,39 @@ export function useSeekerWorkspace() {
           languages: data.languages || [],
           preferredLocations: data.preferredLocations || [],
         };
+        profileRef.current = merged;
         setProfile(merged);
+        setProfileStatus('loaded');
         if (data.isOnboardingComplete !== undefined) {
           setIsOnboardingComplete(data.isOnboardingComplete);
         }
-        syncFromProfile(data);
+        // Never overwrite in-progress user edits when a late fetch resolves
+        if (!isEditingRef.current && !hasEditedProfileRef.current) {
+          syncFromProfile(data);
+        }
+        // Refresh profile-dependent feeds (Nearby / For you) with loaded profile,
+        // on both initial load and retry, without ever overriding or reloading Latest.
+        if (
+          isMountedRef.current &&
+          (feedFilterRef.current === 'for-you' || feedFilterRef.current === 'nearby')
+        ) {
+          void loadJobs(feedFilterRef.current, merged);
+        }
         return merged;
       }
+      setProfileStatus('missing');
       return null;
     } catch {
+      if (requestId !== profileRequestSeqRef.current) return null;
       setProfileError(true);
+      setProfileStatus('error');
       return null;
     } finally {
-      setIsLoadingProfile(false);
+      if (requestId === profileRequestSeqRef.current) {
+        setIsLoadingProfile(false);
+      }
     }
-  }, [apiUrl, syncFromProfile, userId]);
+  }, [apiUrl, loadJobs, setProfileStatus, syncFromProfile, userId]);
 
   const loadApplications = useCallback(async () => {
     if (!userId) {
@@ -214,31 +378,38 @@ export function useSeekerWorkspace() {
 
   // Initial parallel, independent loads
   useEffect(() => {
-    let isMounted = true;
+    isMountedRef.current = true;
     if (!userId) {
       setIsLoadingProfile(false);
       setIsLoadingApplications(false);
       void loadJobs('latest');
       return () => {
-        isMounted = false;
+        isMountedRef.current = false;
       };
     }
 
     void (async () => {
       const loadedProfile = await loadProfile();
-      if (!isMounted) return;
-      await loadJobs('for-you', loadedProfile ?? undefined);
+      if (!isMountedRef.current) return;
+      // When profile succeeded, loadProfile already refreshed For you / Nearby.
+      // Only fall back to default feed if profile failed/missing and user hasn't picked a filter.
+      if (!loadedProfile && !hasUserSelectedFeedFilterRef.current) {
+        await loadJobs(feedFilterRef.current);
+      }
     })();
 
     void loadApplications();
 
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
+      feedAbortRef.current?.abort();
     };
   }, [userId]);
 
   const handleSelectFeedFilter = useCallback(
     (nextFilter: JobFeedFilter) => {
+      hasUserSelectedFeedFilterRef.current = true;
+      feedFilterRef.current = nextFilter;
       setFeedFilter(nextFilter);
       void loadJobs(nextFilter);
     },
@@ -329,7 +500,9 @@ export function useSeekerWorkspace() {
         isOnboardingComplete: true,
       }));
 
+      setProfileStatus('loaded');
       setIsOnboardingComplete(true);
+      hasEditedProfileRef.current = false;
       setIsEditing(false);
       addToast({
         type: 'success',
@@ -370,6 +543,7 @@ export function useSeekerWorkspace() {
   };
 
   const handleCancelEdit = () => {
+    hasEditedProfileRef.current = false;
     resetFromProfile(profile);
     setIsEditing(false);
   };
@@ -380,10 +554,14 @@ export function useSeekerWorkspace() {
     feedFilter,
     handleSelectFeedFilter,
     profile,
+    profileStatus,
+    canEditProfile,
     myApplications: applications,
     recommendedJobs,
     savedJobIds,
+    savedJobStates,
     toggleSaveJob,
+    retrySavedJob: resolveSavedJob,
     isOnboardingComplete,
     isEditing,
     setIsEditing,

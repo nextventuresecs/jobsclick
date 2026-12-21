@@ -17,5 +17,6 @@ export * from './SeekerSkillsAndPrefsFields';
 export * from './SeekerProfileForm';
 export * from './seekerFormTypes';
 export * from './seekerApi';
+export * from './seekerWorkspaceHelpers';
 export * from './useSeekerProfileFormState';
 export * from './useSeekerWorkspace';

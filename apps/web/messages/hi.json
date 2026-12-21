@@ -772,7 +772,17 @@
     "statusStepShortlisted": "शॉर्टलिस्ट",
     "statusStepHired": "चयनित",
     "viewJobLink": "नौकरी देखें",
-    "unverifiedLabel": "असत्यापित"
+    "unverifiedLabel": "असत्यापित",
+    "switchLanguageLabel": "English",
+    "switchLanguageAria": "भाषा अंग्रेज़ी में बदलें",
+    "savedJobUnavailableTitle": "सहेजी गई नौकरी अब उपलब्ध नहीं है",
+    "savedJobUnavailableDesc": "यह रिक्ति बंद या हटाई जा चुकी हो सकती है।",
+    "savedJobErrorTitle": "सहेजी गई नौकरी लोड नहीं हो सकी",
+    "savedJobErrorDesc": "कृपया फिर प्रयास करें या इसे अपनी सहेजी गई सूची से हटाएं।",
+    "removeSavedJob": "हटाएं",
+    "interviewDatePending": "साक्षात्कार निर्धारित है — नियोक्ता जल्द तिथि साझा करेंगे",
+    "statusSelectedNotice": "इस पद के लिए आपका चयन हो गया है।",
+    "statusRejectedNotice": "इस बार आपका आवेदन शॉर्टलिस्ट नहीं हुआ।"
   },
   "EmployerWorkspace": {
     "title": "एमएसएमई नियोक्ता पोर्टल",
