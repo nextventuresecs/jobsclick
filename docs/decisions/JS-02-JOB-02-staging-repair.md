@@ -15,3 +15,7 @@
 3. Smoke test with the two time-limited staging listings marked [TEST]. Their source is staging-js02-qa. Keep fixtures out of production.
 4. Before release, run migration, catalog, PostgREST, tenant isolation, profile round-trip and payment checks. Review consent display and checkout visibility with a human. Confirm Razorpay test mode independently before a sandbox order. Never use real payment credentials for QA.
 5. Verify profile save and reload, PDF output, a synthetic application, bilingual narrow-screen navigation and checkout in an approved test account. Recheck the staging reference cache after re-enabling it.
+
+## JS-02 persistence
+
+Seeker writes use Supabase as the sole store outside tests. The repository must never write a local profile in staging or production. Failed writes return a generic database error and leave the draft editable.

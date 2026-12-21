@@ -146,15 +146,15 @@ export class ProfileRepository {
     if (!profile.public_slug) {
       profile.public_slug = generatePublicSlug();
     }
-    this.persistentStore.setRow('job_seeker_profiles', profile.id, profile);
+    if (this.isTestMode) {
+      this.persistentStore.setRow('job_seeker_profiles', profile.id, profile);
+    }
 
     try {
       const { error } = await this.supabase.from('job_seeker_profiles').upsert(profile);
-      if (error && !this.isTestMode) {
-        throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
-      }
-    } catch (err) {
-      if (!this.isTestMode) throw err;
+      if (error) throw error;
+    } catch {
+      if (!this.isTestMode) throw new InternalServerErrorException('DATABASE_ERROR');
     }
 
     return profile;
