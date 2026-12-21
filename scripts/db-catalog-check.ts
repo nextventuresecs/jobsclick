@@ -25,15 +25,17 @@ export async function runCatalogCheck(connectionString: string): Promise<Catalog
     FROM pg_proc p
     JOIN pg_namespace n ON p.pronamespace = n.oid
     WHERE n.nspname IN ('public', 'private_payments', 'private_jobs')
-      AND p.prosecdef = true
+      AND (p.prosecdef OR (n.nspname = 'public' AND p.proname IN (
+        'generate_public_slug', 'ensure_public_slug', 'enforce_public_slug_immutable'
+      )))
       AND (p.proconfig IS NULL OR NOT EXISTS (
         SELECT 1 FROM unnest(p.proconfig) cfg WHERE cfg LIKE 'search_path=%'
       ));
   `);
   checks.push({
-    name: 'All prosecdef functions have pinned search_path',
+    name: 'Security definer and public slug functions have pinned search_path',
     passed: unpinnedProc.rows.length === 0,
-    details: unpinnedProc.rows.length === 0 ? 'All security definer functions in public, private_payments, and private_jobs have pinned search_path' : unpinnedProc.rows,
+    details: unpinnedProc.rows.length === 0 ? 'All checked functions have pinned search_path' : unpinnedProc.rows,
   });
 
   // Check 2: Zero prosecdef functions callable directly or via inherited role membership by PUBLIC, anon, or authenticated
