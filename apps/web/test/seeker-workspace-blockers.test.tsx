@@ -69,7 +69,14 @@ function flushEffects() {
   }
 }
 
-async function flushMicrotasks(ticks = 6) {
+async function flushMicrotasks(ticks = 12) {
+  for (let i = 0; i < ticks; i++) {
+    await Promise.resolve();
+  }
+  // Yield a macrotask turn so Node/undici Response.json() always settles across environments
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
   for (let i = 0; i < ticks; i++) {
     await Promise.resolve();
   }
