@@ -146,15 +146,15 @@ export class ProfileRepository {
     if (!profile.public_slug) {
       profile.public_slug = generatePublicSlug();
     }
-    this.persistentStore.setRow('job_seeker_profiles', profile.id, profile);
+    if (this.isTestMode) {
+      this.persistentStore.setRow('job_seeker_profiles', profile.id, profile);
+    }
 
     try {
       const { error } = await this.supabase.from('job_seeker_profiles').upsert(profile);
-      if (error && !this.isTestMode) {
-        throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
-      }
-    } catch (err) {
-      if (!this.isTestMode) throw err;
+      if (error) throw error;
+    } catch {
+      if (!this.isTestMode) throw new InternalServerErrorException('DATABASE_ERROR');
     }
 
     return profile;
@@ -329,7 +329,11 @@ export class ProfileRepository {
       profile.public_slug = generatePublicSlug();
     }
     if (this.isTestMode) {
-      this.persistentStore.setRow('business_profiles', profile.id, profile);
+      const previous = this.persistentStore.getTable<BusinessProfileRow>('business_profiles')[profile.id];
+      this.persistentStore.setRow('business_profiles', profile.id, {
+        ...profile,
+        social_media: profile.social_media === undefined ? previous?.social_media : profile.social_media,
+      });
       return profile;
     }
 
@@ -525,6 +529,107 @@ export class ProfileRepository {
       throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
     }
     return (data as unknown as InstitutionSponsorshipRow) || null;
+  }
+
+  async findSponsorshipById(id: string): Promise<InstitutionSponsorshipRow | null> {
+    if (!this.isTestMode) {
+      try {
+        const { data, error } = await this.supabase
+          .from('institution_sponsorships')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+        }
+        return (data as unknown as InstitutionSponsorshipRow) || null;
+      } catch (err) {
+        if (isStrictEnv() || err instanceof InternalServerErrorException) {
+          throw err instanceof InternalServerErrorException
+            ? err
+            : new InternalServerErrorException('DATABASE_ERROR');
+        }
+      }
+    }
+    try {
+      const { data, error } = await this.supabase
+        .from('institution_sponsorships')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (!error && data) {
+        return data as unknown as InstitutionSponsorshipRow;
+      }
+    } catch {
+      // Fallback to in-memory test store when PostgREST is offline
+    }
+    const grants = this.persistentStore.getTable<InstitutionSponsorshipRow>('institution_sponsorships');
+    return grants[id] || null;
+  }
+
+  async claimSponsorshipSeats(institutionId: string, profileIds: string[]): Promise<number> {
+    if (profileIds.length === 0) return 0;
+
+    const rpc = this.supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: { message?: string } | null }>;
+
+    try {
+      const { data, error } = await rpc('rpc_claim_sponsorship_seats', {
+        p_inst: institutionId,
+        p_profile_ids: profileIds,
+      });
+      if (!error) {
+        return typeof data === 'number' ? data : 0;
+      }
+      if (!this.isTestMode || isStrictEnv()) {
+        throw new InternalServerErrorException(
+          `DATABASE_ERROR: ${error.message || 'rpc_claim_sponsorship_seats failed'}`,
+        );
+      }
+    } catch (err) {
+      if (!this.isTestMode || isStrictEnv() || err instanceof InternalServerErrorException) {
+        throw err instanceof InternalServerErrorException
+          ? err
+          : new InternalServerErrorException('DATABASE_ERROR');
+      }
+    }
+
+    // Test-mode fallback when local PostgREST RPC is unavailable
+    const grants = this.persistentStore.getTable<InstitutionSponsorshipRow>('institution_sponsorships');
+    const nowMs = Date.now();
+    const activeGrant = Object.values(grants).find(
+      (g) =>
+        g.institution_id === institutionId &&
+        g.status === 'active' &&
+        new Date(g.expires_at).getTime() > nowMs &&
+        (g.student_cap ?? 0) > (g.seats_used ?? 0),
+    );
+    if (!activeGrant) return 0;
+
+    const profiles = this.persistentStore.getTable<JobSeekerProfileRow>('job_seeker_profiles');
+    let claimed = 0;
+    const free = (activeGrant.student_cap ?? 0) - (activeGrant.seats_used ?? 0);
+    for (const profileId of profileIds) {
+      if (claimed >= free) break;
+      const profile = profiles[profileId];
+      if (profile && profile.institution_id === institutionId && !profile.sponsorship_id) {
+        this.persistentStore.setRow('job_seeker_profiles', profileId, {
+          ...profile,
+          sponsorship_id: activeGrant.id,
+          is_sponsored: true,
+        });
+        claimed += 1;
+      }
+    }
+    if (claimed > 0) {
+      this.persistentStore.setRow('institution_sponsorships', activeGrant.id, {
+        ...activeGrant,
+        seats_used: (activeGrant.seats_used ?? 0) + claimed,
+      });
+    }
+    return claimed;
   }
 
   async findSponsorshipByIdempotencyKey(key: string): Promise<InstitutionSponsorshipRow | null> {

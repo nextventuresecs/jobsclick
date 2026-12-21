@@ -84,23 +84,25 @@ describe('ProfilesController (e2e) - Issues #9, #10, #11', () => {
   });
 
   it('GET & PUT /profiles/business/me & /qr - updates business profile and generates QR code (EMP-01, EMP-03, ID-02)', async () => {
+    const headers = { 'x-user-id': businessUser.id, 'x-user-role': 'employer' };
+    const socialMedia = { youtube: 'https://www.youtube.com/@fixture-enterprise' };
+    const details = {
+      companyName: 'Ujjain Garments MSME', ownershipType: 'Proprietorship', companySize: 'Micro',
+      sector: 'Textiles', address: 'Plot 4, Ujjain Industrial Area', city: 'Ujjain', district: 'Ujjain',
+    };
     const updateRes = await app.inject({
       method: 'PUT',
       url: '/profiles/business/me',
-      headers: { 'x-user-id': businessUser.id, 'x-user-role': 'employer' },
-      payload: {
-        companyName: 'Ujjain Garments MSME',
-        ownershipType: 'Proprietorship',
-        companySize: 'Micro',
-        sector: 'Textiles',
-        address: 'Plot 4, Ujjain Industrial Area',
-        city: 'Ujjain',
-        district: 'Ujjain',
-      },
+      headers,
+      payload: { ...details, socialMedia },
     });
 
     expect(updateRes.statusCode).toBe(200);
     const busProfile = JSON.parse(updateRes.payload);
+    const editable = '/profiles/business/me';
+    expect((await app.inject({ method: 'GET', url: editable, headers })).json().socialMedia).toEqual(socialMedia);
+    expect((await app.inject({ method: 'PUT', url: editable, headers, payload: details })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: editable, headers })).json().socialMedia).toEqual(socialMedia);
 
     // ID-02: Passing internal UUID must return 404
     const uuidQrRes = await app.inject({

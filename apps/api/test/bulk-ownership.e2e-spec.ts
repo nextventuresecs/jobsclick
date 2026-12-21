@@ -92,12 +92,39 @@ describe('BULK-01–03 Tenant Isolation & Single BullMQ Queue', () => {
     const res = await app.inject({ method: 'POST', url: '/bulk/batches', headers: msme, payload });
     expect(res.statusCode).toBe(201);
     expect((await app.inject({ method: 'GET', url: `/bulk/batches/${res.json().id}`, headers: msme })).statusCode).toBe(200);
-    expect((await app.inject({
-      method: 'POST',
-      url: '/bulk/invites/preview',
-      headers: msme,
-      payload: { batchId: res.json().id, waveSize: 1 },
-    })).statusCode).toBe(403);
+    const employerBatchId = res.json().id;
+    const publish = vi.spyOn(app.get(QueueService), 'publishInviteWaveJob');
+    try {
+      const preview = await app.inject({
+        method: 'POST', url: '/bulk/invites/preview', headers: msme,
+        payload: { batchId: employerBatchId, waveSize: 1 },
+      });
+      expect(preview.statusCode).toBe(201);
+      expect(preview.json()).toMatchObject({ waveSize: 1, totalCostInr: 0.2 });
+      for (const action of ['preview', 'schedule']) {
+        expect((await app.inject({
+          method: 'POST', url: `/bulk/invites/${action}`,
+          headers: { ...msme, 'x-user-id': 'msme-b' },
+          payload: { batchId: employerBatchId, waveSize: 1 },
+        })).statusCode).toBe(404);
+      }
+      expect(publish).not.toHaveBeenCalled();
+      const wave = await app.inject({
+        method: 'POST', url: '/bulk/invites/schedule', headers: msme,
+        payload: { batchId: employerBatchId, waveSize: 1 },
+      });
+      expect(wave.statusCode).toBe(201);
+      expect(wave.json()).toMatchObject({ batchId: employerBatchId, waveSize: 1 });
+    } finally {
+      publish.mockRestore();
+    }
+  });
+
+  it('denies an MSME actor access to its own historical student batch', async () => {
+    const service = app.get(BulkService);
+    const actor = { id: 'institution-a', role: 'msme_admin' } as AuthenticatedUser;
+    await expect(service.previewInviteWave({ batchId, waveSize: 1, costPerSmsInr: 0.2 }, actor))
+      .rejects.toMatchObject({ status: 404 });
   });
 
   it('checks persisted ownership before storage access, including ownerless legacy batches', async () => {
@@ -233,6 +260,17 @@ describe('BULK-01–03 Tenant Isolation & Single BullMQ Queue', () => {
         status: 400,
         response: { code: 'WAVE_SIZE_EXCEEDS_AVAILABLE' },
       });
+      const capped = await app.inject({
+        method: 'POST', url: '/bulk/invites/preview?upTo=true', headers: owner,
+        payload: { batchId, waveSize: 100 },
+      });
+      expect(capped.statusCode).toBe(201);
+      expect(capped.json()).toMatchObject({ waveSize: 50, totalCostInr: 10 });
+      const oversized = await app.inject({
+        method: 'POST', url: '/bulk/invites/schedule?upTo=true', headers: owner,
+        payload: { batchId, waveSize: 100 },
+      });
+      expect(oversized.statusCode).toBe(400);
     } finally {
       Object.assign(service, { supabase: originalClient, isTestMode: true });
     }
@@ -505,6 +543,48 @@ describe('BULK-01–03 Tenant Isolation & Single BullMQ Queue', () => {
     expect(publishSpy).not.toHaveBeenCalled();
 
     Object.assign(service, { supabase: originalClient, isTestMode: true });
+  });
+
+  it.each([
+    ['msme_admin', 'msme-owner', 'msme-owner'],
+    ['admin', 'platform-admin', undefined],
+  ] as const)('scopes the %s wave mutation to the authorized owner when required', async (role, actorId, ownerFilter) => {
+    const service = app.get(BulkService);
+    const originalClient: unknown = Reflect.get(service, 'supabase');
+    const waveId = 'wave-scope-fixture';
+    const batch = { id: batchId, created_by: 'msme-owner', entity_type: 'employer', status: 'completed' };
+    const wave = { id: waveId, batch_id: batchId, created_by: 'msme-owner', status: 'queued' };
+    const mutations: Record<string, string>[] = [];
+    const from = (table: string) => {
+      const filters: Record<string, string> = {};
+      const query = {
+        select: () => query,
+        eq: (column: string, value: string) => {
+          filters[column] = value;
+          return query;
+        },
+        update: () => {
+          mutations.push(filters);
+          return query;
+        },
+        single: async () => ({ data: table === 'bulk_import_batches' ? batch : wave, error: null }),
+        maybeSingle: async () => ({ data: { ...wave, status: 'failed' }, error: null }),
+        then: (resolve: (value: { data: unknown; error: null }) => unknown) =>
+          Promise.resolve({ data: wave, error: null }).then(resolve),
+      };
+      return query;
+    };
+    Object.assign(service, { supabase: { from }, isTestMode: false });
+    try {
+      await service.updateWaveStatus(waveId, 'cancel', { id: actorId, role } as AuthenticatedUser);
+      expect(mutations).toEqual([{
+        id: waveId,
+        batch_id: batchId,
+        ...(ownerFilter ? { created_by: ownerFilter } : {}),
+      }]);
+    } finally {
+      Object.assign(service, { supabase: originalClient, isTestMode: true });
+    }
   });
 
   it('publishInviteWaveJob builds a unique BullMQ jobId per publish to avoid retained job deduplication', async () => {

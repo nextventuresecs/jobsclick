@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@indian-job-portal/database';
+import { ApplicationRepository } from '../src/database/repositories/application.repository.js';
+import { JobRepository } from '../src/database/repositories/job.repository.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import RedisMock from 'ioredis-mock';
 import { CacheService, type CacheRedisLike } from '../src/cache/cache.service.js';
@@ -30,6 +34,7 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
     findBusinessProfilesByUserIds: vi.fn(),
     findBusinessProfileByPublicSlug: vi.fn(),
     saveBusinessProfile: vi.fn(),
+    findSeekerProfileByUserId: vi.fn(),
   };
   const mockWalletService = {
     deductForJobApplication: vi.fn(),
@@ -64,14 +69,14 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
     process.env = { ...origEnv };
   });
 
-  async function setupServices() {
+  async function setupServices(applicationRepo: Pick<ApplicationRepository, 'create' | 'findByJobAndApplicant'> = mockAppRepo) {
     const redis = new RedisMock() as unknown as CacheRedisLike & { flushall(): Promise<unknown> };
     await redis.flushall();
     const cache = new CacheService(redis);
     const invalidation = new CacheInvalidationService(cache);
     const jobsService = new JobsService(
       mockJobRepo as never,
-      mockAppRepo as never,
+      applicationRepo as never,
       mockProfileRepo as never,
       mockWalletService as never,
       mockUserRepo as never,
@@ -92,6 +97,109 @@ describe('CACHE-03 + CACHE-04 + CACHE-05: Public Jobs & Company Cache', () => {
     );
     return { redis, cache, invalidation, jobsService, profilesService };
   }
+
+  it.each([
+    ['false', 'false', 'false'],
+    ['false', 'true', 'true'],
+    ['true', 'false', 'true'],
+    ['true', 'true', 'false'],
+  ])('keeps JOB-03 available when recharge is unavailable (%s, %s, %s)', async (payments, recharge, wallet) => {
+    process.env['ENABLE_P2_PAYMENTS'] = payments;
+    process.env['ENABLE_P2_WALLET_RECHARGE'] = recharge;
+    process.env['WALLET_ENABLED'] = wallet;
+    const { jobsService } = await setupServices();
+    mockJobRepo.findByPublicSlug.mockResolvedValue({ id: 'job-1', is_active: true, employer_id: 'employer-1' });
+    mockAppRepo.findByJobAndApplicant.mockResolvedValue(null);
+    mockWalletService.deductForJobApplication.mockRejectedValue(new Error('INSUFFICIENT_CREDITS'));
+
+    await expect(jobsService.applyToJob('seeker-1', 'job-slug')).resolves.toMatchObject({ status: 'applied' });
+    expect(mockWalletService.deductForJobApplication).not.toHaveBeenCalled();
+    expect(mockAppRepo.create).toHaveBeenCalledOnce();
+  });
+
+
+  it('resolves a company slug before loading only that employer’s vacancies', async () => {
+    const { jobsService } = await setupServices();
+    const employerId = 'ad340597-f105-4ea0-a77e-4cb5b329b73a';
+    mockProfileRepo.findBusinessProfileByPublicSlug.mockImplementation(async (slug: string) =>
+      slug === 'acme' ? { user_id: employerId } : null
+    );
+    mockJobRepo.findMany.mockImplementation(async ({ companyId }: { companyId?: string }) => {
+      const ownJob = { public_slug: 'acme-vacancy', employer_id: employerId, is_active: true, company_slug: 'acme' };
+      const otherJob = { public_slug: 'other-vacancy', employer_id: 'other-id', is_active: true, company_slug: 'other' };
+      const jobs = [ownJob, otherJob].filter((job) => !companyId || job.employer_id === companyId);
+      return { jobs, total: jobs.length };
+    });
+
+    const result = await jobsService.getJobs({ companyId: 'acme', limit: 20, offset: 0 });
+    expect(result.total).toBe(1);
+    expect(result.jobs.map((job) => job.slug)).toEqual(['acme-vacancy']);
+    await expect(jobsService.getJobs({ companyId: 'missing', limit: 20, offset: 0 }))
+      .resolves.toEqual({ jobs: [], total: 0 });
+  });
+
+  it('applies employer scope before paging for company queries with or without employment type', async () => {
+    const employerId = 'ad340597-f105-4ea0-a77e-4cb5b329b73a';
+    const own = { public_slug: 'acme-vacancy', employer_id: employerId };
+    const other = { public_slug: 'other-vacancy', employer_id: 'other-id' };
+    const supabase = createClient<Database>('http://localhost:54321', 'test-key', {
+      global: {
+        fetch: async (input) => {
+          const url = new URL(String(input));
+          if (url.pathname.endsWith('/rpc/search_jobs')) {
+            return Response.json([{ slug: other.public_slug, total_count: 2 }]);
+          }
+          const scoped = url.searchParams.get('employer_id') === 'eq.' + employerId;
+          const jobs = scoped ? [own] : [other, own];
+          return Response.json(jobs.slice(0, 1), { headers: { 'content-range': '0-0/' + jobs.length } });
+        },
+      },
+    });
+    const repository = new JobRepository(supabase, false);
+
+    for (const employmentType of [undefined, 'Full-time'] as const) {
+      const result = await repository.findMany({ companyId: employerId, employmentType, limit: 1 });
+      expect(result.total).toBe(1);
+      expect(result.jobs.map((job) => job.public_slug)).toEqual(['acme-vacancy']);
+    }
+  });
+
+  it('returns JOB_NOT_ACTIVE when the vacancy closes before a free submission commits', async () => {
+    process.env['ENABLE_P2_PAYMENTS'] = 'false';
+    const { jobsService } = await setupServices();
+    mockJobRepo.findByPublicSlug.mockResolvedValue({ id: 'job-1', is_active: true, employer_id: 'employer-1' });
+    mockAppRepo.findByJobAndApplicant.mockResolvedValue(null);
+    mockAppRepo.create.mockRejectedValue(new BadRequestException({ code: 'JOB_NOT_ACTIVE' }));
+
+    const submission = jobsService.applyToJob('seeker-1', 'job-slug');
+    await expect(submission).rejects.toMatchObject({ response: { code: 'JOB_NOT_ACTIVE' } });
+  });
+
+  it.each([
+    { dbCode: '23505', dbMessage: 'duplicate key value violates unique constraint', status: 400, code: 'APPLICATION_ALREADY_SUBMITTED' },
+    { dbCode: '42501', dbMessage: 'APPLICATION_FORBIDDEN', status: 403, code: 'APPLICATION_FORBIDDEN' },
+  ])('returns $code when the free application RPC returns $dbCode', async ({ dbCode, dbMessage, status, code }) => {
+    process.env['ENABLE_P2_PAYMENTS'] = 'false';
+    const supabase = createClient<Database>('http://localhost:54321', 'test-key', {
+      global: {
+        fetch: async (input) => {
+          const { pathname } = new URL(String(input));
+          if (pathname.endsWith('/rpc/rpc_submit_free_application')) {
+            return Response.json({ code: dbCode, message: dbMessage }, { status: dbCode === '23505' ? 409 : 403 });
+          }
+          expect(pathname).toBe('/rest/v1/applications');
+          return Response.json([]);
+        },
+      },
+    });
+    const { jobsService } = await setupServices(new ApplicationRepository(supabase, false));
+    mockJobRepo.findByPublicSlug.mockResolvedValue({ id: 'job-1', is_active: true, employer_id: 'employer-1' });
+
+    await expect(jobsService.applyToJob('seeker-1', 'job-slug')).rejects.toMatchObject({
+      status,
+      response: { code },
+    });
+  });
 
   it('caches published job detail and never serves or caches unpublished/expired jobs', async () => {
     const { jobsService } = await setupServices();

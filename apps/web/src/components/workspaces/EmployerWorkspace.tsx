@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { WorkspaceSections } from './WorkspaceSections';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import {
@@ -28,7 +29,7 @@ export function EmployerWorkspace() {
     handlePostJob, handleUpdateStatus, handleSaveProfile,
     handleSendInterviewInvite, isSendingInvite,
     applicantSearch, setApplicantSearch, statusFilter, setStatusFilter,
-    editFormData, postJobState,
+    editFormData, postJobState, updateJobCard,
   } = useEmployerWorkspace({ user, accessToken, addToast });
 
   return (
@@ -43,34 +44,18 @@ export function EmployerWorkspace() {
       />
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-200 overflow-x-auto gap-2">
-        {([
+      <WorkspaceSections
+        activeSection={activeTab}
+        onChange={setActiveTab}
+        sections={[
           { id: 'overview', label: t('tabOverview'), icon: Briefcase },
           { id: 'manage-jobs', label: `${t('tabManageJobs')} (${companyJobs.length})`, icon: Eye },
           { id: 'post-job', label: t('tabPostJob'), icon: PlusCircle },
           { id: 'applicants', label: `${t('tabApplicants')} (${applicants.length})`, icon: Users },
           { id: 'profile', label: t('tabProfile'), icon: Building2 },
           { id: 'qr-code', label: t('tabWalkinPoster'), icon: QrCode },
-        ] as const).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 py-3 px-4 border-b-2 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                isActive
-                  ? 'border-[#F97316] text-[#EA580C] bg-[#FFF0E5]/30'
-                  : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+        ]}
+      />
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
@@ -105,6 +90,7 @@ export function EmployerWorkspace() {
           jobs={companyJobs}
           onPostNewJob={() => setActiveTab('post-job')}
           onReviewApplicants={() => setActiveTab('applicants')}
+          onJobChange={updateJobCard}
         />
       )}
 

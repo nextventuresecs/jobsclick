@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, UnauthorizedException, ServiceUnavailableException, Inject, Optional, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException, ServiceUnavailableException, Inject, Optional, Logger } from '@nestjs/common';
 import { PrivacyErasureRepository } from '../database/repositories/privacy-erasure.repository.js';
 import { QueueService } from '../queue/queue.service.js';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +8,9 @@ import { AuditLogRepository } from '../database/repositories/audit-log.repositor
 import { UserRepository } from '../database/repositories/user.repository.js';
 import { JobRepository } from '../database/repositories/job.repository.js';
 import { ApplicationRepository } from '../database/repositories/application.repository.js';
+import { ProfileRepository } from '../database/repositories/profile.repository.js';
+import { ProfilesService } from '../profiles/profiles.service.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 
 export interface AuditLogRecord {
   id: string;
@@ -61,6 +64,8 @@ export class AdminService {
     @Optional() @Inject(OtpRedisService) private readonly otpRedisService?: OtpRedisService,
     @Optional() @Inject(PrivacyErasureRepository) private readonly privacyErasureRepo?: PrivacyErasureRepository,
     @Optional() @Inject(QueueService) private readonly queueService?: QueueService,
+    @Optional() @Inject(ProfileRepository) private readonly profileRepo?: ProfileRepository,
+    @Optional() @Inject(ProfilesService) private readonly profilesService?: ProfilesService,
   ) {}
 
   // Issue #21: Admin User Management (Persisted directly to users table, eliminating in-memory Map)
@@ -387,13 +392,46 @@ export class AdminService {
     return { id: request.id, status: request.status, requestedAt: request.requested_at };
   }
 
-  // Issue #30: Resume Builder
-  async generateResume(input: GenerateResumeInput): Promise<{ resumeId: string; template: string; downloadUrl: string }> {
-    const resumeId = randomUUID();
+  // Issue #30 / #183: Resume Builder (authenticated, owner-checked, backed by real @react-pdf/renderer worker pipeline)
+  async generateResume(
+    input: GenerateResumeInput,
+    actor: AuthUser,
+  ): Promise<{ resumeId: string; template: string; downloadUrl: string | null; cached: boolean }> {
+    if (!actor?.id) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    if (!this.profileRepo || !this.profilesService) {
+      throw new ServiceUnavailableException('Resume generation service unavailable');
+    }
+
+    const profile =
+      (await this.profileRepo.findSeekerProfileById(input.seekerId)) ??
+      (await this.profileRepo.findSeekerProfileByUserId(input.seekerId));
+    if (!profile) {
+      throw new NotFoundException('Job seeker profile not found');
+    }
+
+    const actorRole = actor.role as string;
+    if (actorRole === 'job_seeker') {
+      if (profile.user_id !== actor.id) {
+        throw new ForbiddenException('FORBIDDEN');
+      }
+    } else if (actorRole === 'intermediary' || actorRole === 'institution') {
+      const institution = await this.profileRepo.findInstitutionProfileByUserId(actor.id);
+      if (!institution || profile.institution_id !== institution.id) {
+        throw new ForbiddenException('FORBIDDEN');
+      }
+    } else if (actorRole !== 'admin') {
+      throw new ForbiddenException('FORBIDDEN');
+    }
+
+    const result = await this.profilesService.resolveOrQueueSeekerPdf(profile);
     return {
-      resumeId,
+      resumeId: profile.id,
       template: input.template,
-      downloadUrl: `/api/resume/download/${resumeId}`,
+      downloadUrl: result.downloadUrl,
+      cached: result.cached,
     };
   }
 

@@ -124,6 +124,7 @@ describe('Owner-Side Slug Links & Job Mapper Security (ID-02 Task 2 & Task 3)', 
           jobs: mockJobs,
           onPostNewJob: () => {},
           onReviewApplicants: () => {},
+          onJobChange: () => {},
         }),
       );
 

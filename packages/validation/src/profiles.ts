@@ -23,7 +23,7 @@ export const jobSeekerProfileSchema = z
     district: z.string().optional(),
     state: z.string().optional(),
     stateCode: z.number().int().positive().nullable().optional(),
-    districtId: z.string().uuid().nullable().optional(),
+    districtId: z.guid().nullable().optional(),
     pincode: z.string().regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code').optional().or(z.literal('')),
     qualification: z.string().optional(),
     institution: z.string().optional(),
@@ -65,7 +65,7 @@ export const businessProfileSchema = z.object({
   district: z.string().min(2, 'District is required'),
   state: z.string().optional(),
   stateCode: z.number().int().positive().nullable().optional(),
-  districtId: z.string().uuid().nullable().optional(),
+  districtId: z.guid().nullable().optional(),
   pincode: z.string().regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code').optional().or(z.literal('')),
   logoUrl: optionalHttpUrlSchema,
   // Fields from Check sheet of msme_business_onboarding_template.xlsx
@@ -120,7 +120,7 @@ export const institutionProfileSchema = z.object({
   district: z.string().optional(),
   state: z.string().optional(),
   stateCode: z.number().int().positive().nullable().optional(),
-  districtId: z.string().uuid().nullable().optional(),
+  districtId: z.guid().nullable().optional(),
   pincode: z.string().regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code').optional().or(z.literal('')),
   tradesOffered: z.array(z.string()).optional(),
   annualCapacity: z.coerce.number().int().nonnegative().optional(),
@@ -128,7 +128,20 @@ export const institutionProfileSchema = z.object({
   about: z.string().max(2000).optional(),
 });
 
+export const quickAddStudentSchema = z.object({
+  studentName: z.string().trim().min(2, 'Student name is required').max(120),
+  rollNumber: z.string().trim().min(1, 'Roll number is required').max(64),
+  phone: z
+    .string()
+    .trim()
+    .transform((val) => val.replace(/\D/g, '').slice(-10))
+    .refine((val) => /^[6-9]\d{9}$/.test(val), 'Must be a valid 10-digit Indian mobile number'),
+  stream: z.string().trim().max(120).optional(),
+  passingYear: z.string().trim().regex(/^\d{4}$/, 'Passing year must be a 4-digit year').optional(),
+});
+
 export type InstitutionType = z.infer<typeof institutionTypeSchema>;
 export type JobSeekerProfileInput = z.infer<typeof jobSeekerProfileSchema>;
 export type BusinessProfileInput = z.infer<typeof businessProfileSchema>;
 export type InstitutionProfileInput = z.infer<typeof institutionProfileSchema>;
+export type QuickAddStudentInput = z.infer<typeof quickAddStudentSchema>;

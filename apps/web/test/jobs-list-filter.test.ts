@@ -34,7 +34,19 @@ describe('JobsListPage employmentType server filter and pagination (JOB-02)', ()
     vi.clearAllMocks();
   });
 
+  it('shows the main filters and search recovery on the initial jobs page', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ jobs: [], total: 0 })));
+    const html = renderToStaticMarkup(
+      await JobsListPage({ searchParams: Promise.resolve({ city: 'Pune' }) }),
+    );
+    expect(html).toContain('name="employmentType"');
+    expect(html).toContain('name="category"');
+    expect(html).toContain('name="minPay"');
+    expect(html).toContain('JobsPage.clearAllFilters');
+  });
+
   it('passes employmentType to the API and supports page 2 pagination and total', async () => {
+    const recentPosting = new Date(Date.now() - 49 * 3_600_000).toISOString();
     const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
       Response.json({
         total: 25,
@@ -50,7 +62,7 @@ describe('JobsListPage employmentType server filter and pagination (JOB-02)', ()
             employmentType: 'Contract',
             minPay: 18000,
             maxPay: 24000,
-            createdAt: '2026-11-20T00:00:00.000Z',
+            createdAt: recentPosting,
           },
         ],
       }),
@@ -70,6 +82,7 @@ describe('JobsListPage employmentType server filter and pagination (JOB-02)', ()
     expect(parsedUrl.searchParams.get('offset')).toBe('20');
 
     expect(html).toContain('Contract Mechanical Fitter');
+    expect(html).toContain('2 days ago</time>');
     expect(html).toContain('JobsPage.pageCount(start=21,end=21,total=25)');
     expect(html).toContain('rel="prev"');
     expect(html).toContain('/jobs?employmentType=Contract');

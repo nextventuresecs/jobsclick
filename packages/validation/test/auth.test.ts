@@ -165,14 +165,19 @@ describe('Role Typing & Enums (Postgres Derived)', () => {
     expect(toBackendRole('jobseeker')).toBe('job_seeker');
     expect(toBackendRole('employer')).toBe('employer');
     expect(toBackendRole('institution')).toBe('intermediary');
+    expect(toBackendRole('institution_admin')).toBe('intermediary');
     expect(toBackendRole('msme_dept')).toBe('msme_admin');
     expect(toBackendRole('platform_admin')).toBe('admin');
 
     expect(toClientRole('job_seeker')).toBe('jobseeker');
     expect(toClientRole('employer')).toBe('employer');
     expect(toClientRole('intermediary')).toBe('institution');
+    expect(toClientRole('institution')).toBe('institution');
+    expect(toClientRole('institution_admin')).toBe('institution');
     expect(toClientRole('msme_admin')).toBe('msme_dept');
+    expect(toClientRole('msme_dept')).toBe('msme_dept');
     expect(toClientRole('admin')).toBe('platform_admin');
+    expect(toClientRole('platform_admin')).toBe('platform_admin');
   });
 
   it('validates role type guards', () => {

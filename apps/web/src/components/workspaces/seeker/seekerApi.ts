@@ -23,26 +23,26 @@ interface ApiCandidateAppRow {
 }
 
 export async function fetchSeekerProfile(
-  apiUrl: string,
-  authHeader: string,
-  userId: string
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string
 ): Promise<Partial<SeekerProfileData> | null> {
   try {
-    const res = await fetch(`${apiUrl}/profiles/seeker/me`, {
-      headers: {
-        Authorization: authHeader,
-        'x-user-id': userId,
-      },
+    const res = await fetch('/api/bff/profiles/seeker/me', {
+      credentials: 'include',
+      cache: 'no-store',
     });
-    if (!res.ok) return null;
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error('PROFILE_UNAVAILABLE');
     const data = await res.json();
-    if (!data?.fullName) return null;
+    if (typeof data?.fullName !== 'string' || !data.fullName.trim()) throw new Error('PROFILE_UNAVAILABLE');
 
     return {
       id: data.id,
       name: data.fullName,
+      avatar: data.photoUrl || undefined,
       seekerType: data.seekerType,
-      gender: data.gender,
+      gender: data.gender ?? '',
       dob: data.dob,
       address: data.address,
       city: data.city,
@@ -54,7 +54,7 @@ export async function fetchSeekerProfile(
       qualification: data.qualification,
       institution: data.institution,
       graduationYear: data.graduationYear,
-      experienceYears: data.experienceYears,
+      experienceYears: data.experienceYears ?? 0,
       currentRole: data.currentRole,
       skills: data.skills && data.skills.length > 0 ? data.skills : undefined,
       languages: data.languages && data.languages.length > 0 ? data.languages : undefined,
@@ -65,41 +65,46 @@ export async function fetchSeekerProfile(
       aadhaarLastFour: data.aadhaarLastFour,
       apaarId: data.apaarId,
       dpdpConsentGiven: data.dpdpConsentGiven,
-      completionPercentage: data.completenessScore,
+      completionPercentage: data.completenessScore ?? 0,
       isOnboardingComplete: true,
+      enrolledViaInstitution:
+        data.enrolledViaInstitution ??
+        (data.seekerType === 'student' ? data.institution : undefined),
+      isSponsored: Boolean(data.isSponsored),
+      sponsorshipId: data.sponsorshipId ?? null,
+      sponsorshipExpiresAt: data.sponsorshipExpiresAt ?? null,
+      sponsoredByInstitution: data.sponsoredByInstitution ?? null,
     };
   } catch {
-    return null;
+    throw new Error('PROFILE_UNAVAILABLE');
   }
 }
 
 export async function fetchSeekerApplications(
-  apiUrl: string,
-  authHeader: string,
-  userId: string
+  _apiUrl: string,
+  _authHeader: string,
+  _userId: string
 ): Promise<ApplicationData[]> {
   try {
-    const res = await fetch(`${apiUrl}/jobs/applications/my`, {
-      headers: {
-        Authorization: authHeader,
-        'x-user-id': userId,
-      },
+    const res = await fetch('/api/bff/jobs/applications/my', {
+      credentials: 'include',
+      cache: 'no-store',
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error('APPLICATIONS_UNAVAILABLE');
     const appsData = await res.json();
-    if (!Array.isArray(appsData)) return [];
+    if (!Array.isArray(appsData)) throw new Error('APPLICATIONS_UNAVAILABLE');
 
     return (appsData as ApiCandidateAppRow[]).map((a) => ({
       id: a.id,
       // Prefer public slug so View job links never hit UUID 404 (ID-02)
       jobId: a.jobSlug || '',
-      jobTitle: a.jobTitle || 'Verified Technical Vacancy',
-      companyName: a.companyName || 'Verified MSME Enterprise',
+      jobTitle: a.jobTitle || '',
+      companyName: a.companyName || '',
       companyId: a.companySlug || a.companyId || '',
       candidateId: a.applicantId,
-      candidateName: a.applicantProfile?.fullName || 'Candidate',
-      candidateEducation: 'Trade Certified',
-      candidateExperience: 'Vocational Experience',
+      candidateName: a.applicantProfile?.fullName || '',
+      candidateEducation: '',
+      candidateExperience: '',
       candidateSkills: a.applicantProfile?.skills || [],
       appliedDate: a.createdAt?.split('T')[0] ?? '',
       status: a.status || 'applied',
@@ -107,29 +112,28 @@ export async function fetchSeekerApplications(
       interviewDate: a.interviewDate ?? a.interviewAt,
     }));
   } catch {
-    return [];
+    throw new Error('APPLICATIONS_UNAVAILABLE');
   }
 }
 
 export async function saveSeekerProfile(
   apiUrl: string,
-  authHeader: string,
+  _authHeader: string,
   userId: string,
   payload: Record<string, unknown>
 ): Promise<{ success: boolean; completenessScore?: number }> {
   try {
-    const res = await fetch(`${apiUrl}/profiles/seeker/me`, {
+    const res = await fetch('/api/bff/profiles/seeker/me', {
       method: 'PUT',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: authHeader,
-        'x-user-id': userId,
       },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      const message = errData?.message || `Failed to save seeker profile (${res.status} ${res.statusText})`;
+      const message = errData?.message || errData?.error || `Failed to save seeker profile (${res.status} ${res.statusText})`;
       const error = new Error(message);
       Sentry.captureException(error, { extra: { apiUrl, status: res.status } });
       throw error;
@@ -161,7 +165,7 @@ export async function downloadSeekerPdfApi(candidateName?: string): Promise<void
   const targetUrl = await requestSeekerPdfUrl();
   const anchor = document.createElement('a');
   anchor.href = targetUrl;
-  const name = (candidateName || 'Candidate').trim().replace(/[^a-zA-Z0-9]/g, '-');
+  const name = (candidateName || '').trim().replace(/[^a-zA-Z0-9]/g, '-');
   anchor.download = `${name}-Resume.pdf`;
   document.body.appendChild(anchor);
   anchor.click();

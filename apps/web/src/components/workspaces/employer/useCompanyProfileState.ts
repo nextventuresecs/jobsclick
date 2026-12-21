@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import type { CompanyItem } from '../../../data/sampleCompanies';
 
+type SocialMedia = NonNullable<CompanyItem['socialMedia']>;
+
 export function useCompanyProfileState(initialCompany: CompanyItem) {
   const [formOrgName, setFormOrgName] = useState(initialCompany.name);
   const [formOwnership, setFormOwnership] = useState<CompanyItem['ownershipType']>(initialCompany.ownershipType);
@@ -30,10 +32,11 @@ export function useCompanyProfileState(initialCompany: CompanyItem) {
   const [formUdyamNumber, setFormUdyamNumber] = useState(initialCompany.udyamNumber || '');
   const [formIsDpiit, setFormIsDpiit] = useState(initialCompany.isDpiitStartup ?? false);
   const [formDpiitNumber, setFormDpiitNumber] = useState(initialCompany.dpiitNumber || '');
-  const [formInstagram, setFormInstagram] = useState(initialCompany.socialMedia?.instagram || '');
-  const [formFacebook, setFormFacebook] = useState(initialCompany.socialMedia?.facebook || '');
-  const [formYoutube, setFormYoutube] = useState(initialCompany.socialMedia?.youtube || '');
-  const [formOtherSocial, setFormOtherSocial] = useState(initialCompany.socialMedia?.other || '');
+  const [socialMediaDraft, setSocialMediaDraft] = useState<SocialMedia>({});
+  const socialMediaValue = (field: keyof SocialMedia) =>
+    socialMediaDraft[field] ?? initialCompany.socialMedia?.[field] ?? '';
+  const setSocialMediaValue = (field: keyof SocialMedia, value: string) =>
+    setSocialMediaDraft((draft) => ({ ...draft, [field]: value }));
 
   const syncFromBusinessProfile = (busProfile: {
     companyName?: string;
@@ -90,12 +93,12 @@ export function useCompanyProfileState(initialCompany: CompanyItem) {
     udyamNumber: formIsMsme ? formUdyamNumber.trim().toUpperCase() : '',
     isDpiitStartup: formIsDpiit,
     dpiitNumber: formIsDpiit ? formDpiitNumber.trim() : '',
-    socialMedia: {
-      instagram: formInstagram.trim(),
-      facebook: formFacebook.trim(),
-      youtube: formYoutube.trim(),
-      other: formOtherSocial.trim(),
-    },
+    socialMedia: Object.keys(socialMediaDraft).length > 0
+      ? {
+        ...prev.socialMedia,
+        ...Object.fromEntries(Object.entries(socialMediaDraft).map(([key, value]) => [key, value.trim()])),
+      }
+      : prev.socialMedia,
     verified: formIsMsme,
   });
 
@@ -127,12 +130,17 @@ export function useCompanyProfileState(initialCompany: CompanyItem) {
       formUdyamNumber, setFormUdyamNumber,
       formIsDpiit, setFormIsDpiit,
       formDpiitNumber, setFormDpiitNumber,
-      formInstagram, setFormInstagram,
-      formFacebook, setFormFacebook,
-      formYoutube, setFormYoutube,
-      formOtherSocial, setFormOtherSocial,
+      formInstagram: socialMediaValue('instagram'),
+      setFormInstagram: (value: string) => setSocialMediaValue('instagram', value),
+      formFacebook: socialMediaValue('facebook'),
+      setFormFacebook: (value: string) => setSocialMediaValue('facebook', value),
+      formYoutube: socialMediaValue('youtube'),
+      setFormYoutube: (value: string) => setSocialMediaValue('youtube', value),
+      formOtherSocial: socialMediaValue('other'),
+      setFormOtherSocial: (value: string) => setSocialMediaValue('other', value),
     },
     syncFromBusinessProfile,
     getUpdatedCompany,
+    resetSocialMediaDraft: () => setSocialMediaDraft({}),
   };
 }

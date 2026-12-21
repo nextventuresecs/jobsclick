@@ -15,7 +15,7 @@ export interface SeekerProfileData {
   readonly email: string; // Stored securely; masked for employers
   readonly avatar?: string;
   readonly seekerType: 'student' | 'individual';
-  readonly gender: 'Male' | 'Female' | 'Other';
+  readonly gender: '' | 'Male' | 'Female' | 'Other';
   readonly dob: string;
   readonly address?: string;
   readonly city: string;
@@ -43,6 +43,10 @@ export interface SeekerProfileData {
   readonly dpdpConsentGiven: boolean;
   readonly isOnboardingComplete: boolean;
   readonly enrolledViaInstitution?: string;
+  readonly isSponsored?: boolean;
+  readonly sponsorshipId?: string | null;
+  readonly sponsorshipExpiresAt?: string | null;
+  readonly sponsoredByInstitution?: string | null;
 }
 
 export interface ApplicationData {

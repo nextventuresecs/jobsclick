@@ -6,9 +6,10 @@ import { ReportsService } from './reports.service.js';
 import { DatabaseModule } from '../database/database.module.js';
 import { QueueModule } from '../queue/queue.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { ProfilesModule } from '../profiles/profiles.module.js';
 
 @Module({
-  imports: [DatabaseModule, QueueModule, AuthModule],
+  imports: [DatabaseModule, QueueModule, AuthModule, ProfilesModule],
   controllers: [AdminController],
   providers: [AdminService, BroadcastService, ReportsService],
   exports: [AdminService, BroadcastService, ReportsService],

@@ -13,13 +13,16 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { JwtService } from './jwt.service.js';
 import { EmailOtpService } from './email-otp.service.js';
+import { InstitutionRegistrationController } from './institution-registration.controller.js';
+import { InstitutionRegistrationService } from './institution-registration.service.js';
 
 @Global()
 @Module({
   imports: [DatabaseModule, WalletModule, EmailModule],
-  controllers: [AuthController],
+  controllers: [AuthController, InstitutionRegistrationController],
   providers: [
     AuthService,
+    InstitutionRegistrationService,
     JwtService,
     EmailOtpService,
     {

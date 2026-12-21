@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
+import { useProfileSave } from '../useProfileSave';
 import { ArrowLeft, ArrowRight, Save, Download } from 'lucide-react';
 import type { SeekerFormData } from './seekerFormTypes';
 import { SeekerDemographicsFields } from './SeekerDemographicsFields';
@@ -12,7 +13,7 @@ import { SeekerSkillsAndPrefsFields } from './SeekerSkillsAndPrefsFields';
 interface SeekerProfileFormProps {
   formData: SeekerFormData;
   updateField: <K extends keyof SeekerFormData>(key: K, value: SeekerFormData[K]) => void;
-  onSubmit: (e: React.FormEvent) => void;
+  onSubmit: (e: React.FormEvent) => Promise<void>;
   onCancel: () => void;
   onDownloadPdf?: () => void;
   isDownloadingPdf?: boolean;
@@ -38,6 +39,8 @@ export function SeekerProfileForm({
   initialStep = 0,
 }: SeekerProfileFormProps) {
   const t = useTranslations('SeekerWorkspace');
+  const tSave = useTranslations('ProfileForm');
+  const { saving, submit } = useProfileSave(onSubmit);
   const [step, setStep] = useState<number>(initialStep);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const initialFormDataRef = useRef<SeekerFormData | null>(null);
@@ -60,7 +63,7 @@ export function SeekerProfileForm({
 
   function submitStep(event: React.FormEvent<HTMLFormElement>) {
     if (step === lastStep) {
-      onSubmit(event);
+      void submit(event);
       return;
     }
     event.preventDefault();
@@ -68,11 +71,17 @@ export function SeekerProfileForm({
   }
 
   return (
-    <form onSubmit={submitStep} className="space-y-6 rounded-xl border border-gray-light bg-white p-4 sm:p-8">
-      <div className="space-y-3 border-b border-gray-light pb-4">
-        <h2 className="text-xl font-bold text-charcoal">{t('formEditHeading')}</h2>
-        <p className="text-sm text-gray-text">{t('formEditSubheading')}</p>
-        <p className="text-xs font-semibold text-gray-600">{t('profileStep', { step: step + 1, total: lastStep + 1 })}</p>
+    <form onSubmit={submitStep} aria-busy={saving} className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+      <div className="space-y-3 border-b border-surface-border pb-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-xl font-bold text-charcoal-dark">{t('formEditHeading')}</h2>
+            <p className="mt-0.5 text-sm text-gray-muted">{t('formEditSubheading')}</p>
+          </div>
+          <span className="inline-flex w-fit items-center rounded-full bg-brand-orange-subtle px-3 py-1 text-xs font-bold text-brand-orange">
+            {t('profileStep', { step: step + 1, total: lastStep + 1 })}
+          </span>
+        </div>
         <div role="tablist" aria-label={t('formEditHeading')} className="flex flex-wrap gap-2 pt-1">
           {(
             [
@@ -99,6 +108,16 @@ export function SeekerProfileForm({
               </button>
             );
           })}
+        </div>
+        <div className="grid grid-cols-3 gap-2" aria-hidden="true">
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className={`h-1.5 rounded-full transition-colors duration-200 ${
+                idx <= step ? 'bg-brand-orange' : 'bg-gray-light'
+              }`}
+            />
+          ))}
         </div>
       </div>
 
@@ -161,6 +180,7 @@ export function SeekerProfileForm({
         <Button
           type="button"
           variant="ghost"
+          disabled={saving}
           onClick={() => {
             if (isDirty) {
               setConfirmingDiscard(true);
@@ -172,13 +192,13 @@ export function SeekerProfileForm({
           {t('cancel')}
         </Button>
         {step > 0 && (
-          <Button type="button" variant="outline" onClick={() => goToStep(step - 1)}>
+          <Button type="button" variant="outline" disabled={saving} onClick={() => goToStep(step - 1)}>
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />{t('profileBack')}
           </Button>
         )}
-        <Button type="submit" className="ml-auto">
+        <Button type="submit" disabled={saving} className="ml-auto">
           {step === lastStep
-            ? <><Save aria-hidden="true" className="h-5 w-5" />{t('saveProfile')}</>
+            ? <><Save aria-hidden="true" className="h-5 w-5" />{saving ? tSave('saving') : t('saveProfile')}</>
             : <>{t('profileNext')}<ArrowRight aria-hidden="true" className="h-5 w-5" /></>}
         </Button>
       </div>

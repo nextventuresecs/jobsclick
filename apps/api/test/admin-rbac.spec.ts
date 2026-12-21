@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import crypto from 'node:crypto';
 import { SignJWT } from 'jose';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -6,6 +6,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from '../src/app.module.js';
 import { UserRepository } from '../src/database/repositories/user.repository.js';
 import { ProfileRepository } from '../src/database/repositories/profile.repository.js';
+import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { OtpRedisService } from '../src/auth/otp-redis.service.js';
 
 describe('AdminController RBAC & Authentication (STF-02)', () => {
@@ -17,10 +18,12 @@ describe('AdminController RBAC & Authentication (STF-02)', () => {
     'jobsclick-jwt-secret-key-32-chars-min';
 
   const seekerId = crypto.randomUUID();
+  const seekerProfileId = crypto.randomUUID();
   const employerId = crypto.randomUUID();
   const msmeAdminId = crypto.randomUUID();
   const adminId = crypto.randomUUID();
   const targetUserId = crypto.randomUUID();
+  const otherSeekerProfileId = crypto.randomUUID();
   const broadcastSector = `RBAC ${employerId}`;
 
   async function createAuthToken(sub: string, role: string): Promise<string> {
@@ -107,6 +110,44 @@ describe('AdminController RBAC & Authentication (STF-02)', () => {
       city: 'Bhopal',
       district: 'Bhopal',
       is_msme: true,
+      created_at: now,
+      updated_at: now,
+    });
+
+    await app.get(ProfileRepository).saveSeekerProfile({
+      id: seekerProfileId,
+      user_id: seekerId,
+      public_slug: `cand-rbac-${seekerProfileId.slice(0, 8)}`,
+      full_name: 'RBAC Seeker Fixture',
+      photo_url: null,
+      seeker_type: 'individual',
+      apaar_id: null,
+      aadhaar_last_four: null,
+      aadhaar_verified: false,
+      dpdp_consent_given: true,
+      skills: ['Welding'],
+      source: 'seed',
+      created_by: null,
+      updated_by: null,
+      created_at: now,
+      updated_at: now,
+    });
+
+    await app.get(ProfileRepository).saveSeekerProfile({
+      id: otherSeekerProfileId,
+      user_id: targetUserId,
+      public_slug: `cand-other-${otherSeekerProfileId.slice(0, 8)}`,
+      full_name: 'Other Seeker Fixture',
+      photo_url: null,
+      seeker_type: 'individual',
+      apaar_id: null,
+      aadhaar_last_four: null,
+      aadhaar_verified: false,
+      dpdp_consent_given: true,
+      skills: ['CNC'],
+      source: 'seed',
+      created_by: null,
+      updated_by: null,
       created_at: now,
       updated_at: now,
     });
@@ -703,39 +744,59 @@ describe('AdminController RBAC & Authentication (STF-02)', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // 11. POST /resume/generate (authenticated user)
+  // 11. POST /resume/generate (owner-checked seeker / intermediary / admin)
   // ---------------------------------------------------------------------------
   describe('POST /resume/generate', () => {
     const url = '/resume/generate';
-    const payload = { seekerId: 'usr_seeker_test', template: 'classic' };
 
     it('rejects unauthenticated request with 401', async () => {
-      const res = await app.inject({ method: 'POST', url, payload });
-      expect(res.statusCode).toBe(401);
-    });
-
-    it('allows job_seeker with 201', async () => {
       const res = await app.inject({
         method: 'POST',
         url,
-        headers: { authorization: seekerToken },
-        payload,
+        payload: { seekerId: seekerProfileId, template: 'classic' },
       });
-      expect(res.statusCode).toBe(201);
-      const data = JSON.parse(res.payload);
-      expect(data.resumeId).toBeDefined();
+      expect(res.statusCode).toBe(401);
     });
 
-    it('allows employer with 201', async () => {
+    it('rejects employer role with 403', async () => {
       const res = await app.inject({
         method: 'POST',
         url,
         headers: { authorization: employerToken },
-        payload,
+        payload: { seekerId: seekerProfileId, template: 'classic' },
+      });
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('rejects job_seeker requesting another seeker profile with 403', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url,
+        headers: { authorization: seekerToken },
+        payload: { seekerId: otherSeekerProfileId, template: 'classic' },
+      });
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('allows owning job_seeker with 201', async () => {
+      const pdfSpy = vi
+        .spyOn(app.get(ProfilesService), 'resolveOrQueueSeekerPdf')
+        .mockResolvedValueOnce({
+          downloadUrl: 'https://storage.example.test/private/resumes/rbac-seeker.pdf',
+          cached: true,
+        });
+
+      const res = await app.inject({
+        method: 'POST',
+        url,
+        headers: { authorization: seekerToken },
+        payload: { seekerId: seekerProfileId, template: 'classic' },
       });
       expect(res.statusCode).toBe(201);
       const data = JSON.parse(res.payload);
-      expect(data.resumeId).toBeDefined();
+      expect(data.resumeId).toBe(seekerProfileId);
+      expect(data.downloadUrl).toContain('https://storage.example.test/private/resumes/rbac-seeker.pdf');
+      pdfSpy.mockRestore();
     });
   });
 });

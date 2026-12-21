@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { WorkspaceSections } from './WorkspaceSections';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import type { AuditLogEntryData } from '../../data/sampleWorkspaces';
@@ -10,6 +11,7 @@ import { mapApiJobToJobItem, type ApiJobPayload } from '../../lib/job-mapper';
 import { CategoryBadge } from '@indian-job-portal/ui';
 import { MsmeBroadcastConsole } from "./admin/MsmeBroadcastConsole";
 import { DistrictReports } from "./admin/DistrictReports";
+import { BulkEmployerOnboardPanel } from "./admin/BulkEmployerOnboardPanel";
 import {
   Radio,
   BarChart2,
@@ -20,12 +22,13 @@ import {
   TrendingUp,
   Search,
   Lock,
+  Upload,
 } from 'lucide-react';
 
 export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: boolean }) {
   const t = useTranslations('AdminWorkspace');
-  const { user, accessToken } = useApp();
-  const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
+  const { user } = useApp();
+  const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'bulk-onboard' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
   const [auditLogs, setAuditLogs] = useState<readonly AuditLogEntryData[]>([]);
   const [jobs, setJobs] = useState<readonly JobItem[]>([]);
   const [analytics, setAnalytics] = useState<{
@@ -40,12 +43,11 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
     let isMounted = true;
     const abortCtrl = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || 'http://localhost:3001';
-    const authHeader = accessToken ? `Bearer ${accessToken}` : '';
-    const adminId = user?.id || 'admin_root';
 
-    // 1. Fetch Live Audit Logs
-    fetch(`${apiUrl}/admin/audit-logs`, {
-      headers: { Authorization: authHeader, 'x-user-id': adminId },
+    // 1. Fetch Live Audit Logs via BFF
+    fetch('/api/bff/admin/audit-logs', {
+      credentials: 'include',
+      cache: 'no-store',
       signal: abortCtrl.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -79,9 +81,10 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       })
       .catch(() => {});
 
-    // 3. Fetch Live Analytics Reports
-    fetch(`${apiUrl}/admin/reports/analytics`, {
-      headers: { Authorization: authHeader, 'x-user-id': adminId },
+    // 3. Fetch Live Analytics Reports via BFF
+    fetch('/api/bff/admin/reports/analytics', {
+      credentials: 'include',
+      cache: 'no-store',
       signal: abortCtrl.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -95,7 +98,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       isMounted = false;
       abortCtrl.abort();
     };
-  }, [accessToken, user?.id]);
+  }, [user?.id]);
 
   const filteredLogs = auditLogs.filter((l) => {
     if (!searchLog.trim()) return true;
@@ -110,84 +113,69 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-xs">
+      <div className="flex flex-col justify-between gap-5 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold text-charcoal-dark sm:text-2xl">
               {isMsmeDept ? t('titleMsme') : t('titleCentralOps')}
             </h1>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
-              <ShieldCheck className="w-3.5 h-3.5 text-purple-600" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
+              <ShieldCheck className="h-3.5 w-3.5 text-purple-600" aria-hidden="true" />
               <span>{t('stateAuthorized')}</span>
             </span>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="mt-1 text-xs text-gray-muted">
             {t('subheading')}
           </p>
         </div>
 
-        <div className="text-xs text-gray-500 text-right font-mono">
+        <div className="font-mono text-xs text-gray-muted sm:text-right">
           <span>{t('securityProtocol')}</span>
-          <span className="block text-emerald-700 font-semibold">{t('candidatePiiMasked')}</span>
+          <span className="block font-semibold text-emerald-700">{t('candidatePiiMasked')}</span>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-200 overflow-x-auto gap-2">
-        {([
+      <WorkspaceSections
+        activeSection={activeTab}
+        onChange={setActiveTab}
+        sections={[
           { id: 'overview', label: t('tabOverview'), icon: TrendingUp },
           { id: 'broadcast', label: t('tabBroadcast'), icon: Radio },
           { id: 'reports', label: t('tabReports'), icon: BarChart2 },
+          { id: 'bulk-onboard', label: t('tabBulkOnboard'), icon: Upload },
           { id: 'jobs', label: `${t('tabJobs')} (${jobs.length})`, icon: Briefcase },
           { id: 'businesses', label: `${t('tabBusinesses')} (${SAMPLE_COMPANIES.length})`, icon: Building },
           { id: 'audit', label: `${t('tabAudit')} (${auditLogs.length})`, icon: History },
-        ] as const).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 py-3 px-4 border-b-2 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                isActive
-                  ? 'border-[#F97316] text-[#EA580C] bg-[#FFF0E5]/30'
-                  : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+        ]}
+      />
 
       {/* TAB: OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-              <span className="text-xs font-semibold text-gray-500">{t('statVerifiedMsmes')}</span>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{analytics?.signups.employerCount ?? SAMPLE_COMPANIES.length}</p>
-              <p className="text-[11px] text-gray-500 mt-1">{t('statUdyamValidated')}</p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+              <span className="text-xs font-semibold text-gray-muted">{t('statVerifiedMsmes')}</span>
+              <p className="mt-1.5 text-2xl font-bold text-charcoal-dark">{analytics?.signups.employerCount ?? SAMPLE_COMPANIES.length}</p>
+              <p className="mt-1 text-xs text-gray-muted">{t('statUdyamValidated')}</p>
             </div>
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-              <span className="text-xs font-semibold text-gray-500">{t('statActiveJobs')}</span>
-              <p className="text-2xl font-bold text-blue-600 mt-1">{analytics?.jobs.activeJobs ?? jobs.length}</p>
-              <p className="text-[11px] text-gray-500 mt-1">{t('statAcrossSectors')}</p>
+            <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+              <span className="text-xs font-semibold text-gray-muted">{t('statActiveJobs')}</span>
+              <p className="mt-1.5 text-2xl font-bold text-blue-700">{analytics?.jobs.activeJobs ?? jobs.length}</p>
+              <p className="mt-1 text-xs text-gray-muted">{t('statAcrossSectors')}</p>
             </div>
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-              <span className="text-xs font-semibold text-gray-500">{t('statAuditEvents')}</span>
-              <p className="text-2xl font-bold text-purple-600 mt-1">{auditLogs.length}</p>
-              <p className="text-[11px] text-gray-500 mt-1">{t('statAppendOnly')}</p>
+            <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+              <span className="text-xs font-semibold text-gray-muted">{t('statAuditEvents')}</span>
+              <p className="mt-1.5 text-2xl font-bold text-purple-700">{auditLogs.length}</p>
+              <p className="mt-1 text-xs text-gray-muted">{t('statAppendOnly')}</p>
             </div>
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-              <span className="text-xs font-semibold text-gray-500">{t('statHardInvariant6')}</span>
-              <div className="flex items-center gap-1.5 mt-2 text-emerald-700 font-semibold text-xs">
-                <Lock className="w-4 h-4" />
+            <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+              <span className="text-xs font-semibold text-gray-muted">{t('statHardInvariant6')}</span>
+              <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                <Lock className="h-4 w-4" aria-hidden="true" />
                 <span>{t('statNonEditable')}</span>
               </div>
-              <p className="text-[11px] text-gray-500 mt-1">{t('statCryptoLock')}</p>
+              <p className="mt-1 text-xs text-gray-muted">{t('statCryptoLock')}</p>
             </div>
           </div>
 
@@ -298,6 +286,9 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
 
       {/* TAB: DISTRICT EMPLOYMENT REPORTS */}
       {activeTab === 'reports' && <DistrictReports />}
+
+      {/* TAB: MSME BULK EMPLOYER ONBOARDING */}
+      {activeTab === 'bulk-onboard' && <BulkEmployerOnboardPanel headingLevel="h2" />}
 
       {/* TAB: AUDIT LOG (Hard Invariant #6) */}
       {activeTab === 'audit' && (

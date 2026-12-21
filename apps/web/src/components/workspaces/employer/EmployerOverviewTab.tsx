@@ -22,43 +22,43 @@ export function EmployerOverviewTab({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('livePostings')}</span>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{companyJobs.length}</p>
-          <p className="text-[11px] text-gray-500 mt-1">{t('publishedToNational')}</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+          <span className="text-xs font-semibold text-gray-muted">{t('livePostings')}</span>
+          <p className="mt-1.5 text-2xl font-bold text-charcoal-dark">{companyJobs.length}</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('publishedToNational')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('statTotalApplicants')}</span>
-          <p className="text-2xl font-bold text-blue-600 mt-1">{applicants.length}</p>
-          <p className="text-[11px] text-gray-500 mt-1">{t('candidatesAwaiting')}</p>
+        <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+          <span className="text-xs font-semibold text-gray-muted">{t('statTotalApplicants')}</span>
+          <p className="mt-1.5 text-2xl font-bold text-blue-700">{applicants.length}</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('candidatesAwaiting')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('udyamReg')}</span>
-          <div className="flex items-center gap-1.5 mt-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+          <span className="text-xs font-semibold text-gray-muted">{t('udyamReg')}</span>
+          <div className="mt-2 flex items-center gap-1.5">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
             <span className="text-xs font-bold text-emerald-800">{t('verifiedActive')}</span>
           </div>
-          <p className="text-[11px] text-gray-500 mt-1">{t('registryValidated')}</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('registryValidated')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('candidatePrivacy')}</span>
-          <div className="flex items-center gap-1.5 mt-2 text-emerald-700 font-semibold text-xs">
-            <ShieldCheck className="w-4 h-4" />
+        <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+          <span className="text-xs font-semibold text-gray-muted">{t('candidatePrivacy')}</span>
+          <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             <span>{t('maskedByDefault')}</span>
           </div>
-          <p className="text-[11px] text-gray-500 mt-1">{t('hardInvariant1Active')}</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('hardInvariant1Active')}</p>
         </div>
       </div>
 
       {/* Quick Active Jobs Table */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-gray-900">{t('currentVacancies')}</h2>
+      <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-charcoal-dark">{t('currentVacancies')}</h2>
           <button
             type="button"
             onClick={onManageJobs}
-            className="text-xs font-semibold text-[#F97316] hover:underline"
+            className="text-xs font-semibold text-brand-orange hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 rounded px-1 py-0.5"
           >
             {t('manageAll')}
           </button>

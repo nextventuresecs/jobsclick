@@ -27,7 +27,7 @@ export interface AppContextValue {
   readonly isAuthenticated: boolean;
   readonly isLoadingSession: boolean;
   readonly isAuthModalOpen: boolean;
-  readonly authModalDefaultRole: 'job_seeker' | 'employer';
+  readonly authModalDefaultRole: 'job_seeker' | 'employer' | 'institution';
   readonly isRoleSwitcherOpen: boolean;
   readonly toasts: readonly ToastMessage[];
   readonly openAuthModal: (defaultRole?: 'job_seeker' | 'employer' | ClientRole) => void;
@@ -68,7 +68,7 @@ export function AppProvider({
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [isRoleSwitcherOpen, setIsRoleSwitcherOpen] = useState<boolean>(false);
   const [authModalDefaultRole, setAuthModalDefaultRole] = useState<
-    'job_seeker' | 'employer'
+    'job_seeker' | 'employer' | 'institution'
   >('job_seeker');
   const [toasts, setToasts] = useState<readonly ToastMessage[]>([]);
 
@@ -124,7 +124,7 @@ export function AppProvider({
 
   const openAuthModal = useCallback(
     (defaultRole: 'job_seeker' | 'employer' | ClientRole = 'job_seeker') => {
-      const normalized = defaultRole === 'employer' ? 'employer' : 'job_seeker';
+      const normalized = defaultRole === 'employer' || defaultRole === 'institution' ? defaultRole : 'job_seeker';
       setAuthModalDefaultRole(normalized);
       setIsAuthModalOpen(true);
     },
@@ -156,8 +156,16 @@ export function AppProvider({
   }, []);
 
   const logout = useCallback(
-    async (_signOutAll = false) => {
-      return signOut();
+    async (signOutAll = false) => {
+      if (!signOutAll) return signOut();
+
+      const response = await fetch('/api/auth/session?all=true', {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error('SIGN_OUT_ALL_FAILED');
+      setUser(null);
+      window.location.assign('/');
     },
     [signOut]
   );

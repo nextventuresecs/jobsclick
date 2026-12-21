@@ -25,6 +25,8 @@ export interface JobFilterParams {
   city?: string;
   category?: string;
   employmentType?: string;
+  experienceLevel?: string;
+  postedDays?: string;
   minPay?: number;
   companyId?: string;
   limit?: number;
@@ -100,6 +102,23 @@ export class JobRepository {
     return jobs[id] || null;
   }
 
+  async findApplicationJobs(ids: readonly string[]) {
+    const unique = [...new Set(ids)];
+    const jobs = new Map<string, Pick<JobRow, 'title' | 'employer_id' | 'public_slug'>>();
+    for (let i = 0; i < unique.length; i += 100) {
+      const batch = unique.slice(i, i + 100);
+      if (this.isTestMode) {
+        const store = this.persistentStore.getTable<JobRow>('jobs');
+        for (const id of batch) if (store[id]) jobs.set(id, store[id]);
+        continue;
+      }
+      const { data, error } = await this.supabase.from('jobs').select('id,title,employer_id,public_slug').in('id', batch);
+      if (error) throw new InternalServerErrorException('DATABASE_ERROR');
+      for (const job of data ?? []) jobs.set(job.id, job);
+    }
+    return jobs;
+  }
+
   async findByPublicSlug(slug: string): Promise<JobRow | null> {
     if (!this.isTestMode) {
       try {
@@ -157,8 +176,8 @@ export class JobRepository {
     if (!this.isTestMode) {
       try {
         // 1. Primary path: Postgres Stored Procedure for FTS ranking & multi-page ordering.
-        // search_jobs does not accept employment_type, so when employmentType is set we use the PostgREST query path below.
-        if (!filters.employmentType) {
+        // Use the scoped query below for filters that the FTS function cannot apply.
+        if (!filters.employmentType && !filters.companyId && !filters.experienceLevel && !filters.postedDays) {
           const { data: rpcData, error: rpcError } = await (this.supabase.rpc as unknown as (
             fn: string,
             args: Record<string, unknown>,
@@ -216,6 +235,11 @@ export class JobRepository {
         if (filters.category) {
           query = query.eq('category', filters.category);
         }
+        if (filters.experienceLevel) query = query.eq('experience_level', filters.experienceLevel);
+        if (filters.postedDays) {
+          const cutoff = new Date(Date.now() - Number(filters.postedDays) * 86400000);
+          query = query.gte('created_at', cutoff.toISOString());
+        }
         if (filters.employmentType) {
           query = query.eq('employment_type', filters.employmentType);
         }
@@ -269,6 +293,11 @@ export class JobRepository {
       list = list.filter((j) => j.category === filters.category);
     }
 
+    if (filters.experienceLevel) list = list.filter(j => j.experience_level === filters.experienceLevel);
+    if (filters.postedDays) {
+      const cutoff = Date.now() - Number(filters.postedDays) * 86400000;
+      list = list.filter(j => Date.parse(j.created_at) >= cutoff);
+    }
     if (filters.employmentType) {
       list = list.filter((j) => j.employment_type === filters.employmentType);
     }

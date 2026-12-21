@@ -63,27 +63,38 @@ export const experienceLevelValues = [
 export const experienceLevelSchema = z.enum(experienceLevelValues);
 export type ExperienceLevel = z.infer<typeof experienceLevelSchema>;
 
-export const createJobSchema = z.object({
+const jobSchema = z.object({
   title: z.string().min(3, 'Job title must be at least 3 characters'),
   description: z.string().min(10, 'Job description must be at least 10 characters'),
-  category: jobCategorySchema.default('white'),
-  employmentType: employmentTypeSchema.optional().default('Full-time'),
-  experienceLevel: experienceLevelSchema.optional().default('Fresher'),
+  category: jobCategorySchema,
+  employmentType: employmentTypeSchema,
+  experienceLevel: experienceLevelSchema,
   minPay: z.number().min(0, 'Minimum pay must be positive'),
   maxPay: z.number().min(0, 'Maximum pay must be positive'),
   city: z.string().min(2, 'City is required'),
   district: z.string().min(2, 'District is required'),
-  state: z.string().optional().default('India'),
+  state: z.string(),
   stateCode: z.number().int().positive().nullable().optional(),
-  districtId: z.string().uuid().nullable().optional(),
-  openings: z.number().int().min(1).default(1),
-  skills: z.array(z.string()).default([]),
+  districtId: z.guid().nullable().optional(),
+  openings: z.number().int().min(1),
+  skills: z.array(z.string()),
   expiryDate: z.string().optional(),
 });
 
-export const updateJobSchema = createJobSchema.partial().extend({
+export const createJobSchema = jobSchema.extend({
+  category: jobSchema.shape.category.default('white'),
+  employmentType: jobSchema.shape.employmentType.default('Full-time'),
+  experienceLevel: jobSchema.shape.experienceLevel.default('Fresher'),
+  state: jobSchema.shape.state.default('India'),
+  openings: jobSchema.shape.openings.default(1),
+  skills: jobSchema.shape.skills.default([]),
+});
+
+export const updateJobSchema = jobSchema.partial().extend({
   isActive: z.boolean().optional(),
 });
+
+export const postedDaysSchema = z.enum(['1', '7', '30']);
 
 export const jobFilterSchema = z.object({
   keyword: z.string().trim().max(100).optional(),
@@ -91,6 +102,7 @@ export const jobFilterSchema = z.object({
   category: jobCategorySchema.optional(),
   employmentType: employmentTypeSchema.optional(),
   experienceLevel: experienceLevelSchema.optional(),
+  postedDays: postedDaysSchema.optional(),
   minPay: z.coerce.number().optional(),
   companyId: z.string().optional(),
   limit: z.coerce.number().int().positive().max(100).default(20),
@@ -119,16 +131,16 @@ export type PromoteJobInput = z.infer<typeof promoteJobSchema>;
 
 export const createJobAlertSchema = z.object({
   title: z.string().trim().min(2, 'Title must be at least 2 characters').max(100),
-  filters: z.record(z.unknown()).default({}),
+  filters: z.record(z.string(), z.unknown()).default({}),
   frequency: z.enum(['daily', 'weekly']).default('daily'),
 });
 export type CreateJobAlertInput = z.infer<typeof createJobAlertSchema>;
 
 export const jobAlertResponseSchema = z.object({
-  id: z.string().uuid(),
-  userId: z.string().uuid(),
+  id: z.guid(),
+  userId: z.guid(),
   title: z.string(),
-  filters: z.record(z.unknown()),
+  filters: z.record(z.string(), z.unknown()),
   frequency: z.enum(['daily', 'weekly']),
   isActive: z.boolean(),
   createdAt: z.string(),

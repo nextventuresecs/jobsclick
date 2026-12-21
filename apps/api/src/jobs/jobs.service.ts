@@ -22,6 +22,7 @@ import { LocationRepository } from '../database/repositories/location.repository
 import { CacheService } from '../cache/cache.service.js';
 import { CacheInvalidationService } from '../cache/cache-invalidation.service.js';
 import { buildCacheKey } from '../cache/cache.keys.js';
+import { isWalletRechargeEnabled } from '../config/rollout.js';
 
 const JOB_DETAIL_TTL_SECONDS = 180; // 3 min (within 2-5 min policy)
 const JOB_LIST_TTL_SECONDS = 45; // 45s fresh + 45s bounded SWR
@@ -269,13 +270,20 @@ export class JobsService {
   // ID-02: Public job list returns opaque slugs, no internal database or employer IDs
   async getJobs(filters: JobFilterInput): Promise<{ jobs: PublicJobRecord[]; total: number }> {
     const loadFromDb = async (): Promise<{ jobs: PublicJobRecord[]; total: number }> => {
+      const company = filters.companyId === undefined
+        ? null
+        : await this.profileRepository.findBusinessProfileByPublicSlug(filters.companyId);
+      if (filters.companyId !== undefined && !company) return { jobs: [], total: 0 };
+
       const { jobs: rows, total } = await this.jobRepository.findMany({
         keyword: filters.keyword,
         city: filters.city,
         category: filters.category,
         employmentType: filters.employmentType,
+        experienceLevel: filters.experienceLevel,
+        postedDays: filters.postedDays,
         minPay: filters.minPay,
-        companyId: filters.companyId,
+        companyId: company?.user_id,
         limit: filters.limit,
         offset: filters.offset,
       });
@@ -309,7 +317,8 @@ export class JobsService {
       };
     };
 
-    if (!this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
+    // Company links must bypass old unscoped list entries written before slug filtering.
+    if (filters.postedDays || filters.experienceLevel || filters.companyId !== undefined || !this.cacheService?.isDomainEnabled('CACHE_PUBLIC_JOBS_ENABLED') || !isCacheableJobListQuery(filters)) {
       return loadFromDb();
     }
 
@@ -420,18 +429,28 @@ export class JobsService {
     if (!jobRow) {
       throw new NotFoundException('Job not found');
     }
-    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
-      throw new BadRequestException('Job is no longer active');
-    }
     const jobId = jobRow.id;
 
     const existingApp = await this.applicationRepository.findByJobAndApplicant(jobId, applicantId);
     if (existingApp) {
-      throw new BadRequestException('You have already applied to this job');
+      throw new BadRequestException({
+        code: 'APPLICATION_ALREADY_SUBMITTED',
+        message: 'You have already applied to this job',
+      });
+    }
+    // Reject closed jobs early. The paid RPC rechecks this under a row lock before charging.
+    if (!jobRow.is_active || (jobRow.expiry_date && new Date(jobRow.expiry_date).getTime() <= Date.now())) {
+      throw new BadRequestException({ code: 'JOB_NOT_ACTIVE', message: 'Job is no longer active' });
     }
 
-    // Deduct 1 credit for job application (WAL-02, Hard Invariant #7)
-    const deduction = await this.walletService.deductForJobApplication(applicantId, jobId, jobRow.title);
+    const paidApplicationsEnabled = process.env['ENABLE_P2_PAYMENTS'] === 'true'
+      && process.env['ENABLE_P2_WALLET_RECHARGE'] === 'true'
+      && isWalletRechargeEnabled();
+
+    const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);
+    if (!seekerProfile) {
+      this.logger.warn(`Applicant profile missing for user ${applicantId}; using generic applicant metadata without mock fallbacks`);
+    }
 
     const appId = randomUUID();
     const now = new Date().toISOString();
@@ -448,27 +467,16 @@ export class JobsService {
       updated_at: now,
     };
 
-    try {
-      await this.applicationRepository.create(appRow);
-    } catch {
-      if (!deduction.isSponsored) {
-        try {
-          await this.walletService.recordTransaction({
-            userId: applicantId,
-            amount: 1,
-            reason: `Refund for failed application submission: ${jobRow.title}`,
-            actorId: 'system',
-          });
-        } catch (refundErr) {
-          this.logger.error(`Failed to auto-refund credit for user ${applicantId}: ${refundErr}`);
-        }
+    let createdAt = now;
+    if (paidApplicationsEnabled) {
+      createdAt = await this.walletService.submitPaidApplication(appId, applicantId, jobId);
+    } else {
+      try {
+        await this.applicationRepository.create(appRow);
+      } catch (error) {
+        if (error instanceof BadRequestException || error instanceof ForbiddenException) throw error;
+        throw new BadRequestException({ code: 'APPLICATION_CREATE_FAILED', message: 'Application creation failed or already submitted.' });
       }
-      throw new BadRequestException('Application creation failed or already submitted. Any charged credits were refunded.');
-    }
-
-    const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);
-    if (!seekerProfile) {
-      this.logger.warn(`Applicant profile missing for user ${applicantId}; using generic applicant metadata without mock fallbacks`);
     }
 
     if (this.cacheService?.isEnabled() && this.invalidation) {
@@ -483,7 +491,7 @@ export class JobsService {
       applicantId,
       status: 'applied',
       source: 'direct',
-      createdAt: now,
+      createdAt,
       applicantProfile: {
         seekerId: seekerProfile?.id || `seeker_${applicantId}`,
         fullName: seekerProfile?.full_name || 'Applicant',
@@ -588,29 +596,20 @@ export class JobsService {
 
   async getMyApplications(applicantId: string): Promise<ApplicationRecord[]> {
     const appRows = await this.applicationRepository.findByApplicantId(applicantId);
-    const seekerProfile = await this.profileRepository.findSeekerProfileByUserId(applicantId);
+    const records: ApplicationRecord[] = [];
 
-    const uniqueJobIds = [...new Set(appRows.map((a) => a.job_id).filter(Boolean))];
-    const jobsById = new Map<string, JobRow>();
-    await Promise.all(
-      uniqueJobIds.map(async (jobId) => {
-        const job = await this.jobRepository.findById(jobId);
-        if (job) jobsById.set(jobId, job);
-      }),
+    if (!appRows.length) return records;
+    const [seekerProfile, jobs] = await Promise.all([
+      this.profileRepository.findSeekerProfileByUserId(applicantId),
+      this.jobRepository.findApplicationJobs(appRows.map((app) => app.job_id)),
+    ]);
+    const employers = await this.profileRepository.findBusinessProfilesByUserIds(
+      [...jobs.values()].map((job) => job.employer_id),
     );
-
-    const employerIds = [
-      ...new Set([...jobsById.values()].map((j) => j.employer_id).filter(Boolean)),
-    ];
-    const businessProfilesByUserId =
-      employerIds.length > 0
-        ? await this.profileRepository.findBusinessProfilesByUserIds(employerIds)
-        : new Map();
-
-    return appRows.map((app) => {
-      const job = jobsById.get(app.job_id);
-      const bizProfile = job ? businessProfilesByUserId.get(job.employer_id) : undefined;
-      return {
+    for (const app of appRows) {
+      const job = jobs.get(app.job_id);
+      const bizProfile = job ? employers.get(job.employer_id) : undefined;
+      records.push({
         id: app.id,
         jobId: app.job_id,
         ...(job?.public_slug ? { jobSlug: job.public_slug } : {}),
@@ -629,8 +628,9 @@ export class JobsService {
           skills: seekerProfile?.skills || [],
           // Hard Invariant #1: Phone & email explicitly excluded!
         },
-      };
-    });
+      });
+    }
+    return records;
   }
 
   async promoteJob(

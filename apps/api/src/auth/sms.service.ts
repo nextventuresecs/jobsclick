@@ -93,7 +93,11 @@ export class Msg91SmsGateway extends SmsGateway {
       const msg91Url = new URL('https://control.msg91.com/api/v5/otp');
       msg91Url.searchParams.set('template_id', templateId);
       msg91Url.searchParams.set('mobile', `91${phone}`);
-      msg91Url.searchParams.set('otp_expiry', '10');
+      msg91Url.searchParams.set('otp', otp);
+      msg91Url.searchParams.set('otp_expiry', '5');
+      if (language === 'hi') {
+        msg91Url.searchParams.set('unicode', '1');
+      }
 
       const response = await fetch(msg91Url.toString(), {
         method: 'POST',
@@ -102,7 +106,7 @@ export class Msg91SmsGateway extends SmsGateway {
           authkey: authKey,
         },
         body: JSON.stringify({
-          otp,
+          expiry: '5',
           sender: senderId,
         }),
       });
@@ -124,7 +128,7 @@ export class Msg91SmsGateway extends SmsGateway {
         return { success: false, message: 'MSG91 did not accept the OTP' };
       }
       this.logger.log(
-        `[SMS Hook - MSG91 Live] Provider accepted OTP for ${maskPhone(phone)} via template ${templateId}`
+        `[SMS Hook - MSG91 Live] Provider accepted OTP for ${maskPhone(phone)} via template ${templateId} (requestId=${requestId})`
       );
 
       return {

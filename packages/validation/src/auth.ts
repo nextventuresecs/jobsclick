@@ -97,9 +97,24 @@ export const BACKEND_TO_CLIENT_ROLE_MAP: Record<UserRole, ClientRole> = {
   admin: 'platform_admin',
 } as const;
 
+const LEGACY_TO_BACKEND_ROLE_MAP: Record<string, UserRole> = {
+  institution_admin: 'intermediary',
+  institution: 'intermediary',
+} as const;
+
+const LEGACY_TO_CLIENT_ROLE_MAP: Record<string, ClientRole> = {
+  institution: 'institution',
+  institution_admin: 'institution',
+  msme_dept: 'msme_dept',
+  platform_admin: 'platform_admin',
+} as const;
+
 export function toBackendRole(clientRole: ClientRole | string): UserRole {
   if (clientRole in CLIENT_TO_BACKEND_ROLE_MAP) {
     return CLIENT_TO_BACKEND_ROLE_MAP[clientRole as ClientRole];
+  }
+  if (clientRole in LEGACY_TO_BACKEND_ROLE_MAP) {
+    return LEGACY_TO_BACKEND_ROLE_MAP[clientRole]!;
   }
   if (
     clientRole === 'job_seeker' ||
@@ -117,8 +132,9 @@ export function toClientRole(backendRole: string): ClientRole {
   if (backendRole in BACKEND_TO_CLIENT_ROLE_MAP) {
     return BACKEND_TO_CLIENT_ROLE_MAP[backendRole as UserRole];
   }
-  if (backendRole === 'institution_admin') return 'institution';
-  if (backendRole === 'platform_admin') return 'platform_admin';
+  if (backendRole in LEGACY_TO_CLIENT_ROLE_MAP) {
+    return LEGACY_TO_CLIENT_ROLE_MAP[backendRole]!;
+  }
   return 'jobseeker';
 }
 
@@ -160,12 +176,27 @@ export const VerifyOtpSchema = z
   })
   .strict();
 
+export const SendAdminOtpSchema = SendOtpSchema.strict();
+export const VerifyAdminOtpSchema = VerifyOtpSchema.pick({ phone: true, code: true, consentVersion: true });
+export type VerifyAdminOtpInput = z.infer<typeof VerifyAdminOtpSchema>;
+
 export const EmailAddressSchema = z
   .string()
   .trim()
   .toLowerCase()
   .max(254, 'Email must not exceed 254 characters')
   .email('Valid email address is required');
+
+export const SendInstitutionOtpSchema = SendOtpSchema.omit({ phone: true }).extend({
+  email: EmailAddressSchema,
+}).strict();
+
+export const VerifyInstitutionOtpSchema = VerifyOtpSchema.pick({ code: true, consentVersion: true }).extend({
+  email: EmailAddressSchema,
+}).strict();
+
+export type SendInstitutionOtpInput = z.infer<typeof SendInstitutionOtpSchema>;
+export type VerifyInstitutionOtpInput = z.infer<typeof VerifyInstitutionOtpSchema>;
 
 /**
  * Normalizes email strings: trims, lowercases, and validates email format.
@@ -186,7 +217,11 @@ export const verifyEmailSchema = z.object({
 });
 
 export const OTP_TURNSTILE_ACTIONS = {
+  phoneOtp: 'phone_otp',
+  adminOtp: 'admin_otp',
   emailOtp: 'email_otp',
+  institutionOtp: 'institution_otp',
+  institutionRegistrationEmail: 'institution_register_email',
   linkPhone: 'link_phone',
 } as const;
 
@@ -202,7 +237,7 @@ export const SendEmailOtpSchema = z.object({
     .max(254, 'Email must not exceed 254 characters')
     .email('Valid email address is required'),
   role: SelfSignupRoleSchema.default('job_seeker'),
-  language: z.enum(['en', 'hi']).default('en').optional(),
+  language: z.enum(['en', 'hi']).optional(),
   turnstileToken: RequiredTurnstileTokenSchema,
 });
 

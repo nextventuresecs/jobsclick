@@ -164,64 +164,64 @@ export const DEFAULT_STATUS_THEME: StatusTheme = {
   dot: 'bg-blue-500',
 } as const;
 
+export const STATUS_CONFIGS: Record<ApplicationStatus, StatusTheme> = {
+  applied: {
+    label: 'Application Received',
+    bg: 'bg-blue-50 border-blue-200',
+    text: 'text-blue-800',
+    dot: 'bg-blue-500',
+  },
+  under_review: {
+    label: 'Under Review',
+    bg: 'bg-amber-50 border-amber-200',
+    text: 'text-amber-800',
+    dot: 'bg-amber-500',
+  },
+  shortlisted: {
+    label: 'Shortlisted',
+    bg: 'bg-indigo-50 border-indigo-200',
+    text: 'text-indigo-800',
+    dot: 'bg-indigo-500',
+  },
+  interview_scheduled: {
+    label: 'Interview Scheduled',
+    bg: 'bg-purple-50 border-purple-200',
+    text: 'text-purple-800',
+    dot: 'bg-purple-500',
+  },
+  selected: {
+    label: 'Selected / Offer Sent',
+    bg: 'bg-emerald-50 border-emerald-200',
+    text: 'text-emerald-800',
+    dot: 'bg-emerald-500',
+  },
+  rejected: {
+    label: 'Not Selected',
+    bg: 'bg-red-50 border-red-200',
+    text: 'text-red-700',
+    dot: 'bg-red-500',
+  },
+  hired: {
+    label: 'Hired & Placed',
+    bg: 'bg-emerald-50 border-emerald-200',
+    text: 'text-emerald-800',
+    dot: 'bg-emerald-600',
+  },
+} as const;
+
 export interface StatusBadgeProps {
   readonly status: ApplicationStatus;
   readonly className?: string;
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = '' }) => {
-  const configs: Record<ApplicationStatus, StatusTheme> = {
-    applied: {
-      label: 'Application Received',
-      bg: 'bg-blue-50 border-blue-200',
-      text: 'text-blue-800',
-      dot: 'bg-blue-500',
-    },
-    under_review: {
-      label: 'Under Review',
-      bg: 'bg-amber-50 border-amber-200',
-      text: 'text-amber-800',
-      dot: 'bg-amber-500',
-    },
-    shortlisted: {
-      label: 'Shortlisted',
-      bg: 'bg-indigo-50 border-indigo-200',
-      text: 'text-indigo-800',
-      dot: 'bg-indigo-500',
-    },
-    interview_scheduled: {
-      label: 'Interview Scheduled',
-      bg: 'bg-purple-50 border-purple-200',
-      text: 'text-purple-800',
-      dot: 'bg-purple-500',
-    },
-    selected: {
-      label: 'Selected / Offer Sent',
-      bg: 'bg-emerald-50 border-emerald-200',
-      text: 'text-emerald-800',
-      dot: 'bg-emerald-500',
-    },
-    rejected: {
-      label: 'Not Selected',
-      bg: 'bg-red-50 border-red-200',
-      text: 'text-red-700',
-      dot: 'bg-red-500',
-    },
-    hired: {
-      label: 'Hired & Placed',
-      bg: 'bg-emerald-50 border-emerald-200',
-      text: 'text-emerald-800',
-      dot: 'bg-emerald-600',
-    },
-  };
-
-  const current: StatusTheme = configs[status] ?? DEFAULT_STATUS_THEME;
+  const current: StatusTheme = STATUS_CONFIGS[status] ?? DEFAULT_STATUS_THEME;
 
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${current.bg} ${current.text} ${className}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${current.dot}`} />
+      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${current.dot}`} />
       <span>{current.label}</span>
     </span>
   );
@@ -243,46 +243,46 @@ export const DEFAULT_JOB_STATUS_THEME: JobStatusTheme = {
   dot: 'bg-emerald-500',
 } as const;
 
+export const JOB_STATUS_CONFIGS: Record<JobListingStatus, JobStatusTheme> = {
+  active: {
+    label: 'Active & Verified',
+    bg: 'bg-emerald-50 border-emerald-200',
+    text: 'text-emerald-800',
+    dot: 'bg-emerald-500',
+  },
+  draft: {
+    label: 'Draft',
+    bg: 'bg-gray-50 border-gray-200',
+    text: 'text-gray-700',
+    dot: 'bg-gray-400',
+  },
+  expired: {
+    label: 'Expired',
+    bg: 'bg-amber-50 border-amber-200',
+    text: 'text-amber-800',
+    dot: 'bg-amber-500',
+  },
+  closed: {
+    label: 'Closed',
+    bg: 'bg-red-50 border-red-200',
+    text: 'text-red-700',
+    dot: 'bg-red-500',
+  },
+} as const;
+
 export interface JobStatusBadgeProps {
   readonly status: JobListingStatus;
   readonly className?: string;
 }
 
 export const JobStatusBadge: React.FC<JobStatusBadgeProps> = ({ status, className = '' }) => {
-  const configs: Record<JobListingStatus, JobStatusTheme> = {
-    active: {
-      label: 'Active & Verified',
-      bg: 'bg-emerald-50 border-emerald-200',
-      text: 'text-emerald-800',
-      dot: 'bg-emerald-500',
-    },
-    draft: {
-      label: 'Draft',
-      bg: 'bg-gray-50 border-gray-200',
-      text: 'text-gray-700',
-      dot: 'bg-gray-400',
-    },
-    expired: {
-      label: 'Expired',
-      bg: 'bg-amber-50 border-amber-200',
-      text: 'text-amber-800',
-      dot: 'bg-amber-500',
-    },
-    closed: {
-      label: 'Closed',
-      bg: 'bg-red-50 border-red-200',
-      text: 'text-red-700',
-      dot: 'bg-red-500',
-    },
-  };
-
-  const current: JobStatusTheme = configs[status] ?? DEFAULT_JOB_STATUS_THEME;
+  const current: JobStatusTheme = JOB_STATUS_CONFIGS[status] ?? DEFAULT_JOB_STATUS_THEME;
 
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${current.bg} ${current.text} ${className}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${current.dot}`} />
+      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${current.dot}`} />
       <span>{current.label}</span>
     </span>
   );

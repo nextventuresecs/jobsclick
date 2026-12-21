@@ -114,7 +114,17 @@ export function SeekerWorkspace() {
       {/* PROFILE */}
       {activeTab === 'profile' && (
         <div className="space-y-5">
-          {!isEditing ? (
+          {!isEditing && !profile.name ? (
+            <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+                onClick={() => handleOpenProfileForEdit(0)}
+              >
+                {t('emptyProfile')}
+              </button>
+            </div>
+          ) : !isEditing ? (
             <SeekerProfileCard
               profile={profile}
               onEdit={handleOpenProfileForEdit}
@@ -145,12 +155,24 @@ export function SeekerWorkspace() {
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>{t('navProfile')}</span>
           </button>
-          <SeekerDigitalCvPreview
-            profile={profile}
-            onPrint={handlePrint}
-            onDownloadPdf={handleDownloadPdf}
-            isDownloadingPdf={isDownloadingPdf}
-          />
+          {!profile.name ? (
+            <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+                onClick={() => handleOpenProfileForEdit(0)}
+              >
+                {t('createCv')}
+              </button>
+            </div>
+          ) : (
+            <SeekerDigitalCvPreview
+              profile={profile}
+              onPrint={handlePrint}
+              onDownloadPdf={handleDownloadPdf}
+              isDownloadingPdf={isDownloadingPdf}
+            />
+          )}
         </div>
       )}
     </SeekerShell>

@@ -52,7 +52,7 @@ export function SeekerProfileCard({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold text-[#111827] sm:text-2xl">
-                  {profile.name || t('defaultRole')}
+                  {profile.name || t('notProvided')}
                 </h1>
                 {profile.isVerified || profile.aadhaarVerified ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -275,11 +275,17 @@ export function SeekerProfileCard({
               <span className="font-mono font-semibold text-[#111827]">
                 {profile.aadhaarLastFour ? `•••• •••• ${profile.aadhaarLastFour}` : t('notProvided')}
               </span>
-              {profile.aadhaarLastFour && profile.aadhaarVerified && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                  <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
-                  <span>{t('verified')}</span>
-                </span>
+              {profile.aadhaarLastFour && (
+                profile.aadhaarVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                    <span>{t('verified')}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    <span>{t('unverified')}</span>
+                  </span>
+                )
               )}
             </dd>
             <p className="mt-1 text-[11px] text-gray-500">{t('aadhaarNotice')}</p>
@@ -295,8 +301,14 @@ export function SeekerProfileCard({
           <div>
             <dt className="text-xs text-gray-500">{t('labelDpdpConsent')}</dt>
             <dd className="mt-1 inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-              <span>{t('consentActive')}</span>
+              {profile.dpdpConsentGiven ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <span>{t('consentActive')}</span>
+                </>
+              ) : (
+                <span className="text-amber-800">{t('consentMissing')}</span>
+              )}
             </dd>
             <p className="mt-1 text-[11px] text-gray-500">{t('dpdpGuidelines')}</p>
           </div>

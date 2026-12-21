@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { WorkspaceSections } from './WorkspaceSections';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import {
@@ -84,8 +85,10 @@ export function InstitutionWorkspace() {
       />
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-gray-200 overflow-x-auto gap-2">
-        {([
+      <WorkspaceSections
+        activeSection={activeTab}
+        onChange={setActiveTab}
+        sections={[
           { id: 'overview', label: t('tabOverview'), icon: GraduationCap },
           { id: 'cms', label: t('tabCms'), icon: LayoutDashboard },
           { id: 'inquiries', label: t('tabInquiries'), icon: MessageSquare },
@@ -95,26 +98,8 @@ export function InstitutionWorkspace() {
           { id: 'bulk-import', label: t('tabBulkImport'), icon: FileSpreadsheet },
           { id: 'invitations', label: t('tabInvitations'), icon: Send },
           { id: 'qr-code', label: t('tabQrCode'), icon: QrCode },
-        ] as const).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 py-3 px-4 border-b-2 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                isActive
-                  ? 'border-[#F97316] text-[#EA580C] bg-[#FFF0E5]/30'
-                  : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+        ]}
+      />
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
@@ -133,7 +118,7 @@ export function InstitutionWorkspace() {
       {activeTab === 'cms' && <InstitutionCmsEditor institutionId={institution.slug || institution.id} />}
 
       {/* TAB 3: INQUIRIES & LEADS (INT-03 & AC #2) */}
-      {activeTab === 'inquiries' && <InstitutionCmsEditor institutionId={institution.slug || institution.id} />}
+      {activeTab === 'inquiries' && <InstitutionCmsEditor institutionId={institution.slug || institution.id} initialSection="inquiries" />}
 
       {/* TAB 4: PROFILE */}
       {activeTab === 'profile' && (

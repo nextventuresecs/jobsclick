@@ -152,7 +152,10 @@ export async function deployRelease(
       return JSON.parse(output)[0];
     },
     probe: async (service, id) => service === 'worker'
-      ? workerIsReady(await railway(['logs', id, '--deployment', '--lines', '200', '--json'], 'read worker readiness'))
+      ? workerIsReady(await railway([
+        'logs', id, '--deployment', '--service', service, '--environment', environment,
+        '--lines', '200', '--json',
+      ], 'read worker readiness'))
       : probeHttpHealth(urls[service], id, fetchHealth),
   });
   console.log(`Railway ${environment} passed health checks for ${sha}`);

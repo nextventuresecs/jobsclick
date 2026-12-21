@@ -127,7 +127,7 @@ export const razorpayWebhookEventSchema = z.object({
   event: z.string(),
   entity: z.string().optional(),
   contains: z.array(z.string()).optional(),
-  payload: z.record(z.any()),
+  payload: z.record(z.string(), z.unknown()),
   created_at: z.number().optional(),
 });
 
@@ -207,7 +207,7 @@ export interface SponsorshipOrderSnapshot {
 }
 
 export const sponsorshipOrderSnapshotSchema = z.object({
-  institutionId: z.string().uuid(),
+  institutionId: z.guid(),
   tier: sponsorshipTierSchema,
   ratePaise: z.number().int().positive(),
   studentCap: z.number().int().positive(),

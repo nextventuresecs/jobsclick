@@ -48,15 +48,14 @@ describe('Layout & Bilingual Header/Footer - Feature 2', async () => {
     const en = (await import('../messages/en.json')).default;
     const hi = (await import('../messages/hi.json')).default;
 
-    const enKeys = Object.keys(en).sort();
-    const hiKeys = Object.keys(hi).sort();
-    expect(enKeys).toEqual(hiKeys);
-
-    for (const section of enKeys) {
-      const enSubKeys = Object.keys((en as Record<string, Record<string, string>>)[section]!).sort();
-      const hiSubKeys = Object.keys((hi as Record<string, Record<string, string>>)[section]!).sort();
-      expect(enSubKeys).toEqual(hiSubKeys);
+    function messagePaths(section: Record<string, unknown>, prefix = ''): string[] {
+      return Object.entries(section).flatMap(([key, value]) => {
+        const path = prefix + key;
+        return value && typeof value === 'object'
+          ? messagePaths(value as Record<string, unknown>, path + '.') : [path];
+      });
     }
+    expect(messagePaths(en).sort()).toEqual(messagePaths(hi).sort());
   });
 
   it('exports Navbar and Footer layout components', async () => {

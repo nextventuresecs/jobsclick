@@ -100,6 +100,8 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
     month: 'short',
     timeZone: 'Asia/Kolkata',
   });
+  const relativeDate = new Intl.RelativeTimeFormat(locale + '-IN', { numeric: 'auto' });
+  const now = Date.now();
 
   const keyword = param(resolvedSearchParams?.keyword);
   const city = param(resolvedSearchParams?.city);
@@ -455,6 +457,7 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
                 const detailPath = jobsPath + '/' + encodeURIComponent(job.id);
                 const categoryKey = CATEGORIES.find((key) => key === job.category);
                 const posted = new Date(job.postedDate);
+                const ageHours = Math.max(0, Math.floor((now - posted.valueOf()) / 3_600_000));
                 const { bg, Icon } = getCategoryVisual(job.category);
                 const hasRealCompany =
                   Boolean(job.companyName) &&
@@ -540,9 +543,14 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
                       {Number.isFinite(posted.valueOf()) && (
                         <time
                           dateTime={job.postedDate}
+                          title={date.format(posted)}
                           className="shrink-0 text-xs font-medium text-gray-500"
                         >
-                          {date.format(posted)}
+                          {ageHours < 24
+                            ? relativeDate.format(-ageHours, 'hour')
+                            : ageHours < 720
+                              ? relativeDate.format(-Math.floor(ageHours / 24), 'day')
+                              : date.format(posted)}
                         </time>
                       )}
                     </div>

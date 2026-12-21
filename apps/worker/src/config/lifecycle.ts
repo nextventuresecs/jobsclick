@@ -47,7 +47,7 @@ export interface RetryStartupOptions {
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function retryStartupWithBackoff<T>(
-  fn: () => Promise<T>,
+  fn: (signal: AbortSignal) => Promise<T>,
   opts: RetryStartupOptions = {},
 ): Promise<T> {
   const baseDelayMs = opts.baseDelayMs ?? 1000;
@@ -57,33 +57,46 @@ export async function retryStartupWithBackoff<T>(
   const startedAt = Date.now();
   let attempt = 0;
 
-  while (true) {
-    try {
-      return await fn();
-    } catch (rawErr) {
-      const err = rawErr instanceof Error ? rawErr : new Error(String(rawErr));
-      const classification = classifyStartupError(err);
+  const controller = new AbortController();
+  const timeoutError = Object.assign(new Error(`Startup exceeded ${maxTotalWaitMs}ms`), {
+    startupReason: 'STARTUP_TIMEOUT',
+    startupKind: 'transient',
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(timeoutError);
+      controller.abort(timeoutError);
+    }, maxTotalWaitMs);
+  });
 
-      if (classification.kind === 'permanent') {
-        throw Object.assign(err, { startupReason: classification.reason, startupKind: 'permanent' });
+  try {
+    while (true) {
+      if (Date.now() - startedAt >= maxTotalWaitMs) throw timeoutError;
+      try {
+        return await Promise.race([fn(controller.signal), deadline]);
+      } catch (rawErr) {
+        if (controller.signal.aborted) throw timeoutError;
+        const err = rawErr instanceof Error ? rawErr : new Error(String(rawErr));
+        const classification = classifyStartupError(err);
+
+        if (classification.kind === 'permanent') {
+          throw Object.assign(err, { startupReason: classification.reason, startupKind: 'permanent' });
+        }
+
+        const remaining = maxTotalWaitMs - (Date.now() - startedAt);
+        if (remaining <= 0) throw timeoutError;
+
+        attempt++;
+        const expDelay = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt - 1));
+        const jitter = Math.floor(Math.random() * Math.min(500, expDelay * 0.25));
+        const delayMs = Math.min(remaining, expDelay + jitter);
+        opts.onRetry?.(attempt, delayMs, classification, err);
+        await Promise.race([sleep(delayMs), deadline]);
       }
-
-      const elapsed = Date.now() - startedAt;
-      const remaining = maxTotalWaitMs - elapsed;
-      if (remaining <= 0) {
-        throw Object.assign(
-          new Error(`Startup failed after ${elapsed}ms (${classification.reason}): ${err.message}`),
-          { startupReason: classification.reason, startupKind: 'transient' },
-        );
-      }
-
-      attempt++;
-      const expDelay = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt - 1));
-      const jitter = Math.floor(Math.random() * Math.min(500, expDelay * 0.25));
-      const delayMs = Math.min(remaining, expDelay + jitter);
-      opts.onRetry?.(attempt, delayMs, classification, err);
-      await sleep(delayMs);
     }
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -1,3 +1,5 @@
+import type { Database as GeneratedDatabase } from './generated.types.js';
+
 export * from './rls-helper.js';
 export * from './generated.types.js';
 export const STARTER_CREDIT_AMOUNT = 10;
@@ -114,6 +116,7 @@ export interface Database {
         user_id: string;
         public_slug: string;
         institution_name: string;
+        logo_url?: string | null;
         institution_type?: string;
         affiliation: string | null;
         affiliation_code?: string | null;
@@ -547,6 +550,14 @@ export interface Database {
       }>;
     };
     Functions: {
+      register_institution_email_step: {
+        Args: { p_email: string; p_action: string; p_payload: Record<string, string | undefined> };
+        Returns: { step: 'onboarding' | 'profile' | 'complete' | 'conflict' | 'invalid'; userId?: string };
+      };
+      register_institution_step: {
+        Args: { p_phone: string; p_action: string; p_payload: Record<string, string | undefined> };
+        Returns: { step: 'email' | 'onboarding' | 'profile' | 'complete' | 'conflict' | 'invalid'; userId?: string };
+      };
       anonymise_user: {
         Args: { p_user_id: string };
         Returns: Record<string, unknown>;
@@ -578,6 +589,8 @@ export interface Database {
         };
         Returns: number;
       };
+      rpc_submit_free_application: GeneratedDatabase['public']['Functions']['rpc_submit_free_application'];
+      rpc_submit_paid_application: GeneratedDatabase['public']['Functions']['rpc_submit_paid_application'];
       rpc_charge_application: {
         Args: {
           p_applicant_id: string;
@@ -685,6 +698,8 @@ export interface Database {
           created_at: string;
         }[];
       };
+      rpc_complete_claimed_dispatch_outbox: GeneratedDatabase['public']['Functions']['rpc_complete_claimed_dispatch_outbox'];
+      rpc_fail_claimed_dispatch_outbox: GeneratedDatabase['public']['Functions']['rpc_fail_claimed_dispatch_outbox'];
       rpc_complete_dispatch_outbox: {
         Args: { p_id: string };
         Returns: undefined;

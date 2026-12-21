@@ -561,8 +561,9 @@ async function main() {
   activeRegistry = registry;
   const maxStartupWaitMs = Math.max(1000, Number(process.env['WORKER_STARTUP_MAX_WAIT_MS'] || 60_000));
   await retryStartupWithBackoff(
-    async () => {
+    async (signal) => {
       await registry.waitUntilReady();
+      signal.throwIfAborted();
       if (env.NODE_ENV !== 'test') {
         await scheduleRepeatableJobs(registry);
       }
@@ -643,7 +644,7 @@ if (process.env['NODE_ENV'] !== 'test' && !process.env['VITEST']) {
     const reason = (error as { startupReason?: string }).startupReason ?? 'STARTUP_FAILED';
     console.error(`[Worker Startup Error] [${reason}] ${error.message}`);
     captureException(error);
-    await activeRegistry?.close();
+    if (reason !== 'STARTUP_TIMEOUT') await activeRegistry?.close();
     process.exit(1);
   });
 }

@@ -16,20 +16,21 @@ export function SeekerKycAndEduFields({ formData, updateField }: SeekerKycAndEdu
   return (
     <>
       <div className="space-y-4">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-orange-600 border-b border-gray-100 pb-2">
+        <h4 className="border-b border-gray-light pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
           {t('secDpdp')}
         </h4>
 
-        <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700 space-y-2">
-          <div className="flex items-start gap-2">
+        <div className="space-y-2 rounded-xl border border-surface-border bg-gray-surface p-4 text-xs text-gray-text">
+          <div className="flex items-start gap-3">
             <input
               type="checkbox"
               id="dpdp-consent-checkbox"
+              required={Boolean(formData.formAadhaarLastFour || formData.formApaarId)}
               checked={formData.formDpdpConsent}
               onChange={(e) => updateField('formDpdpConsent', e.target.checked)}
-              className="mt-0.5 rounded border-gray-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+              className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-brand-orange focus:ring-brand-orange"
             />
-            <label htmlFor="dpdp-consent-checkbox" className="leading-relaxed cursor-pointer font-medium">
+            <label htmlFor="dpdp-consent-checkbox" className="cursor-pointer font-medium leading-relaxed">
               {t('labelDpdpCheckbox')}
             </label>
           </div>
@@ -45,6 +46,7 @@ export function SeekerKycAndEduFields({ formData, updateField }: SeekerKycAndEdu
               inputMode="numeric"
               type="text"
               maxLength={4}
+              pattern="[0-9]{4}"
               value={formData.formAadhaarLastFour}
               onChange={(e) => updateField('formAadhaarLastFour', e.target.value.replace(/\D/g, ''))}
               className="min-h-12 w-full px-3 py-2 text-base font-mono rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"

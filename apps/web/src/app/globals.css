@@ -8,6 +8,20 @@
     --font-devanagari: 'Noto Sans Devanagari Variable';
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary {
+    list-style: none;
+  }
+
   :lang(hi) {
     font-family: var(--font-devanagari), 'Noto Sans Devanagari', 'Nirmala UI', system-ui, sans-serif;
     letter-spacing: 0 !important;

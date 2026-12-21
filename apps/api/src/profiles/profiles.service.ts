@@ -1,12 +1,14 @@
-import { Injectable, NotFoundException, ServiceUnavailableException, Inject, Optional, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, ServiceUnavailableException, Inject, Optional, Logger } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID, createHash } from 'node:crypto';
 import {
   JobSeekerProfileInput,
   BusinessProfileInput,
   InstitutionProfileInput,
+  QuickAddStudentInput,
   JobCategory,
   InstitutionType,
+  businessProfileSchema,
   generatePublicSlug,
   redactCandidateContactsBatch,
   type ViewerContext,
@@ -38,6 +40,19 @@ export interface SeekerProfileRecord extends JobSeekerProfileInput {
   phone: string | null;
   email: string | null;
   completenessScore: number;
+  enrolledViaInstitution?: string;
+  isSponsored: boolean;
+  sponsorshipId: string | null;
+  sponsorshipExpiresAt: string | null;
+  sponsoredByInstitution: string | null;
+}
+
+export interface QuickAddedStudentRecord extends JobSeekerProfileRow {
+  phone: string | null;
+  email: string | null;
+  rollNumber: string;
+  sponsoredSeatsClaimed: number;
+  isSponsored: boolean;
 }
 
 export interface SeekerPublicRecord {
@@ -136,6 +151,17 @@ export class ProfilesService {
       throw new NotFoundException('Job seeker profile not found');
     }
 
+    return this.resolveOrQueueSeekerPdf(profile);
+  }
+
+  async resolveOrQueueSeekerPdf(profile: {
+    id: string;
+    full_name: string;
+    seeker_type: string;
+    city?: string | null;
+    skills?: string[] | null;
+    updated_at?: string | null;
+  }): Promise<{ downloadUrl: string | null; cached: boolean }> {
     if (!this.supabase) {
       throw new ServiceUnavailableException('Storage service not configured');
     }
@@ -164,7 +190,7 @@ export class ProfilesService {
         seekerType: profile.seeker_type,
         city: profile.city || '',
         skills: profile.skills || [],
-        updatedAt: Date.parse(profile.updated_at) || Date.now(),
+        updatedAt: (profile.updated_at ? Date.parse(profile.updated_at) : NaN) || Date.now(),
       });
     } catch {
       throw new ServiceUnavailableException('Resume generation service unavailable');
@@ -179,8 +205,61 @@ export class ProfilesService {
     if (input.city) score += 20;
     if (input.skills && input.skills.length > 0) score += 20;
     if (input.photoUrl) score += 10;
-    if (input.aadhaarLastFour || input.apaarId) score += 10;
+    if (input.preferredCategories.length > 0) score += 10;
     return Math.min(score, 100);
+  }
+
+  private async resolveSeekerSponsorship(profile: JobSeekerProfileRow): Promise<{
+    enrolledViaInstitution?: string;
+    isSponsored: boolean;
+    sponsorshipId: string | null;
+    sponsorshipExpiresAt: string | null;
+    sponsoredByInstitution: string | null;
+  }> {
+    let institutionName = profile.institution || undefined;
+    if (!institutionName && profile.institution_id) {
+      const inst = await this.profileRepository.findInstitutionProfileById(profile.institution_id);
+      if (inst?.institution_name) {
+        institutionName = inst.institution_name;
+      }
+    }
+
+    if (!profile.sponsorship_id) {
+      return {
+        enrolledViaInstitution: institutionName,
+        isSponsored: false,
+        sponsorshipId: null,
+        sponsorshipExpiresAt: null,
+        sponsoredByInstitution: null,
+      };
+    }
+
+    const grant = await this.profileRepository.findSponsorshipById(profile.sponsorship_id);
+    const isGrantActive = Boolean(
+      grant && grant.status === 'active' && new Date(grant.expires_at).getTime() > Date.now(),
+    );
+    if (!isGrantActive || !grant) {
+      return {
+        enrolledViaInstitution: institutionName,
+        isSponsored: false,
+        sponsorshipId: null,
+        sponsorshipExpiresAt: null,
+        sponsoredByInstitution: null,
+      };
+    }
+
+    if (!institutionName && grant.institution_id) {
+      const grantInst = await this.profileRepository.findInstitutionProfileById(grant.institution_id);
+      institutionName = grantInst?.institution_name || undefined;
+    }
+
+    return {
+      enrolledViaInstitution: institutionName,
+      isSponsored: true,
+      sponsorshipId: grant.id,
+      sponsorshipExpiresAt: grant.expires_at,
+      sponsoredByInstitution: institutionName ?? null,
+    };
   }
 
   async getSeekerProfileMe(userId: string): Promise<SeekerProfileRecord> {
@@ -205,6 +284,7 @@ export class ProfilesService {
       city: profile.city || '',
       dpdpConsentGiven: profile.dpdp_consent_given ?? false,
     });
+    const sponsorship = await this.resolveSeekerSponsorship(profile);
 
     return {
       id: profile.id,
@@ -228,7 +308,9 @@ export class ProfilesService {
       qualification: profile.qualification || undefined,
       institution: profile.institution || undefined,
       graduationYear: profile.graduation_year || undefined,
-      experienceYears: profile.experience_years || undefined,
+      gender: profile.gender === 'Male' || profile.gender === 'Female' || profile.gender === 'Other' ? profile.gender : undefined,
+      dob: profile.dob || undefined,
+      experienceYears: profile.experience_years ?? 0,
       currentRole: profile.current_role || undefined,
       languages: profile.languages || [],
       preferredLocations: profile.preferred_locations || [],
@@ -236,6 +318,11 @@ export class ProfilesService {
       bio: profile.bio || undefined,
       dpdpConsentGiven: profile.dpdp_consent_given ?? false,
       completenessScore,
+      enrolledViaInstitution: sponsorship.enrolledViaInstitution,
+      isSponsored: sponsorship.isSponsored,
+      sponsorshipId: sponsorship.sponsorshipId,
+      sponsorshipExpiresAt: sponsorship.sponsorshipExpiresAt,
+      sponsoredByInstitution: sponsorship.sponsoredByInstitution,
     };
   }
 
@@ -255,20 +342,20 @@ export class ProfilesService {
       requireActiveDistrict: locationChanged,
     });
     const now = new Date().toISOString();
-    const id = existing?.id || `seeker_${userId}`;
+    const id = existing?.id || randomUUID();
 
     const row: JobSeekerProfileRow = {
       id,
       user_id: userId,
       public_slug: existing?.public_slug || generatePublicSlug(),
       full_name: input.fullName,
-      photo_url: input.photoUrl ?? null,
+      photo_url: input.photoUrl ?? existing?.photo_url ?? null,
       seeker_type: input.seekerType as 'student' | 'individual',
-      gender: null,
-      dob: null,
+      gender: input.gender ?? null,
+      dob: input.dob || null,
       apaar_id: input.apaarId ?? null,
       aadhaar_last_four: input.aadhaarLastFour ?? null,
-      aadhaar_verified: false,
+      aadhaar_verified: Boolean(existing?.aadhaar_verified && input.aadhaarLastFour && existing.aadhaar_last_four === input.aadhaarLastFour),
       dpdp_consent_given: input.dpdpConsentGiven,
       skills: input.skills ?? [],
       preferred_categories: input.preferredCategories ?? [],
@@ -287,6 +374,9 @@ export class ProfilesService {
       preferred_locations: input.preferredLocations ?? [],
       willing_to_relocate: input.willingToRelocate,
       bio: input.bio ?? null,
+      institution_id: existing?.institution_id ?? null,
+      sponsorship_id: existing?.sponsorship_id ?? null,
+      is_sponsored: existing?.is_sponsored ?? false,
       source: existing?.source || 'direct',
       created_by: existing?.created_by || userId,
       updated_by: userId,
@@ -295,6 +385,7 @@ export class ProfilesService {
     };
 
     await this.profileRepository.saveSeekerProfile(row);
+    const sponsorship = await this.resolveSeekerSponsorship(row);
 
     return {
       id,
@@ -308,6 +399,11 @@ export class ProfilesService {
       stateCode: locationRefs.stateCode,
       districtId: locationRefs.districtId,
       completenessScore,
+      enrolledViaInstitution: sponsorship.enrolledViaInstitution,
+      isSponsored: sponsorship.isSponsored,
+      sponsorshipId: sponsorship.sponsorshipId,
+      sponsorshipExpiresAt: sponsorship.sponsorshipExpiresAt,
+      sponsoredByInstitution: sponsorship.sponsoredByInstitution,
     };
   }
 
@@ -356,6 +452,7 @@ export class ProfilesService {
       phone: profile.phone || undefined,
       email: profile.email || undefined,
       website: profile.website || undefined,
+      socialMedia: businessProfileSchema.shape.socialMedia.safeParse(profile.social_media).data,
     };
   }
 
@@ -390,6 +487,7 @@ export class ProfilesService {
       phone: input.phone ?? null,
       email: input.email ?? null,
       website: input.website ?? null,
+      ...(input.socialMedia !== undefined && { social_media: input.socialMedia }),
       source: existing?.source || 'direct',
       created_by: existing?.created_by || userId,
       updated_by: userId,
@@ -412,6 +510,7 @@ export class ProfilesService {
       slug: row.public_slug,
       userId,
       ...input,
+      socialMedia: input.socialMedia ?? businessProfileSchema.shape.socialMedia.safeParse(existing?.social_media).data,
       district: locationRefs.districtNameEn ?? input.district,
       state: locationRefs.stateNameEn ?? input.state,
       stateCode: locationRefs.stateCode,
@@ -571,6 +670,109 @@ export class ProfilesService {
       email: string | null;
       contactVisible: boolean;
     })[];
+  }
+
+  /**
+   * Quick-add a single student under the caller's institution in invited state (Hard Invariants #2 & #3)
+   * and claim an available sponsorship seat when the institution holds an active grant.
+   */
+  async addInstitutionStudent(
+    userId: string,
+    input: QuickAddStudentInput,
+    _role: string = 'institution',
+  ): Promise<QuickAddedStudentRecord> {
+    const institution = await this.profileRepository.findInstitutionProfileByUserId(userId);
+    if (!institution) {
+      throw new NotFoundException('Institution profile not found');
+    }
+
+    const cleanPhone = input.phone.replace(/\D/g, '').slice(-10);
+    let studentUser = await this.userRepository.findByPhone(cleanPhone);
+
+    if (!studentUser) {
+      studentUser = await this.userRepository.create({
+        phone: cleanPhone,
+        email: null,
+        role: 'job_seeker',
+        status: 'invited',
+        source: institution.institution_name,
+      });
+    } else if (studentUser.role !== 'job_seeker') {
+      throw new ConflictException({
+        code: 'PHONE_BELONGS_TO_OTHER_ROLE',
+        message: 'Phone number already belongs to a non-seeker account',
+      });
+    }
+
+    const existingProfile = await this.profileRepository.findSeekerProfileByUserId(studentUser.id);
+    if (
+      existingProfile &&
+      existingProfile.institution_id &&
+      existingProfile.institution_id !== institution.id
+    ) {
+      throw new ConflictException({
+        code: 'STUDENT_ALREADY_ENROLLED',
+        message: 'Student is already enrolled with another institution',
+      });
+    }
+
+    const now = new Date().toISOString();
+    const profileId = existingProfile?.id || randomUUID();
+    const profileRow: JobSeekerProfileRow = {
+      id: profileId,
+      user_id: studentUser.id,
+      public_slug: existingProfile?.public_slug || generatePublicSlug(),
+      full_name: input.studentName.trim(),
+      photo_url: existingProfile?.photo_url ?? null,
+      seeker_type: 'student',
+      gender: existingProfile?.gender ?? null,
+      dob: existingProfile?.dob ?? null,
+      apaar_id: existingProfile?.apaar_id ?? null,
+      aadhaar_last_four: existingProfile?.aadhaar_last_four ?? null,
+      aadhaar_verified: existingProfile?.aadhaar_verified ?? false,
+      dpdp_consent_given: existingProfile?.dpdp_consent_given ?? false,
+      skills: existingProfile?.skills ?? [],
+      preferred_categories: existingProfile?.preferred_categories ?? ['manufacturing'],
+      city: existingProfile?.city ?? institution.city ?? null,
+      district: existingProfile?.district ?? institution.district ?? null,
+      state: existingProfile?.state ?? institution.state ?? null,
+      state_code: existingProfile?.state_code ?? institution.state_code ?? null,
+      district_id: existingProfile?.district_id ?? institution.district_id ?? null,
+      pincode: existingProfile?.pincode ?? institution.pincode ?? null,
+      qualification: input.stream?.trim() || existingProfile?.qualification || 'Vocational Trade',
+      institution: institution.institution_name,
+      graduation_year: input.passingYear?.trim() || existingProfile?.graduation_year || '2026',
+      experience_years: existingProfile?.experience_years ?? 0,
+      current_role: existingProfile?.current_role ?? null,
+      languages: existingProfile?.languages ?? [],
+      preferred_locations: existingProfile?.preferred_locations ?? [],
+      willing_to_relocate: existingProfile?.willing_to_relocate ?? false,
+      bio: existingProfile?.bio ?? null,
+      institution_id: institution.id,
+      sponsorship_id: existingProfile?.sponsorship_id ?? null,
+      is_sponsored: existingProfile?.is_sponsored ?? false,
+      source: existingProfile?.source || institution.institution_name,
+      created_by: existingProfile?.created_by || userId,
+      updated_by: userId,
+      created_at: existingProfile?.created_at || now,
+      updated_at: now,
+    };
+
+    const saved = await this.profileRepository.saveSeekerProfile(profileRow);
+    const sponsoredSeatsClaimed = await this.profileRepository.claimSponsorshipSeats(
+      institution.id,
+      [saved.id],
+    );
+    const refreshed = (await this.profileRepository.findSeekerProfileById(saved.id)) ?? saved;
+
+    return {
+      ...refreshed,
+      phone: studentUser.phone ?? cleanPhone,
+      email: studentUser.email ?? null,
+      rollNumber: input.rollNumber.trim(),
+      sponsoredSeatsClaimed,
+      isSponsored: Boolean(refreshed.sponsorship_id) || sponsoredSeatsClaimed > 0,
+    };
   }
 
   async getInstitutionProfileMe(userId: string): Promise<InstitutionProfileRecord> {

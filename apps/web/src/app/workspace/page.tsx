@@ -2,56 +2,100 @@
 
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import { useAppContext } from '@/context/AppContext';
 import { SeekerWorkspace } from '../../components/workspaces/SeekerWorkspace';
 import { EmployerWorkspace } from '../../components/workspaces/EmployerWorkspace';
 import { InstitutionWorkspace } from '../../components/workspaces/InstitutionWorkspace';
 import { AdminWorkspace } from '../../components/workspaces/AdminWorkspace';
+import { resolveWorkspaceKind } from './workspace-role';
 
 function WorkspaceSkeleton() {
   return (
     <div
-      className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8"
+      className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
       role="status"
       aria-label="Loading workspace"
     >
-      <div className="h-8 w-64 animate-pulse rounded-lg bg-slate-200" />
-      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-        <div className="h-36 animate-pulse rounded-2xl bg-slate-100" />
-        <div className="h-36 animate-pulse rounded-2xl bg-slate-100" />
-        <div className="h-36 animate-pulse rounded-2xl bg-slate-100" />
+      <div className="rounded-2xl border border-surface-border bg-white p-6 shadow-card sm:p-8">
+        <div className="flex items-center gap-4">
+          <div className="h-16 w-16 animate-pulse rounded-2xl bg-gray-soft" />
+          <div className="space-y-2.5">
+            <div className="h-6 w-52 animate-pulse rounded-lg bg-gray-soft" />
+            <div className="h-4 w-72 animate-pulse rounded-lg bg-gray-surface" />
+          </div>
+        </div>
       </div>
-      <div className="mt-8 h-96 animate-pulse rounded-2xl bg-slate-100" />
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="h-28 animate-pulse rounded-2xl border border-surface-border bg-white shadow-card" />
+        <div className="h-28 animate-pulse rounded-2xl border border-surface-border bg-white shadow-card" />
+        <div className="h-28 animate-pulse rounded-2xl border border-surface-border bg-white shadow-card" />
+      </div>
+      <div className="mt-6 h-80 animate-pulse rounded-2xl border border-surface-border bg-white shadow-card" />
     </div>
   );
 }
 
 export default function WorkspacePage() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('Auth');
   const { user, isAuthenticated, isLoadingSession, openAuthModal } = useAppContext();
+  const [isInstitutionEntry, setIsInstitutionEntry] = React.useState(false);
 
   useEffect(() => {
     if (!isLoadingSession && !isAuthenticated) {
-      openAuthModal('job_seeker');
-      router.replace('/');
+      if (new URLSearchParams(window.location.search).get('signIn') === 'institution') {
+        setIsInstitutionEntry(true);
+        openAuthModal('institution');
+      } else {
+        openAuthModal('job_seeker');
+        router.replace(locale === 'hi' ? '/hi' : '/');
+      }
     }
-  }, [isLoadingSession, isAuthenticated, openAuthModal, router]);
+  }, [isLoadingSession, isAuthenticated, openAuthModal, router, locale]);
+
+  if (!isLoadingSession && !isAuthenticated && isInstitutionEntry) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16 text-center">
+        <h1 className="text-2xl font-semibold text-charcoal-dark">{t('accountInstitution')}</h1>
+        <button
+          type="button"
+          className="mt-5 min-h-12 rounded-xl bg-brand-orange px-5 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+          onClick={() => openAuthModal('institution')}
+        >
+          {t('signInTitle')}
+        </button>
+      </div>
+    );
+  }
 
   if (isLoadingSession || !isAuthenticated || !user) {
     return <WorkspaceSkeleton />;
   }
 
-  switch (user.role) {
-    case 'job_seeker':
-      return <SeekerWorkspace />;
+  let workspaceContent: React.ReactNode;
+  switch (resolveWorkspaceKind(user.role)) {
+    case 'seeker':
+      workspaceContent = <SeekerWorkspace key={user.id} />;
+      break;
     case 'employer':
-      return <EmployerWorkspace />;
-    case 'intermediary':
-      return <InstitutionWorkspace />;
+      workspaceContent = <EmployerWorkspace />;
+      break;
+    case 'institution':
+      workspaceContent = <InstitutionWorkspace />;
+      break;
     case 'msme_admin':
+      workspaceContent = <AdminWorkspace isMsmeDept />;
+      break;
     case 'admin':
-      return <AdminWorkspace />;
-    default:
-      return <WorkspaceSkeleton />;
+      workspaceContent = <AdminWorkspace />;
+      break;
   }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      {workspaceContent}
+    </div>
+  );
 }

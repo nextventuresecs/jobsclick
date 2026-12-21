@@ -7,6 +7,7 @@ import { StatusBadge } from '@indian-job-portal/ui';
 import type { ApplicationData } from '../../../data/sampleWorkspaces';
 import {
   ArrowRight,
+  Briefcase,
   Building2,
   Calendar,
   CheckCircle2,
@@ -41,6 +42,24 @@ export function SeekerApplicationsList({ myApplications }: SeekerApplicationsLis
     { key: 'hired' as const, label: t('statusStepHired') },
   ];
 
+  if (myApplications.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-white px-4 py-12 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-[#C2410C]">
+          <Briefcase className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <p className="text-sm font-semibold text-charcoal">{t('noRecentApplications')}</p>
+        <Link
+          href={jobsPath}
+          className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#9A3412]"
+        >
+          <span>{t('browseAllJobs')}</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {myApplications.map((app) => {
@@ -57,12 +76,12 @@ export function SeekerApplicationsList({ myApplications }: SeekerApplicationsLis
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-[#111827] sm:text-[17px]">
-                  {app.jobTitle}
+                  {app.jobTitle || t('jobUnavailable')}
                 </h3>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <Building2 className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
-                    <span>{app.companyName}</span>
+                    <span>{app.companyName || t('notProvided')}</span>
                   </span>
                   {app.appliedDate && (
                     <>

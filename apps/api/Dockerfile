@@ -24,7 +24,10 @@ RUN pnpm --filter @indian-job-portal/api --prod deploy /prod/api \
 FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-RUN addgroup --system --gid 1001 nodejs \
+# Application entrypoints run directly on Node. npm and npx are build tools.
+RUN rm -rf /usr/local/lib/node_modules/npm \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx \
+  && addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nestjs
 
 COPY --chown=nestjs:nodejs --from=builder /prod/api ./

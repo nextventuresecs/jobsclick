@@ -14,7 +14,10 @@ import crypto from 'node:crypto';
 import type { Database, UserRow } from '@indian-job-portal/database';
 import {
   SendOtpInput,
+  SendInstitutionOtpInput,
   VerifyOtpInput,
+  VerifyAdminOtpInput,
+  VerifyInstitutionOtpInput,
   AddEmailInput,
   UserRole,
   SELF_SIGNUP_ROLES,
@@ -23,8 +26,10 @@ import {
   OAuthExchangeInput,
   LinkPhoneInput,
   OTP_TURNSTILE_ACTIONS,
+  EMAIL_INSTITUTION_ACCOUNT_SOURCE,
   VerifyLinkPhoneInput,
   isTestEnv,
+  normalizeEmail,
 } from '@indian-job-portal/validation';
 export interface VerifyEmailInput {
   token: string;
@@ -66,6 +71,15 @@ export interface VerifyOtpResult {
   };
 }
 
+function hasVerifiedInstitutionEmail(user: UserRow): boolean {
+  return user.role === 'intermediary' && user.source === EMAIL_INSTITUTION_ACCOUNT_SOURCE
+    && Boolean(user.email_verified_at && normalizeEmail(user.email));
+}
+
+function isActiveAdmin(user: UserRow | null): user is UserRow {
+  return user?.status === 'active' && (user.role === 'admin' || user.role === 'msme_admin');
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -88,15 +102,49 @@ export class AuthService {
    * Hard Invariant #4: Turnstile before send, per-number/device/IP limits, cool-down, daily cap.
    */
   async sendOtp(input: SendOtpInput, clientIp?: string): Promise<SendOtpResult> {
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.phoneOtp);
+    return this.dispatchPhoneOtp(input, clientIp);
+  }
+
+  async sendAdminOtp(input: SendOtpInput, clientIp?: string) {
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.adminOtp);
+    const user = await this.userRepository.findByPhone(input.phone);
+    if (isActiveAdmin(user)) {
+      const { cooldownSeconds } = await this.dispatchPhoneOtp(input, clientIp);
+      return { cooldownSeconds };
+    }
+
+    // Apply the same request limits and acknowledge the request without disclosing eligibility.
+    await this.rateLimitService.checkAndIncrementOtpLimits(input.phone, clientIp);
+    return { cooldownSeconds: Number(process.env['OTP_COOLDOWN_SEC'] || 60) };
+  }
+
+  async sendInstitutionOtp(input: SendInstitutionOtpInput, clientIp?: string) {
+    await this.checkPhoneOtpChallenge(input.turnstileToken, clientIp, OTP_TURNSTILE_ACTIONS.institutionOtp);
+    const user = await this.userRepository.findByEmail(input.email);
+    if (user?.role === 'intermediary' && user.status === 'active'
+      && normalizeEmail(user.email) === input.email) {
+      if (user.phone) {
+        await this.dispatchPhoneOtp({ phone: user.phone, language: input.language }, clientIp);
+      } else if (hasVerifiedInstitutionEmail(user)) {
+        await this.emailOtpService.sendOtp(input.email, input.language, `institution-sign-in:${user.id}`);
+      }
+    }
+    return { cooldownSeconds: 60 };
+  }
+
+  private async checkPhoneOtpChallenge(token: string | undefined, clientIp: string | undefined, action: string) {
     // 1. Verify Cloudflare Turnstile bot challenge via injected TurnstileVerifier
-    if (!input.turnstileToken || !input.turnstileToken.trim()) {
+    if (!token?.trim()) {
       throw new BadRequestException('Cloudflare Turnstile token is required');
     }
-    const isValid = await this.turnstileVerifier.verify(input.turnstileToken, clientIp);
+    const isValid = await this.turnstileVerifier.verify(token, clientIp, action);
     if (!isValid) {
       throw new BadRequestException('Bot challenge verification failed. Please try again.');
     }
+  }
 
+  private async dispatchPhoneOtp(input: Pick<SendOtpInput, 'phone' | 'language'>, clientIp?: string) {
     // 2. Enforce normalized phone & IP rate limits (sliding window IP, 60s cooldown, 10/day cap)
     const limitResult = await this.rateLimitService.checkAndIncrementOtpLimits(input.phone, clientIp);
     const uniqueMember = limitResult.uniqueMember;
@@ -131,7 +179,7 @@ export class AuthService {
       success: true,
       message: 'OTP dispatched successfully',
       expiresInSeconds: 300,
-      cooldownSeconds: 60,
+      cooldownSeconds: Number(process.env['OTP_COOLDOWN_SEC'] || 60),
     };
   }
 
@@ -142,7 +190,41 @@ export class AuthService {
   async verifyOtp(input: VerifyOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
     // 0. Enforce sliding window per-IP rate limit on verification attempts (default 30/hour)
     await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    return this.verifyPhoneOtp(input);
+  }
 
+  async verifyAdminOtp(input: VerifyAdminOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
+    await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    await this.verifyPhoneOtpCode(input);
+    const user = await this.userRepository.findByPhone(input.phone);
+    if (!isActiveAdmin(user)) throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+    return this.issueUserSession(user);
+  }
+
+  async verifyInstitutionOtp(input: VerifyInstitutionOtpInput, clientIp?: string): Promise<VerifyOtpResult> {
+    await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    const user = await this.userRepository.findByEmail(input.email);
+    if (user?.role !== 'intermediary' || user.status !== 'active'
+      || normalizeEmail(user.email) !== input.email) {
+      throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+    }
+    if (!user.phone) {
+      if (!hasVerifiedInstitutionEmail(user)) throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+      await this.emailOtpService.verifyOtp(input.email, input.code, `institution-sign-in:${user.id}`);
+      const currentUser = await this.userRepository.findById(user.id);
+      if (!currentUser || currentUser.status !== 'active' || currentUser.phone
+        || !hasVerifiedInstitutionEmail(currentUser) || normalizeEmail(currentUser.email) !== input.email) {
+        throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+      }
+      return this.issueUserSession(currentUser);
+    }
+    return this.verifyPhoneOtp(
+      { phone: user.phone, code: input.code, role: 'job_seeker', consentVersion: input.consentVersion },
+      { id: user.id, email: input.email },
+    );
+  }
+
+  private async verifyPhoneOtpCode(input: Pick<VerifyOtpInput, 'phone' | 'code'>): Promise<void> {
     // 1. Atomically verify OTP with brute-force attempt lockout guard
     const verifyResult = await this.otpRedisService.verifyOtp(input.phone, input.code);
 
@@ -163,9 +245,18 @@ export class AuthService {
     if (verifyResult.status === 'EXPIRED') {
       throw new UnauthorizedException('Invalid or expired OTP code');
     }
+  }
+
+  private async verifyPhoneOtp(input: VerifyOtpInput, institution?: { id: string; email: string }): Promise<VerifyOtpResult> {
+    await this.verifyPhoneOtpCode(input);
 
     // 2. Query persistent database by normalized 10-digit phone number
     let userRow = await this.userRepository.findByPhone(input.phone);
+
+    if (institution && (userRow?.id !== institution.id || userRow.role !== 'intermediary'
+      || userRow.status !== 'active' || normalizeEmail(userRow.email) !== institution.email)) {
+      throw new UnauthorizedException('OTP_CHALLENGE_FAILED');
+    }
 
     if (userRow) {
       // Hard Invariant: Disabled accounts must never be reactivated via login
@@ -198,6 +289,10 @@ export class AuthService {
       });
     }
 
+    return this.issueUserSession(userRow);
+  }
+
+  async issueUserSession(userRow: UserRow): Promise<VerifyOtpResult> {
     // Touch last login timestamp safely
     if (typeof this.userRepository.touchLastLogin === 'function') {
       const res = this.userRepository.touchLastLogin(userRow.id);
@@ -230,7 +325,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAccessToken(session.id, tokenVersion, {
       role: session.role,
       status: session.status,
-      requiresPhoneLink: !session.phone,
+      requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
     });
 
     return {
@@ -243,7 +338,7 @@ export class AuthService {
         emailVerified: session.emailVerified,
         role: session.role as UserRole,
         status: session.status,
-        requiresPhoneLink: !session.phone,
+        requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
       },
     };
   }
@@ -528,7 +623,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAccessToken(session.id, tokenVersion, {
       role: session.role,
       status: session.status,
-      requiresPhoneLink: !session.phone,
+      requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
     });
 
     return {
@@ -541,7 +636,7 @@ export class AuthService {
         emailVerified: session.emailVerified,
         role: session.role as UserRole,
         status: session.status,
-        requiresPhoneLink: !session.phone,
+        requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
       },
     };
   }
@@ -630,7 +725,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAccessToken(session.id, tokenVersion, {
       role: session.role,
       status: session.status,
-      requiresPhoneLink: !session.phone,
+      requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
     });
 
     return {
@@ -643,7 +738,7 @@ export class AuthService {
         emailVerified: session.emailVerified,
         role: session.role as UserRole,
         status: session.status,
-        requiresPhoneLink: !session.phone,
+        requiresPhoneLink: !session.phone && !hasVerifiedInstitutionEmail(userRow),
       },
     };
   }

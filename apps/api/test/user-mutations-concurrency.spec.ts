@@ -11,7 +11,7 @@ import { OtpRedisService } from '../src/auth/otp-redis.service.js';
 import { EmailService } from '../src/email/email.service.js';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter.js';
 
-const SUPABASE_LOCAL_URL = 'http://127.0.0.1:54321';
+const SUPABASE_LOCAL_URL = process.env['SUPABASE_URL'] ?? 'http://127.0.0.1:54321';
 const SUPABASE_SERVICE_ROLE_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
 const SUPABASE_ANON_KEY =
@@ -132,7 +132,7 @@ describe('User Mutations, Concurrency & Security Hardening (Real PostgreSQL & Re
     it('aborts user creation when an insert trigger fails (atomic rollback)', async () => {
       const { Client } = await import('pg');
       const pgClient = new Client({
-        connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+        connectionString: process.env['DATABASE_URL'] ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
       });
       await pgClient.connect();
 

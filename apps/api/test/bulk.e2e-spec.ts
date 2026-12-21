@@ -167,6 +167,7 @@ Duplicate Person,9876543210`;
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.payload).toContain('Invalid Indian 10-digit mobile number format');
     expect(res.payload).toContain('Duplicate mobile number inside file');
   });

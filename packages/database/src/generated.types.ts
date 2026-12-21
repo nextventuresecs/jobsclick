@@ -730,6 +730,28 @@ export type Database = {
           },
         ]
       }
+      institution_email_registration_drafts: {
+        Row: {
+          consent_version: string
+          email: string
+          email_verified_at: string
+          onboarding: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          consent_version: string
+          email: string
+          email_verified_at?: string
+          onboarding?: Json | null
+        }
+        Update: {
+          consent_version?: string
+          email?: string
+          email_verified_at?: string
+          onboarding?: Json | null
+        }
+        Relationships: []
+      }
       institution_inquiries: {
         Row: {
           city: string | null
@@ -819,6 +841,7 @@ export type Database = {
           institution_type: string | null
           is_published: boolean
           is_sponsorship_active: boolean
+          logo_url: string | null
           pincode: string | null
           placement_brochure_url: string | null
           principal_name: string | null
@@ -860,6 +883,7 @@ export type Database = {
           institution_type?: string | null
           is_published?: boolean
           is_sponsorship_active?: boolean
+          logo_url?: string | null
           pincode?: string | null
           placement_brochure_url?: string | null
           principal_name?: string | null
@@ -900,6 +924,7 @@ export type Database = {
           institution_type?: string | null
           is_published?: boolean
           is_sponsorship_active?: boolean
+          logo_url?: string | null
           pincode?: string | null
           placement_brochure_url?: string | null
           principal_name?: string | null
@@ -949,6 +974,31 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      institution_registration_drafts: {
+        Row: {
+          consent_version: string
+          email_verified_at: string | null
+          onboarding: Json | null
+          phone: string
+          verified_email: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          consent_version: string
+          email_verified_at?: string | null
+          onboarding?: Json | null
+          phone: string
+          verified_email?: string | null
+        }
+        Update: {
+          consent_version?: string
+          email_verified_at?: string | null
+          onboarding?: Json | null
+          phone?: string
+          verified_email?: string | null
+        }
+        Relationships: []
       }
       institution_sponsorships: {
         Row: {
@@ -2209,6 +2259,14 @@ export type Database = {
         Args: { p_batch_id: string; p_stale_minutes?: number }
         Returns: number
       }
+      register_institution_email_step: {
+        Args: { p_action: string; p_email: string; p_payload: Json }
+        Returns: Json
+      }
+      register_institution_step: {
+        Args: { p_action: string; p_payload: Json; p_phone: string }
+        Returns: Json
+      }
       release_qstash_delivery: {
         Args: { p_message_id: string }
         Returns: undefined
@@ -2253,6 +2311,10 @@ export type Database = {
       rpc_claim_sponsorship_seats: {
         Args: { p_inst: string; p_profile_ids: string[] }
         Returns: number
+      }
+      rpc_complete_claimed_dispatch_outbox: {
+        Args: { p_attempt: number; p_id: string }
+        Returns: boolean
       }
       rpc_complete_dispatch_outbox: {
         Args: { p_id: string }
@@ -2305,6 +2367,10 @@ export type Database = {
           pending_count: number
         }[]
       }
+      rpc_fail_claimed_dispatch_outbox: {
+        Args: { p_attempt: number; p_error: string; p_id: string }
+        Returns: string
+      }
       rpc_fail_dispatch_outbox: {
         Args: { p_error: string; p_id: string }
         Returns: string
@@ -2335,6 +2401,23 @@ export type Database = {
           p_source: string
         }
         Returns: Json
+      }
+      rpc_submit_free_application: {
+        Args: {
+          p_applicant_id: string
+          p_created_at: string
+          p_id: string
+          p_job_id: string
+        }
+        Returns: undefined
+      }
+      rpc_submit_paid_application: {
+        Args: {
+          p_applicant_id: string
+          p_application_id: string
+          p_job_id: string
+        }
+        Returns: string
       }
       search_jobs: {
         Args: {

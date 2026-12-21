@@ -46,8 +46,8 @@ describe('public homepage journeys', () => {
     const empty = renderToStaticMarkup(await HomePage());
 
     expect(unavailable).toContain('recentJobsUnavailable');
-    expect(unavailable).not.toContain('noRecentJobs');
-    expect(empty).toContain('noRecentJobs');
+    expect(unavailable).not.toContain('emptyFeaturedDesc');
+    expect(empty).toContain('emptyFeaturedDesc');
     expect(empty).not.toContain('recentJobsUnavailable');
     expect(unavailable).toContain('action="/hi/jobs"');
   });

@@ -29,13 +29,10 @@ describe('Employer Interview Invite API Client (Hard Invariant #1)', () => {
     expect(result.success).toBe(true);
     expect(result.message).toContain('Interview invite');
     expect(global.fetch).toHaveBeenCalledWith(
-      'http://localhost:3001/jobs/applications/app-999/interview-invite',
+      '/api/bff/jobs/applications/app-999/interview-invite',
       expect.objectContaining({
         method: 'POST',
-        headers: expect.objectContaining({
-          Authorization: 'Bearer mock-jwt',
-          'x-user-id': 'usr-employer-1',
-        }),
+        credentials: 'include',
       })
     );
   });

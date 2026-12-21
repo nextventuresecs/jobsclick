@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { PublicDiscoveryRepository } from '../src/database/repositories/public-discovery.repository.js';
 import { PersistentDatabaseStore } from '../src/database/supabase.provider.js';
 import { UserRepository } from '../src/database/repositories/user.repository.js';
+import { ProfilesController } from '../src/profiles/profiles.controller.js';
+import type { ProfilesService } from '../src/profiles/profiles.service.js';
+import type { InstitutionCmsService } from '../src/profiles/institution-cms.service.js';
 import { NotFoundException } from '@nestjs/common';
 
 describe('PublicDiscoveryRepository - Opaque Slugs & Projections', () => {
@@ -15,7 +18,7 @@ describe('PublicDiscoveryRepository - Opaque Slugs & Projections', () => {
     const mockUserRepo = {
       findById: async (id: string) => ({
         id,
-        role: 'employer',
+        role: id === 'legacy-owner' ? 'intermediary' : 'employer',
         status: 'active',
         phone: '9876543210',
       }),
@@ -52,5 +55,37 @@ describe('PublicDiscoveryRepository - Opaque Slugs & Projections', () => {
     const resultRecord = result as unknown as Record<string, unknown>;
     expect(resultRecord['id']).toBeUndefined();
     expect(resultRecord['userId']).toBeUndefined();
+  });
+
+  it('returns the directory projection for a published legacy institution with no type', async () => {
+    const slug = '3m8x0b7k9w2a';
+    store.setRow('institution_profiles', 'legacy-internal-id', {
+      id: 'legacy-internal-id',
+      user_id: 'legacy-owner',
+      public_slug: slug,
+      institution_name: 'Legacy Technical Institute',
+      institution_type: null,
+      is_published: true,
+      city: 'Dhar',
+      contact_email: 'legacy@example.com',
+      contact_phone: '9876543210',
+    });
+    const controller = new ProfilesController({} as ProfilesService, {} as InstitutionCmsService, repo);
+
+    const expected = [{
+      slug,
+      institutionName: 'Legacy Technical Institute',
+      institutionType: 'iti',
+      affiliation: null,
+      establishmentYear: null,
+      city: 'Dhar',
+      district: null,
+      state: null,
+      tradesOffered: null,
+      annualCapacity: null,
+    }];
+    await expect(controller.listPublicInstitutions({ limit: 20, offset: 0 })).resolves.toEqual(expected);
+    await expect(controller.listPublicInstitutions({ type: 'iti', limit: 20, offset: 0 })).resolves.toEqual(expected);
+    await expect(controller.listPublicInstitutions({ type: 'polytechnic', limit: 20, offset: 0 })).resolves.toEqual([]);
   });
 });

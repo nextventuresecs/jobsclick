@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test, TestingModule } from '@nestjs/testing';
 import IORedis from 'ioredis';
@@ -41,6 +41,8 @@ describe('OTP Rate Limiting & Concurrency Lockdown (Atomic Redis & Two-Instance)
   };
 
   beforeAll(async () => {
+    vi.stubEnv('USE_MOCK_REDIS', 'false');
+    vi.stubEnv('REDIS_URL_AUTH', TEST_REDIS_URL);
     // 1. Enforce real Redis connection (fail if unreachable)
     redisClientA = new IORedis(TEST_REDIS_URL, {
       maxRetriesPerRequest: 1,
@@ -105,6 +107,7 @@ describe('OTP Rate Limiting & Concurrency Lockdown (Atomic Redis & Two-Instance)
     }
     if (redisClientA) await redisClientA.quit();
     if (redisClientB) await redisClientB.quit();
+    vi.unstubAllEnvs();
   });
 
   beforeEach(async () => {

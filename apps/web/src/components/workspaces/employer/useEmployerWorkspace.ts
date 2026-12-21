@@ -13,6 +13,7 @@ import { useCompanyProfileState } from './useCompanyProfileState';
 import { useJobPostFormState } from './useJobPostFormState';
 import { postNewJobApi, updateAppStatusApi, updateBusinessProfileApi, sendInterviewInviteSmsApi } from './employerApi';
 import { loadEmployerWorkspaceData } from './loadEmployerWorkspaceData';
+import { isCompanyOnboardingComplete } from './employerOnboarding';
 
 interface UseEmployerWorkspaceProps {
   readonly user: { id?: string } | null;
@@ -20,7 +21,7 @@ interface UseEmployerWorkspaceProps {
   readonly addToast: (toast: { type: 'success' | 'error' | 'info'; title: string; message: string }) => void;
 }
 
-export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmployerWorkspaceProps) {
+export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast }: UseEmployerWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<'overview' | 'post-job' | 'manage-jobs' | 'applicants' | 'qr-code' | 'profile'>('overview');
   const [company, setCompany] = useState<CompanyItem>({
     id: user?.id || '',
@@ -41,12 +42,13 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     activeJobsCount: 0,
     logoUrl: '/images/companies/company-placeholder.svg',
   });
-  const [isOnboardingComplete, setIsOnboardingComplete] = useState(true);
+  const [isOnboardingComplete, setIsOnboardingComplete] = useState(false);
   const [viewingApplicant, setViewingApplicant] = useState<ApplicationData | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
 
-  const { formData: editFormData, syncFromBusinessProfile, getUpdatedCompany } = useCompanyProfileState(company);
+  const { formData: editFormData, syncFromBusinessProfile, getUpdatedCompany, resetSocialMediaDraft } =
+    useCompanyProfileState(company);
   const postJobState = useJobPostFormState(company);
 
   const [companyJobs, setCompanyJobs] = useState<JobItem[]>([]);
@@ -66,18 +68,27 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
   });
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || 'http://localhost:3001';
-  const authHeader = accessToken ? `Bearer ${accessToken}` : '';
   const userId = user?.id || '';
 
   useEffect(() => {
     return loadEmployerWorkspaceData({
-      apiUrl, authHeader, userId, company,
-      setCompany, syncFromBusinessProfile, setCompanyJobs, setApplicants,
+      apiUrl, authHeader: '', userId, company,
+      setCompany, setIsOnboardingComplete, syncFromBusinessProfile, setCompanyJobs, setApplicants,
     });
-  }, [accessToken, user, company.id]);
+  }, [user, company.id]);
 
   const handlePostJob = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnboardingComplete) {
+      addToast({
+        type: 'error',
+        title: 'Complete Company Profile Required',
+        message: 'Please complete your company name, sector, city, and district before posting a job.',
+      });
+      setActiveTab('profile');
+      setIsEditingProfile(true);
+      return;
+    }
     postJobState.setFormErrors([]);
     const parsedSkills = postJobState.skillsInput.split(',').map((s) => s.trim()).filter(Boolean);
     const jobPayload = {
@@ -101,7 +112,7 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     }
 
     try {
-      const created = await postNewJobApi(apiUrl, authHeader, userId, validation.data);
+      const created = await postNewJobApi(apiUrl, '', userId, validation.data);
       if (!created || !created.id) {
         throw new Error('API did not return a valid job identifier.');
       }
@@ -144,7 +155,7 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     const previousApplicants = applicants;
     setApplicants((prev) => prev.map((a) => (a.id === appId ? { ...a, status: newStatus } : a)));
     try {
-      await updateAppStatusApi(apiUrl, authHeader, userId, appId, newStatus);
+      await updateAppStatusApi(apiUrl, '', userId, appId, newStatus);
       addToast({ type: 'info', title: 'Status Updated', message: `Candidate status set to "${newStatus}".` });
     } catch (err) {
       setApplicants(previousApplicants);
@@ -156,7 +167,7 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
   const handleSendInterviewInvite = async (appId: string) => {
     setIsSendingInvite(true);
     try {
-      const res = await sendInterviewInviteSmsApi(apiUrl, authHeader, userId, appId);
+      const res = await sendInterviewInviteSmsApi(apiUrl, '', userId, appId);
       addToast({
         type: 'success',
         title: 'Interview Invite Dispatched',
@@ -187,9 +198,10 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     const updated = getUpdatedCompany(company);
     setCompany(updated);
     try {
-      await updateBusinessProfileApi(apiUrl, authHeader, userId, updated);
+      await updateBusinessProfileApi(apiUrl, '', userId, updated);
+      resetSocialMediaDraft();
       setIsEditingProfile(false);
-      setIsOnboardingComplete(true);
+      setIsOnboardingComplete(isCompanyOnboardingComplete(updated));
       addToast({ type: 'success', title: 'Profile Updated Successfully', message: `${updated.name} profile saved.` });
     } catch (err) {
       setCompany(previousCompany);
@@ -202,6 +214,13 @@ export function useEmployerWorkspace({ user, accessToken, addToast }: UseEmploye
     activeTab, setActiveTab, company, isOnboardingComplete,
     isEditingProfile, setIsEditingProfile, companyJobs, applicants,
     filteredApplicants, viewingApplicant, setViewingApplicant,
+    updateJobCard: (id: string, changes: Partial<JobItem>) => {
+      setCompanyJobs((jobs) => jobs.map((job) => job.id === id ? { ...job, ...changes } : job));
+      if (changes.title !== undefined) {
+        const title = changes.title;
+        setApplicants((rows) => rows.map((row) => row.jobId === id ? { ...row, jobTitle: title } : row));
+      }
+    },
     handlePostJob, handleUpdateStatus, handleSaveProfile,
     handleSendInterviewInvite, isSendingInvite,
     applicantSearch, setApplicantSearch, statusFilter, setStatusFilter,

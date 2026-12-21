@@ -16,18 +16,28 @@ import {
   ArrowRight,
   CreditCard,
   AlertCircle,
+  GraduationCap,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface SeekerOverviewTabProps {
   readonly myApplications: readonly ApplicationData[];
+  readonly recommendationsFailed?: boolean;
   readonly recommendedJobs: readonly JobItem[];
   readonly onNavigateToApplications: () => void;
+  readonly isSponsored?: boolean;
+  readonly sponsoredByInstitution?: string | null;
+  readonly sponsorshipExpiresAt?: string | null;
 }
 
 export function SeekerOverviewTab({
   myApplications,
   recommendedJobs,
+  recommendationsFailed,
   onNavigateToApplications,
+  isSponsored = false,
+  sponsoredByInstitution = null,
+  sponsorshipExpiresAt = null,
 }: SeekerOverviewTabProps) {
   const t = useTranslations('SeekerWorkspace');
   const tWallet = useTranslations('wallet');
@@ -38,10 +48,53 @@ export function SeekerOverviewTab({
     (a) => a.status === 'shortlisted' || a.status === 'under_review'
   ).length;
 
-  const freeAppsExhausted = myApplications.length >= 10 && (balance ?? 0) <= 0;
+  const [checkoutAvailable, setCheckoutAvailable] = useState(false);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/wallet/packs', { cache: 'no-store', signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(packs => {
+        if (!controller.signal.aborted) setCheckoutAvailable(Array.isArray(packs) && packs.length > 0);
+      })
+      .catch(() => { /* Keep checkout hidden when availability is unknown. */ });
+    return () => controller.abort();
+  }, []);
+  const freeAppsExhausted = checkoutAvailable && !isSponsored && myApplications.length >= 10 && balance === 0;
+  const formattedExpiry = sponsorshipExpiresAt
+    ? new Date(sponsorshipExpiresAt).toLocaleDateString()
+    : null;
 
   return (
     <div className="space-y-6">
+      {/* Institutional Sponsorship Banner */}
+      {isSponsored && (
+        <div
+          data-testid="seeker-sponsorship-card"
+          className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <GraduationCap className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm font-bold text-emerald-950">{t('sponsoredCardTitle')}</h2>
+              <p className="text-xs text-emerald-800 mt-0.5">
+                {t('sponsoredCardDesc', {
+                  institution: sponsoredByInstitution || t('typeStudent'),
+                })}
+              </p>
+              {formattedExpiry && (
+                <p className="text-[11px] font-medium text-emerald-700 mt-1">
+                  {t('sponsoredValidUntil', { date: formattedExpiry })}
+                </p>
+              )}
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-emerald-200 text-emerald-800 text-xs font-bold rounded-xl shrink-0">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span>{t('sponsoredZeroCreditBadge')}</span>
+          </span>
+        </div>
+      )}
+
       {/* 10 Free Applications Exhausted Alert */}
       {freeAppsExhausted && (
         <div className="p-4 bg-orange-50 border border-orange-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in">
@@ -67,80 +120,87 @@ export function SeekerOverviewTab({
       )}
 
       {/* Quick Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('statActiveApplications')}</span>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{myApplications.length}</p>
-          <p className="text-[11px] text-gray-500 mt-1">{t('statActiveApplicationsDesc')}</p>
+      <div className={checkoutAvailable ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" : "grid grid-cols-1 gap-4 sm:grid-cols-3"}>
+        <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+          <span className="text-xs font-semibold text-gray-muted">{t('statActiveApplications')}</span>
+          <p className="mt-1.5 text-2xl font-bold text-charcoal-dark">{myApplications.length}</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('statActiveApplicationsDesc')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('statShortlisted')}</span>
-          <p className="text-2xl font-bold text-blue-600 mt-1">{shortlistedCount}</p>
-          <p className="text-[11px] text-gray-500 mt-1">{t('statShortlistedDesc')}</p>
+        <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+          <span className="text-xs font-semibold text-gray-muted">{t('statShortlisted')}</span>
+          <p className="mt-1.5 text-2xl font-bold text-blue-700">{shortlistedCount}</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('statShortlistedDesc')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('statPrivacyStatus')}</span>
-          <div className="flex items-center gap-1.5 mt-1.5">
-            <ShieldCheck className="w-5 h-5 text-emerald-600" />
+        <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
+          <span className="text-xs font-semibold text-gray-muted">{t('statPrivacyStatus')}</span>
+          <div className="mt-2 flex items-center gap-1.5">
+            <ShieldCheck className="h-5 w-5 text-emerald-600" aria-hidden="true" />
             <span className="text-sm font-bold text-emerald-700">{t('statPrivacyStatusVal')}</span>
           </div>
-          <p className="text-[11px] text-gray-500 mt-1">{t('statPrivacyStatusDesc')}</p>
+          <p className="mt-1 text-xs text-gray-muted">{t('statPrivacyStatusDesc')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs flex flex-col justify-between">
+        {checkoutAvailable && <div className="flex flex-col justify-between rounded-2xl border border-surface-border bg-white p-5 shadow-card">
           <div>
-            <span className="text-xs font-semibold text-gray-500">{tWallet('currentBalance')}</span>
-            <div className="flex items-center gap-2 mt-1">
-              <CreditCard className="w-5 h-5 text-sky-600" />
+            <span className="text-xs font-semibold text-gray-muted">{tWallet('currentBalance')}</span>
+            <div className="mt-1.5 flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-sky-600" aria-hidden="true" />
               <p className="text-2xl font-bold text-sky-700">
-                {isBalanceLoading ? '...' : `${balance ?? 0}`}
+                {isBalanceLoading ? '...' : `${balance ?? '—'}`}
               </p>
             </div>
+            {isSponsored && (
+              <p className="text-[11px] font-semibold text-emerald-700 mt-1">
+                {t('sponsoredZeroCreditBadge')}
+              </p>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => setIsRechargeOpen(true)}
-            className="mt-2 text-xs font-bold text-sky-600 hover:text-sky-700 text-left cursor-pointer"
-          >
-            + {tWallet('rechargeButton')}
-          </button>
-        </div>
+          {!isSponsored && (
+            <button
+              type="button"
+              onClick={() => setIsRechargeOpen(true)}
+              className="mt-2 min-h-9 text-left text-xs font-bold text-sky-700 hover:text-sky-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded"
+            >
+              + {tWallet('rechargeButton')}
+            </button>
+          )}
+        </div>}
       </div>
 
       {/* Active Applications preview */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-gray-900">{t('pipelineHeading')}</h2>
+      <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-charcoal-dark">{t('pipelineHeading')}</h2>
           <button
             type="button"
             onClick={onNavigateToApplications}
-            className="text-xs font-semibold text-[#F97316] hover:underline"
+            className="text-xs font-semibold text-brand-orange hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 rounded px-1 py-0.5"
           >
             {t('viewAll')} ({myApplications.length})
           </button>
         </div>
 
         {myApplications.length === 0 ? (
-          <div className="text-center py-6 bg-gray-50 rounded-xl border border-dashed border-gray-200">
-            <p className="text-xs text-gray-500 font-medium">{t('noRecentApplications')}</p>
+          <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface py-8 text-center">
+            <p className="text-xs font-medium text-gray-muted">{t('noRecentApplications')}</p>
           </div>
         ) : (
           <div className="space-y-3">
             {myApplications.map((app) => (
               <div
                 key={app.id}
-                className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="flex flex-col justify-between gap-3 rounded-xl border border-gray-light/70 bg-gray-surface/70 p-4 transition-colors duration-150 hover:bg-gray-surface sm:flex-row sm:items-center"
               >
                 <div>
-                  <h3 className="text-sm font-bold text-gray-900">{app.jobTitle}</h3>
-                  <p className="text-xs text-gray-500 mt-0.5 flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5 text-gray-400" />
-                    <span>{app.companyName}</span>
-                    <span>•</span>
+                  <h3 className="text-sm font-bold text-charcoal-dark">{app.jobTitle || t('jobUnavailable')}</h3>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-muted">
+                    <Building2 className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
+                    <span>{app.companyName || t('notProvided')}</span>
+                    <span aria-hidden="true">•</span>
                     <span>{t('appliedOn')} {app.appliedDate}</span>
                   </p>
                   {app.interviewDate && (
-                    <p className="text-xs font-semibold text-blue-700 mt-1.5 flex items-center gap-1 bg-blue-50 px-2.5 py-1 rounded-md w-fit">
-                      <Calendar className="w-3.5 h-3.5" />
+                    <p className="mt-1.5 flex w-fit items-center gap-1 rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t('interviewScheduled')} {app.interviewDate}</span>
                     </p>
                   )}
@@ -155,40 +215,33 @@ export function SeekerOverviewTab({
       </div>
 
       {/* Recommended Jobs */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
+      <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-gray-900">{t('recommendedJobsHeading')}</h2>
-            <p className="text-xs text-gray-500">{t('recommendedJobsDesc')}</p>
+            <h2 className="text-sm font-bold text-charcoal-dark">{t('recommendedJobsHeading')}</h2>
+            <p className="text-xs text-gray-muted">{t('recommendedJobsDesc')}</p>
           </div>
           <Link
             href="/jobs"
-            className="text-xs font-semibold text-[#F97316] hover:underline inline-flex items-center gap-1"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-orange hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 rounded px-1 py-0.5"
           >
             <span>{t('browseAllJobs')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
 
         {recommendedJobs.length === 0 ? (
-          <div className="text-center py-8 bg-gray-50 rounded-xl border border-dashed border-gray-200">
-            <p className="text-sm text-gray-500 font-medium">{t('emptyFeaturedDesc')}</p>
-            <Link
-              href="/jobs"
-              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#F97316] hover:underline"
-            >
-              <span>{t('browseAllJobs')}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+          <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface py-8 text-center">
+            <p className="text-sm font-medium text-gray-muted">{t(recommendationsFailed ? 'jobsFailed' : 'emptyFeaturedDesc')}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {recommendedJobs.map((job) => (
               <div
                 key={job.id}
-                className={`bg-white rounded-xl border border-gray-200 p-4 shadow-2xs hover:shadow-md transition-all ${getCategoryCardBorderClass(
+                className={`flex flex-col justify-between rounded-xl border border-surface-border bg-white p-4 shadow-xs transition-all duration-150 hover:shadow-card-hover ${getCategoryCardBorderClass(
                   job.category
-                )} flex flex-col justify-between`}
+                )}`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
@@ -216,11 +269,11 @@ export function SeekerOverviewTab({
         )}
       </div>
 
-      <RechargeModal
+      {checkoutAvailable && <RechargeModal
         isOpen={isRechargeOpen}
         onClose={() => setIsRechargeOpen(false)}
         currentBalance={balance ?? 0}
-      />
+      />}
     </div>
   );
 }

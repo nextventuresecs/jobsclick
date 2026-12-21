@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createJobSchema, jobFilterSchema, updateApplicationStatusSchema } from '../src/jobs.js';
+import { createJobSchema, jobFilterSchema, updateApplicationStatusSchema, updateJobSchema } from '../src/jobs.js';
 
 describe('Job Validation Schemas - Issues #13, #14, #15', () => {
   it('validates createJobSchema input', () => {
@@ -17,6 +17,11 @@ describe('Job Validation Schemas - Issues #13, #14, #15', () => {
 
     expect(valid.title).toBe('Tally Accountant MSME');
     expect(valid.category).toBe('white');
+  });
+
+  it('keeps omitted vacancy fields out of an update', () => {
+    expect(updateJobSchema.parse({ title: 'Updated vacancy' })).toEqual({ title: 'Updated vacancy' });
+    expect(updateJobSchema.parse({ isActive: false })).toEqual({ isActive: false });
   });
 
   it('validates jobFilterSchema parameters', () => {

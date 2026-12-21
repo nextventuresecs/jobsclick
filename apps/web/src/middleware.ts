@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isProduction, isStrictEnv, getSessionCookieName } from '@indian-job-portal/validation';
+import { isProduction, isStrictEnv, getSessionCookieName } from '@indian-job-portal/validation/runtime-env';
 
 const SESSION_COOKIE_NAME = getSessionCookieName();
 
@@ -83,7 +83,10 @@ export function middleware(req: NextRequest) {
     !sessionCookie!.startsWith('jwt_session_') &&
     sessionCookie!.split('.').length === 3;
 
-  if (isProtected && !hasValidFormat) {
+  // The workspace page renders only the sign-in shell until session hydration succeeds.
+  const isInstitutionSignIn = canonicalPathname === '/workspace'
+    && req.nextUrl.searchParams.get('signIn') === 'institution';
+  if (isProtected && !hasValidFormat && !isInstitutionSignIn) {
     const loginRedirectUrl = new URL('/', req.url);
     loginRedirectUrl.searchParams.set('authRequired', '1');
     return applySecurityHeaders(NextResponse.redirect(loginRedirectUrl));
@@ -141,6 +144,7 @@ export function middleware(req: NextRequest) {
     const rawSubPath = (enMatch[1] || '').replace(/\/+$/, '');
     const cleanPath = rawSubPath ? `/${rawSubPath}` : '/';
     const redirectUrl = new URL(cleanPath, req.url);
+    redirectUrl.search = req.nextUrl.search;
     const response = NextResponse.redirect(redirectUrl, 308);
     response.cookies.set('NEXT_LOCALE', 'en', { path: '/', maxAge: 31536000, sameSite: 'lax' });
     return applySecurityHeaders(response);

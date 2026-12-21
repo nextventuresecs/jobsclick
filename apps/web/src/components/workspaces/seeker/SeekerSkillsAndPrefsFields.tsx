@@ -1,5 +1,6 @@
 'use client';
 
+import { industryCategoryValues } from '@indian-job-portal/validation';
 import React, { useId } from 'react';
 import { useTranslations } from 'next-intl';
 import type { SeekerFormData } from './seekerFormTypes';
@@ -11,10 +12,25 @@ interface SeekerSkillsAndPrefsFieldsProps {
 
 export function SeekerSkillsAndPrefsFields({ formData, updateField }: SeekerSkillsAndPrefsFieldsProps) {
   const t = useTranslations('SeekerWorkspace');
+  const categoryT = useTranslations('Categories');
+  const categories = formData.formCategories ?? [];
   const id = useId();
 
   return (
     <>
+      <fieldset>
+        <legend className="font-semibold">{t('preferredSectors')}</legend>
+        <div className="grid sm:grid-cols-2">
+          {industryCategoryValues.map(category => (
+            <label key={category} className="flex min-h-12 items-center gap-2">
+              <input type="checkbox" checked={categories.includes(category)}
+                onChange={e => updateField('formCategories', e.target.checked
+                  ? [...categories, category] : categories.filter(c => c !== category))} />
+              {categoryT(category)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="space-y-4">
         <h4 className="text-xs font-bold uppercase tracking-wider text-orange-600 border-b border-gray-100 pb-2">
           {t('secSkills')}
@@ -27,7 +43,7 @@ export function SeekerSkillsAndPrefsFields({ formData, updateField }: SeekerSkil
             <input
               id={`${id}-formExperienceYears`}
               type="number"
-              step="0.5"
+              min="0" step="0.5"
               value={formData.formExperienceYears}
               onChange={(e) => updateField('formExperienceYears', Number(e.target.value))}
               className="min-h-12 w-full px-3 py-2 text-base font-mono rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
@@ -63,6 +79,7 @@ export function SeekerSkillsAndPrefsFields({ formData, updateField }: SeekerSkil
             <input
               id={`${id}-formSkillsInput`}
               type="text"
+              placeholder={t('skillsExample')}
               value={formData.formSkillsInput}
               onChange={(e) => updateField('formSkillsInput', e.target.value)}
               className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
@@ -76,7 +93,8 @@ export function SeekerSkillsAndPrefsFields({ formData, updateField }: SeekerSkil
             <textarea
               id={`${id}-formBio`}
               rows={3}
-              value={formData.formBio}
+              maxLength={2000}
+            value={formData.formBio}
               onChange={(e) => updateField('formBio', e.target.value)}
               className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
             />
@@ -102,15 +120,15 @@ export function SeekerSkillsAndPrefsFields({ formData, updateField }: SeekerSkil
             />
           </div>
 
-          <div className="flex items-center gap-2 pt-6">
+          <div className="flex items-center gap-3 pt-4 sm:pt-6">
             <input
               type="checkbox"
               id="relocate-checkbox"
               checked={formData.formWillingToRelocate}
               onChange={(e) => updateField('formWillingToRelocate', e.target.checked)}
-              className="rounded border-gray-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+              className="h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-brand-orange focus:ring-brand-orange"
             />
-            <label htmlFor="relocate-checkbox" className="text-xs font-semibold text-gray-700 cursor-pointer">
+            <label htmlFor="relocate-checkbox" className="cursor-pointer text-sm font-semibold text-gray-text">
               {t('labelRelocateCheckbox')}
             </label>
           </div>
