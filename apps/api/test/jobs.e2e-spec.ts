@@ -21,8 +21,11 @@ describe('JobsController (e2e) - Issues #13, #14, #15', () => {
 
   let employerUser: { id: string; phone: string; token: string };
   let candidateUser: { id: string; phone: string; token: string };
+  const employerCompanyName = 'Indore Precision MSME';
+  const employerCompanySlug = 'comp-indore-precision-msme';
 
   let createdJobId: string;
+  let createdJobSlug: string;
   let applicationId: string;
 
   async function createTestUser(role: UserRow['role']): Promise<{ id: string; phone: string; token: string }> {
@@ -87,6 +90,22 @@ describe('JobsController (e2e) - Issues #13, #14, #15', () => {
     employerUser = await createTestUser('employer');
     candidateUser = await createTestUser('job_seeker');
 
+    const now = new Date().toISOString();
+    await profileRepo.saveBusinessProfile({
+      id: randomUUID(),
+      user_id: employerUser.id,
+      public_slug: employerCompanySlug,
+      company_name: employerCompanyName,
+      ownership_type: 'private_limited',
+      company_size: 'micro',
+      sector: 'Manufacturing',
+      city: 'Indore',
+      district: 'Indore',
+      is_msme: true,
+      created_at: now,
+      updated_at: now,
+    });
+
     await profileRepo.saveSeekerProfile({
       id: randomUUID(),
       user_id: candidateUser.id,
@@ -135,7 +154,9 @@ describe('JobsController (e2e) - Issues #13, #14, #15', () => {
     expect(createRes.statusCode).toBe(201);
     const createdJob = JSON.parse(createRes.payload);
     expect(createdJob.id).toBeDefined();
+    expect(createdJob.slug).toBeDefined();
     createdJobId = createdJob.id;
+    createdJobSlug = createdJob.slug;
 
     // Filter search test
     const listRes = await app.inject({
@@ -146,7 +167,21 @@ describe('JobsController (e2e) - Issues #13, #14, #15', () => {
     expect(listRes.statusCode).toBe(200);
     const listData = JSON.parse(listRes.payload);
     expect(listData.jobs.length).toBeGreaterThan(0);
-    expect(listData.jobs.some((j: { title: string }) => j.title.includes('Tally'))).toBe(true);
+    const matchedJob = listData.jobs.find((j: { title: string }) => j.title.includes('Tally'));
+    expect(matchedJob).toBeDefined();
+    expect(matchedJob.companyName).toBe(employerCompanyName);
+    expect(matchedJob.companySlug).toBe(employerCompanySlug);
+
+    // Public job detail lookup by slug returns company metadata (ID-02)
+    const detailRes = await app.inject({
+      method: 'GET',
+      url: `/jobs/${createdJobSlug}`,
+    });
+    expect(detailRes.statusCode).toBe(200);
+    const detailData = JSON.parse(detailRes.payload);
+    expect(detailData.slug).toBe(createdJobSlug);
+    expect(detailData.companyName).toBe(employerCompanyName);
+    expect(detailData.companySlug).toBe(employerCompanySlug);
   });
 
   it('POST /jobs/:id/apply & GET /jobs/:id/applications - handles candidate application and STRIPS phone/email (Hard Invariant #1 & JOB-03)', async () => {
@@ -177,6 +212,24 @@ describe('JobsController (e2e) - Issues #13, #14, #15', () => {
     expect(firstApplicant.phone).toBeUndefined();
     expect(firstApplicant.email).toBeUndefined();
     expect(firstApplicant.fullName).toBeDefined();
+
+    // Candidate views own applications: verify jobSlug, jobTitle, companyName, companySlug (ID-02, JOB-03)
+    const myAppsRes = await app.inject({
+      method: 'GET',
+      url: '/jobs/applications/my',
+      headers: { Authorization: `Bearer ${candidateUser.token}`, 'x-user-id': candidateUser.id },
+    });
+    expect(myAppsRes.statusCode).toBe(200);
+    const myAppsList = JSON.parse(myAppsRes.payload);
+    expect(myAppsList.length).toBeGreaterThan(0);
+    const myApp = myAppsList.find((a: { id: string }) => a.id === applicationId);
+    expect(myApp).toBeDefined();
+    expect(myApp.jobSlug).toBe(createdJobSlug);
+    expect(myApp.jobTitle).toBe('Tally GST Accountant');
+    expect(myApp.companyName).toBe(employerCompanyName);
+    expect(myApp.companySlug).toBe(employerCompanySlug);
+    expect(myApp.phone).toBeUndefined();
+    expect(myApp.email).toBeUndefined();
   });
 
   it('PUT /jobs/applications/:appId/status - updates candidate status', async () => {

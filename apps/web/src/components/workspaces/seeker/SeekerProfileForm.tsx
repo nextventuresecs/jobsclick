@@ -17,6 +17,7 @@ interface SeekerProfileFormProps {
   onCancel: () => void;
   onDownloadPdf?: () => void;
   isDownloadingPdf?: boolean;
+  initialStep?: 0 | 1 | 2;
 }
 
 export function hasSeekerFormChanges(
@@ -35,11 +36,12 @@ export function SeekerProfileForm({
   onCancel,
   onDownloadPdf,
   isDownloadingPdf,
+  initialStep = 0,
 }: SeekerProfileFormProps) {
   const t = useTranslations('SeekerWorkspace');
   const tSave = useTranslations('ProfileForm');
   const { saving, submit } = useProfileSave(onSubmit);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<number>(initialStep);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const initialFormDataRef = useRef<SeekerFormData | null>(null);
   if (initialFormDataRef.current === null) {
@@ -79,6 +81,33 @@ export function SeekerProfileForm({
           <span className="inline-flex w-fit items-center rounded-full bg-brand-orange-subtle px-3 py-1 text-xs font-bold text-brand-orange">
             {t('profileStep', { step: step + 1, total: lastStep + 1 })}
           </span>
+        </div>
+        <div role="tablist" aria-label={t('formEditHeading')} className="flex flex-wrap gap-2 pt-1">
+          {(
+            [
+              { idx: 0, label: t('profileStepDetails') },
+              { idx: 1, label: t('profileStepEducation') },
+              { idx: 2, label: t('profileStepPreferences') },
+            ] as const
+          ).map((item) => {
+            const active = step === item.idx;
+            return (
+              <button
+                key={item.idx}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => goToStep(item.idx)}
+                className={`inline-flex min-h-9 items-center rounded-full px-3.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${
+                  active
+                    ? 'bg-[#111827] text-white'
+                    : 'border border-gray-200 bg-white text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
         <div className="grid grid-cols-3 gap-2" aria-hidden="true">
           {[0, 1, 2].map((idx) => (

@@ -85,7 +85,9 @@ export function SeekerDigitalCvPreview({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full">
                 <span>{t('unverified')}</span>
+              </span>
               </span>
             )}
 

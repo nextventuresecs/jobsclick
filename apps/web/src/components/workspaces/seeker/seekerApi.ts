@@ -4,16 +4,22 @@ import type { SeekerProfileData, ApplicationData } from '../../../data/sampleWor
 interface ApiCandidateAppRow {
   id: string;
   jobId: string;
+  jobSlug?: string;
   applicantId: string;
   jobTitle?: string;
   companyName?: string;
   companyId?: string;
+  companySlug?: string;
   applicantProfile?: {
     fullName?: string;
     skills?: string[];
   };
   createdAt?: string;
   status?: ApplicationData['status'];
+  notes?: string;
+  recruiterNotes?: string;
+  interviewDate?: string;
+  interviewAt?: string;
 }
 
 export async function fetchSeekerProfile(
@@ -90,10 +96,11 @@ export async function fetchSeekerApplications(
 
     return (appsData as ApiCandidateAppRow[]).map((a) => ({
       id: a.id,
-      jobId: a.jobId,
+      // Prefer public slug so View job links never hit UUID 404 (ID-02)
+      jobId: a.jobSlug || '',
       jobTitle: a.jobTitle || '',
       companyName: a.companyName || '',
-      companyId: a.companyId || '',
+      companyId: a.companySlug || a.companyId || '',
       candidateId: a.applicantId,
       candidateName: a.applicantProfile?.fullName || '',
       candidateEducation: '',
@@ -101,6 +108,8 @@ export async function fetchSeekerApplications(
       candidateSkills: a.applicantProfile?.skills || [],
       appliedDate: a.createdAt?.split('T')[0] ?? '',
       status: a.status || 'applied',
+      notes: a.notes ?? a.recruiterNotes,
+      interviewDate: a.interviewDate ?? a.interviewAt,
     }));
   } catch {
     throw new Error('APPLICATIONS_UNAVAILABLE');

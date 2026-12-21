@@ -104,7 +104,7 @@ export class JobRepository {
 
   async findApplicationJobs(ids: readonly string[]) {
     const unique = [...new Set(ids)];
-    const jobs = new Map<string, Pick<JobRow, 'title' | 'employer_id'>>();
+    const jobs = new Map<string, Pick<JobRow, 'title' | 'employer_id' | 'public_slug'>>();
     for (let i = 0; i < unique.length; i += 100) {
       const batch = unique.slice(i, i + 100);
       if (this.isTestMode) {
@@ -112,7 +112,7 @@ export class JobRepository {
         for (const id of batch) if (store[id]) jobs.set(id, store[id]);
         continue;
       }
-      const { data, error } = await this.supabase.from('jobs').select('id,title,employer_id').in('id', batch);
+      const { data, error } = await this.supabase.from('jobs').select('id,title,employer_id,public_slug').in('id', batch);
       if (error) throw new InternalServerErrorException('DATABASE_ERROR');
       for (const job of data ?? []) jobs.set(job.id, job);
     }
