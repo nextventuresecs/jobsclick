@@ -125,12 +125,12 @@ export class WalletService {
   }
 
   // Employer unlocks candidate contact details (WAL-04, Invariant #7)
+  // Always resolves cost server-side from credit_action_costs DB table.
   async unlockCandidateContact(
     employerId: string,
     seekerId: string,
-    customCost?: number,
   ): Promise<{ success: boolean; cost: number; remainingBalance: number; seekerId: string }> {
-    const cost = customCost ?? this.getActionCost('UNLOCK_CANDIDATE_CONTACT');
+    const cost = await this.creditLedgerRepository.getActionCost('unlock_candidate_contact');
     return this.creditLedgerRepository.unlockContactAtomically({
       employerId,
       seekerId,
@@ -139,12 +139,12 @@ export class WalletService {
   }
 
   // Employer features a job posting
+  // Always resolves cost server-side from credit_action_costs DB table.
   async featureJob(
     employerId: string,
     jobId: string,
-    customCost?: number,
   ): Promise<{ success: boolean; cost: number; remainingBalance: number; jobId: string }> {
-    const cost = customCost ?? this.getActionCost('FEATURE_JOB');
+    const cost = await this.creditLedgerRepository.getActionCost('feature_job');
 
     const result = await this.creditLedgerRepository.atomicDeduct(
       employerId,

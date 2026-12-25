@@ -11,15 +11,17 @@ export const deductCreditSchema = z.object({
   reason: z.string().min(1, 'Reason for credit deduction is required'),
 });
 
-export const unlockContactSchema = z.object({
-  seekerId: z.string().min(1, 'Seeker profile ID is required'),
-  cost: z.number().int().positive('Cost must be positive').optional(),
-});
+export const unlockContactSchema = z
+  .object({
+    seekerId: z.string().min(1, 'Seeker profile ID is required'),
+  })
+  .strict();
 
-export const featureJobSchema = z.object({
-  jobId: z.string().min(1, 'Job ID is required'),
-  cost: z.number().int().positive('Cost must be positive').optional(),
-});
+export const featureJobSchema = z
+  .object({
+    jobId: z.string().min(1, 'Job ID is required'),
+  })
+  .strict();
 
 export const configureCostSchema = z.object({
   action: z.string().min(1, 'Action key is required'),

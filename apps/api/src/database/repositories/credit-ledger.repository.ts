@@ -227,7 +227,42 @@ export class CreditLedgerRepository {
     };
   }
 
+  // Server-authoritative credit action cost lookup (WAL-04)
+  async getActionCost(action: string): Promise<number> {
+    const key = action.trim().toLowerCase();
+    const client = this.supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => {
+          eq: (col: string, val: string) => {
+            maybeSingle: () => Promise<{ data: { cost?: number } | null; error: { message: string } | null }>;
+          };
+        };
+      };
+    };
+    const { data, error } = await client
+      .from('credit_action_costs')
+      .select('cost')
+      .eq('action', key)
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+
+    const dbCost = data?.cost;
+    if (typeof dbCost !== 'number' || !Number.isInteger(dbCost) || dbCost <= 0) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'ACTION_COST_NOT_CONFIGURED',
+        message: `Credit cost is not configured for action: ${key}`,
+      });
+    }
+
+    return dbCost;
+  }
+
   // Atomic Credit Deduction preventing TOCTOU Overdrafts (Hard Invariant #7)
+  // Executes inside a single Postgres transaction guarded by per-user pg_advisory_xact_lock.
   async atomicDeduct(
     userId: string,
     amountToDeduct: number,
@@ -238,31 +273,49 @@ export class CreditLedgerRepository {
       throw new BadRequestException('Deduction amount must be strictly positive');
     }
 
-    const { balance } = await this.calculateBalance(userId);
-    if (balance < amountToDeduct) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'INSUFFICIENT_CREDITS',
-        message: 'Insufficient credits. Please recharge your credit wallet to continue applying.',
-      });
+    const effectiveActor = actorId ?? userId;
+    const { data, error } = await (this.supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: { message: string } | null }>)(
+      'rpc_deduct_credits',
+      {
+        p_user_id: userId,
+        p_amount: amountToDeduct,
+        p_reason: reason,
+        p_actor_id: effectiveActor,
+      },
+    );
+
+    if (error) {
+      if (error.message.includes('INSUFFICIENT_CREDITS')) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INSUFFICIENT_CREDITS',
+          message: 'Insufficient credits. Please recharge your credit wallet to continue applying.',
+        });
+      }
+      throw new BadRequestException(error.message);
     }
 
-    const now = new Date().toISOString();
+    const res = data as {
+      success: boolean;
+      remaining_balance: number;
+      entry_id: string;
+    };
+
     const row: CreditLedgerRow = {
-      id: randomUUID(),
+      id: res.entry_id,
       user_id: userId,
       amount: -amountToDeduct,
       reason,
-      actor_id: actorId ?? userId,
-      created_at: now,
+      actor_id: effectiveActor,
+      created_at: new Date().toISOString(),
     };
 
-    await this.append(row);
-    const remainingBalance = balance - amountToDeduct;
-
     return {
-      success: true,
-      remainingBalance,
+      success: res.success,
+      remainingBalance: Number(res.remaining_balance),
       row,
     };
   }

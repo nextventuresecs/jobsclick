@@ -408,11 +408,17 @@ export class ProfilesService {
   }
 
   // Hard Invariant #1 + ID-02: Public profile looks up by public_slug.
+  // Private profiles return 404 to everyone except the owning user.
   // Response shape enforces strict allow-list (slug, firstName, skills, city, district, seekerType, profileCompleted).
   // Zero internal IDs, zero phone/email, zero sensitive fields.
-  async getSeekerProfilePublic(slug: string): Promise<SeekerPublicRecord> {
+  async getSeekerProfilePublic(slug: string, viewerUserId?: string): Promise<SeekerPublicRecord> {
     const profile = await this.profileRepository.findSeekerProfileByPublicSlug(slug);
     if (!profile) {
+      throw new NotFoundException('Job seeker profile not found');
+    }
+
+    const visibility = (profile as { visibility?: string | null }).visibility;
+    if (visibility === 'private' && viewerUserId !== profile.user_id) {
       throw new NotFoundException('Job seeker profile not found');
     }
 

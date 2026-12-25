@@ -185,21 +185,17 @@ export class WalletController {
     });
   }
 
-  // Employer unlocks candidate contact details
+  // Employer unlocks candidate contact details (server-resolved cost from DB)
   @Roles('employer', 'admin')
   @Post('unlock-contact')
   async unlockContact(
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(unlockContactSchema)) body: UnlockContactDto,
   ) {
-    return this.walletService.unlockCandidateContact(
-      user.id,
-      body.seekerId,
-      body.cost,
-    );
+    return this.walletService.unlockCandidateContact(user.id, body.seekerId);
   }
 
-  // Employer features a job posting
+  // Employer features a job posting (server-resolved cost from DB)
   @Roles('employer', 'admin')
   @Post('feature-job')
   @RequireFeatureFlag('ENABLE_P2_FEATURED_PROMOTIONS')
@@ -207,11 +203,7 @@ export class WalletController {
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(featureJobSchema)) body: FeatureJobDto,
   ) {
-    return this.walletService.featureJob(
-      user.id,
-      body.jobId,
-      body.cost,
-    );
+    return this.walletService.featureJob(user.id, body.jobId);
   }
 
   // View configured action costs (WAL-04)

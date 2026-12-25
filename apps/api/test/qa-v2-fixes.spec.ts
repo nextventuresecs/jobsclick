@@ -1,0 +1,136 @@
+import { describe, it, expect, vi } from 'vitest';
+import { NotFoundException } from '@nestjs/common';
+import { unlockContactSchema, featureJobSchema } from '@indian-job-portal/validation';
+import { ProfilesService } from '../src/profiles/profiles.service.js';
+import { WalletService } from '../src/wallet/wallet.service.js';
+import { CreditLedgerRepository } from '../src/database/repositories/credit-ledger.repository.js';
+
+describe('QA v2 Fixes (TDD)', () => {
+  describe('Fix 1: Private seeker profiles return 404 to non-owners', () => {
+    const baseProfile = {
+      id: '44444444-4444-4444-8444-444444444108',
+      user_id: '11111111-1111-4111-8111-111111111108',
+      public_slug: 'abc123def456',
+      full_name: 'Private Seeker',
+      skills: ['Driving'],
+      city: 'Bhopal',
+      district: 'Bhopal',
+      seeker_type: 'individual',
+      visibility: 'private',
+    };
+
+    const makeService = (profile: Record<string, unknown> | null) =>
+      new ProfilesService(
+        {
+          findSeekerProfileByPublicSlug: vi.fn().mockResolvedValue(profile),
+        } as never,
+      );
+
+    it('throws NotFoundException (404) when anonymous viewer fetches a private profile', async () => {
+      const svc = makeService(baseProfile);
+      await expect(svc.getSeekerProfilePublic('abc123def456')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('throws NotFoundException (404) when another user fetches a private profile', async () => {
+      const svc = makeService(baseProfile);
+      await expect(
+        svc.getSeekerProfilePublic('abc123def456', '99999999-9999-4999-8999-999999999999'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('allows the owner to view their own private profile', async () => {
+      const svc = makeService(baseProfile);
+      const res = await svc.getSeekerProfilePublic('abc123def456', baseProfile.user_id);
+      expect(res.slug).toBe('abc123def456');
+    });
+
+    it('allows anyone to view a public profile', async () => {
+      const svc = makeService({ ...baseProfile, visibility: 'public' });
+      const res = await svc.getSeekerProfilePublic('abc123def456');
+      expect(res.slug).toBe('abc123def456');
+    });
+  });
+
+  describe('Fix 2: unlock-contact & feature-job reject client cost and read price from DB', () => {
+    it('unlockContactSchema rejects client-supplied cost=1', () => {
+      const parsed = unlockContactSchema.safeParse({
+        seekerId: '11111111-1111-4111-8111-111111111108',
+        cost: 1,
+      });
+      expect(parsed.success).toBe(false);
+    });
+
+    it('unlockContactSchema rejects cost=0 and cost=-5', () => {
+      expect(unlockContactSchema.safeParse({ seekerId: 's1', cost: 0 }).success).toBe(false);
+      expect(unlockContactSchema.safeParse({ seekerId: 's1', cost: -5 }).success).toBe(false);
+    });
+
+    it('featureJobSchema rejects client-supplied cost=1', () => {
+      const parsed = featureJobSchema.safeParse({
+        jobId: '33333333-3333-4333-8333-333333333101',
+        cost: 1,
+      });
+      expect(parsed.success).toBe(false);
+    });
+
+    it('WalletService.unlockCandidateContact reads cost from DB repository', async () => {
+      const ledgerRepo = {
+        getActionCost: vi.fn().mockResolvedValue(7),
+        unlockContactAtomically: vi.fn().mockResolvedValue({
+          success: true,
+          cost: 7,
+          remainingBalance: 3,
+          seekerId: 's1',
+        }),
+      };
+      const svc = new WalletService(ledgerRepo as never, { append: vi.fn() } as never);
+      const res = await svc.unlockCandidateContact('emp1', 's1');
+      expect(ledgerRepo.getActionCost).toHaveBeenCalledWith('unlock_candidate_contact');
+      expect(ledgerRepo.unlockContactAtomically).toHaveBeenCalledWith({
+        employerId: 'emp1',
+        seekerId: 's1',
+        cost: 7,
+      });
+      expect(res.cost).toBe(7);
+    });
+
+    it('WalletService.featureJob reads cost from DB repository', async () => {
+      const ledgerRepo = {
+        getActionCost: vi.fn().mockResolvedValue(12),
+        atomicDeduct: vi.fn().mockResolvedValue({
+          success: true,
+          remainingBalance: 8,
+          row: { id: 'l1' },
+        }),
+      };
+      const svc = new WalletService(ledgerRepo as never, { append: vi.fn() } as never);
+      const res = await svc.featureJob('emp1', 'job1');
+      expect(ledgerRepo.getActionCost).toHaveBeenCalledWith('feature_job');
+      expect(ledgerRepo.atomicDeduct).toHaveBeenCalledWith(
+        'emp1',
+        12,
+        'Featured job posting: job1',
+        'emp1',
+      );
+      expect(res.cost).toBe(12);
+    });
+  });
+
+  describe('Fix 3: CreditLedgerRepository.atomicDeduct delegates to atomic DB RPC', () => {
+    it('calls rpc_deduct_credits instead of calculateBalance + append', async () => {
+      const rpc = vi.fn().mockResolvedValue({
+        data: { success: true, remaining_balance: 0, entry_id: 'e1' },
+        error: null,
+      });
+      const repo = new CreditLedgerRepository({ rpc } as never);
+      const res = await repo.atomicDeduct('u1', 10, 'Featured job posting: j1', 'u1');
+      expect(rpc).toHaveBeenCalledWith('rpc_deduct_credits', {
+        p_user_id: 'u1',
+        p_amount: 10,
+        p_reason: 'Featured job posting: j1',
+        p_actor_id: 'u1',
+      });
+      expect(res.remainingBalance).toBe(0);
+    });
+  });
+});
