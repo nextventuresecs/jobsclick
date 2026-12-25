@@ -97,7 +97,7 @@ export class JobsController {
   @Header('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=59')
   async getJobBySlug(@Param('slug') slug: string) {
     if (isUuid(slug)) {
-      throw new NotFoundException('Job not found');
+      throw new NotFoundException({ code: 'JOB_NOT_FOUND', message: 'Job not found' });
     }
     return this.jobsService.getJobBySlug(slug);
   }

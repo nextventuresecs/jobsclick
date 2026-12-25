@@ -186,6 +186,7 @@ describe('Ticket T-18: Institution Public Page CMS & Inquiry Routing (INT-02, IN
       expect(Array.isArray(data.feeStructure)).toBe(true);
       expect(Array.isArray(data.departments)).toBe(true);
       expect(Array.isArray(data.faculty)).toBe(true);
+      expect(data).toMatchObject({courses:[],faculty:[],departments:[],subjects:[],feeStructure:[]});
     });
 
     it('PUT /profiles/institution/cms updates courses, fee tables, and faculty bios', async () => {
@@ -260,6 +261,20 @@ describe('Ticket T-18: Institution Public Page CMS & Inquiry Routing (INT-02, IN
 
       expect(putRes.statusCode).toBe(200);
       const savedData = putRes.json();
+      const editor = await app.inject({
+        method: 'GET',
+        url: '/profiles/institution/cms',
+        headers: { authorization: `Bearer ${instToken}` },
+      });
+      expect(editor.statusCode).toBe(200);
+      expect(editor.json().courses[0].id).toBe(savedData.courses[0].id);
+      const repeat = await app.inject({
+        method: 'PUT',
+        url: '/profiles/institution/cms',
+        headers: { authorization: `Bearer ${instToken}` },
+        payload: editor.json(),
+      });
+      expect(repeat.statusCode).toBe(200);
       expect(savedData.courses[0].name).toBe('Electrician (DGT Approved)');
       expect(savedData.feeStructure[0].totalAnnualFee).toBe(21800);
       expect(savedData.faculty[0].name).toBe('Er. Rajesh Kumar');

@@ -1,6 +1,17 @@
 import { Injectable, Inject, Optional, InternalServerErrorException } from '@nestjs/common';
 import { SupabaseClient } from '@supabase/supabase-js';
-import { generatePublicSlug, isTestEnv, isStrictEnv } from '@indian-job-portal/validation';
+import {
+  generatePublicSlug,
+  isTestEnv,
+  isStrictEnv,
+  type PortfolioItem,
+  type ProfileVisibilityUpdateInput,
+  type PublicSectionsConfig,
+  type SocialPostItem,
+  type SocialPlatform,
+  type AvailabilityStatus,
+  type ProfileVisibility,
+} from '@indian-job-portal/validation';
 import type {
   Database,
   JobSeekerProfileRow,
@@ -14,6 +25,80 @@ import {
   requireAuthorizationContext,
   assertTenantMatchOrAdmin,
 } from '../../auth/authorization-context.js';
+
+export interface SeekerVisibilityFields {
+  handle: string | null;
+  visibility: ProfileVisibility;
+  indexable: boolean;
+  availability: AvailabilityStatus;
+  public_sections: PublicSectionsConfig;
+  published_at: string | null;
+}
+
+export interface SeekerPortfolioItemRow {
+  id: string;
+  profile_id: string;
+  title: string;
+  description: string | null;
+  media_urls: string[];
+  external_url: string | null;
+  skills: string[];
+  completed_month: number | null;
+  completed_year: number | null;
+  client_name: string | null;
+  client_display_confirmed: boolean;
+  is_featured: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SeekerSocialPostRow {
+  id: string;
+  profile_id: string;
+  platform: SocialPlatform;
+  url: string;
+  title: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicPortfolioSourceRecord {
+  handle: string;
+  full_name: string;
+  photo_url: string | null;
+  cover_url: string | null;
+  headline: string | null;
+  employment_type: string | null;
+  work_mode: string | null;
+  notice_period: string | null;
+  social_links: Record<string, unknown> | null;
+  city: string | null;
+  state: string | null;
+  availability: AvailabilityStatus;
+  indexable: boolean;
+  bio: string | null;
+  skills: string[];
+  experiences: Array<Record<string, unknown>>;
+  educations: Array<Record<string, unknown>>;
+  certifications: Array<Record<string, unknown>>;
+  institution_name: string | null;
+  is_verified: boolean;
+  public_sections: PublicSectionsConfig;
+  portfolio_items: SeekerPortfolioItemRow[];
+  social_posts: SeekerSocialPostRow[];
+}
+
+const DEFAULT_PUBLIC_SECTIONS: PublicSectionsConfig = {
+  showcase: true,
+  skills: true,
+  experience: true,
+  education: true,
+  certifications: true,
+  social: true,
+  institutionBadge: false,
+};
 
 @Injectable()
 export class ProfileRepository {
@@ -398,9 +483,11 @@ export class ProfileRepository {
   // Institution Profiles
   // ==========================================
   async findInstitutionProfileByUserId(userId: string): Promise<InstitutionProfileRow | null> {
-    const profiles = this.persistentStore.getTable<InstitutionProfileRow>('institution_profiles');
-    const local = Object.values(profiles).find((p) => p.user_id === userId);
-    if (local) return local;
+    if (this.isTestMode) {
+      const profiles = this.persistentStore.getTable<InstitutionProfileRow>('institution_profiles');
+      const local = Object.values(profiles).find((p) => p.user_id === userId);
+      if (local) return local;
+    }
 
     if (this.supabase) {
       try {
@@ -423,8 +510,10 @@ export class ProfileRepository {
   }
 
   async findInstitutionProfileById(id: string): Promise<InstitutionProfileRow | null> {
-    const profiles = this.persistentStore.getTable<InstitutionProfileRow>('institution_profiles');
-    if (profiles[id]) return profiles[id];
+    if (this.isTestMode) {
+      const profiles = this.persistentStore.getTable<InstitutionProfileRow>('institution_profiles');
+      if (profiles[id]) return profiles[id];
+    }
 
     if (this.supabase) {
       try {
@@ -472,7 +561,9 @@ export class ProfileRepository {
     if (!profile.public_slug) {
       profile.public_slug = generatePublicSlug();
     }
-    this.persistentStore.setRow('institution_profiles', profile.id, profile);
+    if (this.isTestMode) {
+      this.persistentStore.setRow('institution_profiles', profile.id, profile);
+    }
 
     try {
       const { error } = await this.supabase.from('institution_profiles').upsert(profile);
@@ -570,13 +661,8 @@ export class ProfileRepository {
   async claimSponsorshipSeats(institutionId: string, profileIds: string[]): Promise<number> {
     if (profileIds.length === 0) return 0;
 
-    const rpc = this.supabase.rpc as unknown as (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: { message?: string } | null }>;
-
     try {
-      const { data, error } = await rpc('rpc_claim_sponsorship_seats', {
+      const { data, error } = await this.supabase.rpc('rpc_claim_sponsorship_seats', {
         p_inst: institutionId,
         p_profile_ids: profileIds,
       });
@@ -643,5 +729,463 @@ export class ProfileRepository {
       throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
     }
     return (data as unknown as InstitutionSponsorshipRow) || null;
+  }
+
+  // ==========================================
+  // Seeker Visibility, Portfolio Projects & Social Posts
+  // ==========================================
+  private untypedTable(name: string) {
+    return (this.supabase as unknown as SupabaseClient).from(name);
+  }
+
+  async findSeekerProfileByHandle(
+    handle: string,
+  ): Promise<(JobSeekerProfileRow & Partial<SeekerVisibilityFields>) | null> {
+    const normalized = handle.trim().toLowerCase();
+    if (!normalized) return null;
+
+    if (!this.isTestMode) {
+      try {
+        const { data, error } = await this.untypedTable('job_seeker_profiles')
+          .select('*')
+          .eq('handle', normalized)
+          .maybeSingle();
+        if (error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+        }
+        return (data as unknown as (JobSeekerProfileRow & Partial<SeekerVisibilityFields>)) || null;
+      } catch (err) {
+        if (isStrictEnv() || err instanceof InternalServerErrorException) {
+          throw err instanceof InternalServerErrorException
+            ? err
+            : new InternalServerErrorException('DATABASE_ERROR');
+        }
+      }
+    }
+
+    const profiles = this.persistentStore.getTable<JobSeekerProfileRow & Partial<SeekerVisibilityFields>>(
+      'job_seeker_profiles',
+    );
+    return Object.values(profiles).find((p) => p.handle?.toLowerCase() === normalized) || null;
+  }
+
+  async updateSeekerVisibility(
+    userId: string,
+    input: ProfileVisibilityUpdateInput,
+  ): Promise<(JobSeekerProfileRow & SeekerVisibilityFields) | null> {
+    const existing = await this.findSeekerProfileByUserId(userId) as
+      | (JobSeekerProfileRow & Partial<SeekerVisibilityFields>)
+      | null;
+    if (!existing) return null;
+
+    const now = new Date().toISOString();
+    const nextHandle =
+      input.handle !== undefined
+        ? input.handle.trim().toLowerCase()
+        : (existing.handle ?? null);
+    const nextPublishedAt =
+      input.visibility === 'public' ? (existing.published_at ?? now) : null;
+    const patch: SeekerVisibilityFields & { updated_at: string; updated_by: string } = {
+      handle: nextHandle,
+      visibility: input.visibility,
+      indexable: input.indexable,
+      availability: input.availability,
+      public_sections: input.publicSections,
+      published_at: nextPublishedAt,
+      updated_at: now,
+      updated_by: userId,
+    };
+
+    const merged: JobSeekerProfileRow & SeekerVisibilityFields = {
+      ...existing,
+      ...patch,
+    };
+
+    if (this.isTestMode) {
+      this.persistentStore.setRow('job_seeker_profiles', existing.id, merged);
+      return merged;
+    }
+
+    const { data, error } = await this.untypedTable('job_seeker_profiles')
+      .update(patch)
+      .eq('user_id', userId)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return (data as unknown as (JobSeekerProfileRow & SeekerVisibilityFields)) || merged;
+  }
+
+  async listSeekerProjects(userId: string): Promise<SeekerPortfolioItemRow[]> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return [];
+
+    if (!this.isTestMode) {
+      try {
+        const { data, error } = await this.untypedTable('seeker_portfolio_items')
+          .select('*')
+          .eq('profile_id', profile.id)
+          .order('is_featured', { ascending: false })
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: false });
+        if (error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+        }
+        return (data as unknown as SeekerPortfolioItemRow[]) || [];
+      } catch (err) {
+        if (isStrictEnv() || err instanceof InternalServerErrorException) {
+          throw err instanceof InternalServerErrorException
+            ? err
+            : new InternalServerErrorException('DATABASE_ERROR');
+        }
+      }
+    }
+
+    const rows = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
+    return Object.values(rows)
+      .filter((row) => row.profile_id === profile.id)
+      .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || a.sort_order - b.sort_order);
+  }
+
+  async createSeekerProject(userId: string, item: PortfolioItem): Promise<SeekerPortfolioItemRow | null> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return null;
+
+    const now = new Date().toISOString();
+    const row: SeekerPortfolioItemRow = {
+      id: item.id,
+      profile_id: profile.id,
+      title: item.title,
+      description: item.description ?? null,
+      media_urls: item.mediaUrls ?? [],
+      external_url: item.externalUrl || null,
+      skills: item.skills ?? [],
+      completed_month: item.completedMonth ?? null,
+      completed_year: item.completedYear ?? null,
+      client_name: item.clientName ?? null,
+      client_display_confirmed: item.clientDisplayConfirmed ?? false,
+      is_featured: item.isFeatured ?? false,
+      sort_order: item.sortOrder ?? 0,
+      created_at: now,
+      updated_at: now,
+    };
+
+    if (this.isTestMode) {
+      this.persistentStore.setRow('seeker_portfolio_items', row.id, row);
+      return row;
+    }
+
+    const { data, error } = await this.untypedTable('seeker_portfolio_items')
+      .insert(row)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return (data as unknown as SeekerPortfolioItemRow) || row;
+  }
+
+  async updateSeekerProject(
+    userId: string,
+    projectId: string,
+    item: PortfolioItem,
+  ): Promise<SeekerPortfolioItemRow | null> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return null;
+
+    const now = new Date().toISOString();
+    const patch = {
+      title: item.title,
+      description: item.description ?? null,
+      media_urls: item.mediaUrls ?? [],
+      external_url: item.externalUrl || null,
+      skills: item.skills ?? [],
+      completed_month: item.completedMonth ?? null,
+      completed_year: item.completedYear ?? null,
+      client_name: item.clientName ?? null,
+      client_display_confirmed: item.clientDisplayConfirmed ?? false,
+      is_featured: item.isFeatured ?? false,
+      sort_order: item.sortOrder ?? 0,
+      updated_at: now,
+    };
+
+    if (this.isTestMode) {
+      const table = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
+      const existing = table[projectId];
+      if (!existing || existing.profile_id !== profile.id) {
+        return null;
+      }
+      const updated: SeekerPortfolioItemRow = { ...existing, ...patch };
+      this.persistentStore.setRow('seeker_portfolio_items', projectId, updated);
+      return updated;
+    }
+
+    const { data, error } = await this.untypedTable('seeker_portfolio_items')
+      .update(patch)
+      .eq('id', projectId)
+      .eq('profile_id', profile.id)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return (data as unknown as SeekerPortfolioItemRow) || null;
+  }
+
+  async deleteSeekerProject(userId: string, projectId: string): Promise<boolean> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return false;
+
+    if (this.isTestMode) {
+      const table = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
+      const existing = table[projectId];
+      if (!existing || existing.profile_id !== profile.id) {
+        return false;
+      }
+      delete table[projectId];
+      return true;
+    }
+
+    const { data, error } = await this.untypedTable('seeker_portfolio_items')
+      .delete()
+      .eq('id', projectId)
+      .eq('profile_id', profile.id)
+      .select('id');
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return Array.isArray(data) && data.length > 0;
+  }
+
+  async listSeekerSocialPosts(userId: string): Promise<SeekerSocialPostRow[]> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return [];
+
+    if (!this.isTestMode) {
+      try {
+        const { data, error } = await this.untypedTable('seeker_social_posts')
+          .select('*')
+          .eq('profile_id', profile.id)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: false });
+        if (error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+        }
+        return (data as unknown as SeekerSocialPostRow[]) || [];
+      } catch (err) {
+        if (isStrictEnv() || err instanceof InternalServerErrorException) {
+          throw err instanceof InternalServerErrorException
+            ? err
+            : new InternalServerErrorException('DATABASE_ERROR');
+        }
+      }
+    }
+
+    const rows = this.persistentStore.getTable<SeekerSocialPostRow>('seeker_social_posts');
+    return Object.values(rows)
+      .filter((row) => row.profile_id === profile.id)
+      .sort((a, b) => a.sort_order - b.sort_order);
+  }
+
+  async createSeekerSocialPost(userId: string, post: SocialPostItem): Promise<SeekerSocialPostRow | null> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return null;
+
+    const now = new Date().toISOString();
+    const row: SeekerSocialPostRow = {
+      id: post.id,
+      profile_id: profile.id,
+      platform: post.platform,
+      url: post.url,
+      title: post.title ?? null,
+      sort_order: post.sortOrder ?? 0,
+      created_at: now,
+      updated_at: now,
+    };
+
+    if (this.isTestMode) {
+      this.persistentStore.setRow('seeker_social_posts', row.id, row);
+      return row;
+    }
+
+    const { data, error } = await this.untypedTable('seeker_social_posts')
+      .insert(row)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return (data as unknown as SeekerSocialPostRow) || row;
+  }
+
+  async deleteSeekerSocialPost(userId: string, postId: string): Promise<boolean> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return false;
+
+    if (this.isTestMode) {
+      const table = this.persistentStore.getTable<SeekerSocialPostRow>('seeker_social_posts');
+      const existing = table[postId];
+      if (!existing || existing.profile_id !== profile.id) {
+        return false;
+      }
+      delete table[postId];
+      return true;
+    }
+
+    const { data, error } = await this.untypedTable('seeker_social_posts')
+      .delete()
+      .eq('id', postId)
+      .eq('profile_id', profile.id)
+      .select('id');
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return Array.isArray(data) && data.length > 0;
+  }
+
+  async getPublicPortfolioByHandle(handle: string): Promise<PublicPortfolioSourceRecord | null> {
+    const normalized = handle.trim().toLowerCase();
+    if (!normalized) return null;
+
+    type RawPublicProfile = {
+      id: string;
+      handle: string;
+      visibility: string;
+      full_name: string;
+      photo_url?: string | null;
+      cover_url?: string | null;
+      headline?: string | null;
+      employment_type?: string | null;
+      work_mode?: string | null;
+      notice_period?: string | null;
+      social_links?: Record<string, unknown> | null;
+      city?: string | null;
+      state?: string | null;
+      availability?: AvailabilityStatus | null;
+      indexable?: boolean | null;
+      bio?: string | null;
+      skills?: string[] | null;
+      experiences?: Array<Record<string, unknown>> | null;
+      educations?: Array<Record<string, unknown>> | null;
+      certifications?: Array<Record<string, unknown>> | null;
+      institution?: string | null;
+      aadhaar_verified?: boolean | null;
+      public_sections?: PublicSectionsConfig | null;
+    };
+
+    let raw: RawPublicProfile | null = null;
+    let portfolioItems: SeekerPortfolioItemRow[] = [];
+    let socialPosts: SeekerSocialPostRow[] = [];
+
+    if (!this.isTestMode) {
+      try {
+        // Gate public portfolio visibility via approved projection view (enforces u.status = 'active')
+        const { data: viewRow, error: viewError } = await this.supabase
+          .from('public_seeker_portfolios_v')
+          .select('handle')
+          .eq('handle', normalized)
+          .maybeSingle();
+        if (viewError) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${viewError.message}`);
+        }
+        if (!viewRow) return null;
+
+        const { data, error } = await this.untypedTable('job_seeker_profiles')
+          .select(
+            'id, handle, visibility, full_name, photo_url, cover_url, headline, employment_type, work_mode, notice_period, social_links, city, state, availability, indexable, bio, skills, experiences, educations, certifications, institution, aadhaar_verified, public_sections',
+          )
+          .eq('handle', normalized)
+          .eq('visibility', 'public')
+          .maybeSingle();
+        if (error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+        }
+        if (!data) return null;
+        raw = data as unknown as RawPublicProfile;
+
+        const [projectsRes, postsRes] = await Promise.all([
+          this.untypedTable('seeker_portfolio_items')
+            .select('*')
+            .eq('profile_id', raw.id)
+            .order('is_featured', { ascending: false })
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: false }),
+          this.untypedTable('seeker_social_posts')
+            .select('*')
+            .eq('profile_id', raw.id)
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: false }),
+        ]);
+
+        if (projectsRes.error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${projectsRes.error.message}`);
+        }
+        if (postsRes.error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${postsRes.error.message}`);
+        }
+        portfolioItems = (projectsRes.data as unknown as SeekerPortfolioItemRow[]) || [];
+        socialPosts = (postsRes.data as unknown as SeekerSocialPostRow[]) || [];
+      } catch (err) {
+        if (isStrictEnv() || err instanceof InternalServerErrorException) {
+          throw err instanceof InternalServerErrorException
+            ? err
+            : new InternalServerErrorException('DATABASE_ERROR');
+        }
+      }
+    } else {
+      const profiles = this.persistentStore.getTable<RawPublicProfile>('job_seeker_profiles');
+      const matched = Object.values(profiles).find(
+        (p) => p.handle?.toLowerCase() === normalized && p.visibility === 'public',
+      );
+      if (!matched) return null;
+      raw = matched;
+
+      const itemsTable = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
+      portfolioItems = Object.values(itemsTable)
+        .filter((r) => r.profile_id === matched.id)
+        .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || a.sort_order - b.sort_order);
+
+      const postsTable = this.persistentStore.getTable<SeekerSocialPostRow>('seeker_social_posts');
+      socialPosts = Object.values(postsTable)
+        .filter((r) => r.profile_id === matched.id)
+        .sort((a, b) => a.sort_order - b.sort_order);
+    }
+
+    if (!raw || raw.visibility !== 'public' || raw.handle?.toLowerCase() !== normalized) {
+      return null;
+    }
+
+    return {
+      handle: raw.handle.toLowerCase(),
+      full_name: raw.full_name,
+      photo_url: raw.photo_url ?? null,
+      cover_url: raw.cover_url ?? null,
+      headline: raw.headline ?? null,
+      employment_type: raw.employment_type ?? null,
+      work_mode: raw.work_mode ?? null,
+      notice_period: raw.notice_period ?? null,
+      social_links: raw.social_links ?? null,
+      city: raw.city ?? null,
+      state: raw.state ?? null,
+      availability: raw.availability ?? 'open',
+      indexable: Boolean(raw.indexable),
+      bio: raw.bio ?? null,
+      skills: raw.skills ?? [],
+      experiences: raw.experiences ?? [],
+      educations: raw.educations ?? [],
+      certifications: raw.certifications ?? [],
+      institution_name: raw.institution ?? null,
+      is_verified: Boolean(raw.aadhaar_verified),
+      public_sections: raw.public_sections ?? DEFAULT_PUBLIC_SECTIONS,
+      portfolio_items: portfolioItems,
+      social_posts: socialPosts,
+    };
   }
 }

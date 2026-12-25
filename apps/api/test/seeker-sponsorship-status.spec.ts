@@ -221,6 +221,7 @@ describe('#182 Seeker Sponsorship Status & Institution Quick-Add Seat Claiming',
       expect(profileRepo.saveSeekerProfile).toHaveBeenCalledWith(
         expect.objectContaining({
           institution_id: instId,
+          roll_number: '0801ME221199',
           seeker_type: 'student',
           source: 'Gov ITI Indore',
         }),
@@ -256,8 +257,10 @@ describe('#182 Seeker Sponsorship Status & Institution Quick-Add Seat Claiming',
 
   describe('ProfileRepository.claimSponsorshipSeats RPC delegation', () => {
     it('calls rpc_claim_sponsorship_seats with institution id and profile ids', async () => {
-      const rpcMock = vi.fn(async () => ({ data: 1, error: null }));
-      const repo = new ProfileRepository({ rpc: rpcMock } as never, false);
+      const rpcMock = vi.fn(async function (this: { seats: number }) {
+        return { data: this.seats, error: null };
+      });
+      const repo = new ProfileRepository({ rpc: rpcMock, seats: 1 } as never, false);
 
       const claimed = await repo.claimSponsorshipSeats(instId, [studentProfileId]);
 

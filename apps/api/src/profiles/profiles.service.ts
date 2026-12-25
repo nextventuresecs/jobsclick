@@ -1,4 +1,16 @@
-import { Injectable, NotFoundException, ConflictException, ServiceUnavailableException, Inject, Optional, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+  Inject,
+  Optional,
+  Logger,
+} from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID, createHash } from 'node:crypto';
 import {
@@ -9,12 +21,38 @@ import {
   JobCategory,
   InstitutionType,
   businessProfileSchema,
+  seekerExperienceSchema,
+  seekerEducationSchema,
+  seekerCertificationSchema,
+  seekerEmploymentTypeSchema,
+  workModeSchema,
+  noticePeriodSchema,
+  socialLinksSchema,
+  socialPostSchema,
+  portfolioItemSchema,
+  publicSectionsSchema,
+  publicSeekerPortfolioSchema,
+  isEligibleForPublicPortfolio,
+  isSafePublicUrl,
+  scrubPublicText,
+  FREE_SOCIAL_POST_LIMIT,
+  MAX_SOCIAL_POSTS,
+  type PortfolioItem,
+  type ProfileVisibilityUpdateInput,
+  type PublicSeekerPortfolio,
+  type SocialPostItem,
+  type SeekerMediaKind,
   generatePublicSlug,
   redactCandidateContactsBatch,
   type ViewerContext,
   type ContactViewerRole,
 } from '@indian-job-portal/validation';
-import { ProfileRepository } from '../database/repositories/profile.repository.js';
+import {
+  ProfileRepository,
+  type SeekerPortfolioItemRow,
+  type SeekerSocialPostRow,
+} from '../database/repositories/profile.repository.js';
+import { CreditLedgerRepository } from '../database/repositories/credit-ledger.repository.js';
 import { CacheService } from '../cache/cache.service.js';
 import { CacheInvalidationService } from '../cache/cache-invalidation.service.js';
 import { buildCacheKey } from '../cache/cache.keys.js';
@@ -126,6 +164,7 @@ export class ProfilesService {
     @Optional() @Inject(AuditLogRepository) private readonly auditLogRepo?: AuditLogRepository,
     @Optional() @Inject(CacheService) private readonly cacheService?: CacheService,
     @Optional() @Inject(CacheInvalidationService) private readonly invalidation?: CacheInvalidationService,
+    @Optional() @Inject(CreditLedgerRepository) private readonly creditLedgerRepo?: CreditLedgerRepository,
   ) {}
 
   private async resolveLocationRefs(
@@ -196,6 +235,96 @@ export class ProfilesService {
       throw new ServiceUnavailableException('Resume generation service unavailable');
     }
     return { downloadUrl: null, cached: false };
+  }
+
+  private static readonly MAX_MEDIA_BYTES = 2 * 1024 * 1024;
+  private static readonly ALLOWED_MEDIA_MIME = new Map<string, string>([
+    ['image/jpeg', 'jpg'],
+    ['image/png', 'png'],
+    ['image/webp', 'webp'],
+  ]);
+
+  private detectImageExtension(buffer: Buffer): string | null {
+    if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+      return 'jpg';
+    }
+    if (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    ) {
+      return 'png';
+    }
+    if (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      return 'webp';
+    }
+    return null;
+  }
+
+  async uploadSeekerMedia(
+    userId: string,
+    kind: SeekerMediaKind,
+    buffer: Buffer,
+    mimeType: string,
+  ): Promise<{ url: string; path: string; kind: SeekerMediaKind }> {
+    const normalizedMime = mimeType.trim().toLowerCase();
+    const expectedExt = ProfilesService.ALLOWED_MEDIA_MIME.get(normalizedMime);
+    if (!expectedExt) {
+      throw new BadRequestException({ code: 'UNSUPPORTED_MEDIA_TYPE' });
+    }
+    if (buffer.length === 0 || buffer.length > ProfilesService.MAX_MEDIA_BYTES) {
+      throw new BadRequestException({ code: 'MEDIA_TOO_LARGE' });
+    }
+    const detectedExt = this.detectImageExtension(buffer);
+    if (!detectedExt || detectedExt !== expectedExt) {
+      throw new BadRequestException({ code: 'INVALID_IMAGE_CONTENT' });
+    }
+    if (!this.supabase) {
+      throw new ServiceUnavailableException({ code: 'MEDIA_STORAGE_UNAVAILABLE' });
+    }
+
+    const storagePath = `${userId}/${kind}-${randomUUID()}.${detectedExt}`;
+    const { error } = await this.supabase.storage
+      .from('profile-media')
+      .upload(storagePath, buffer, {
+        contentType: normalizedMime,
+        upsert: false,
+      });
+
+    if (error) {
+      this.logger.warn(`Failed to upload seeker media (${kind}): ${error.message}`);
+      throw new ServiceUnavailableException({ code: 'MEDIA_STORAGE_UNAVAILABLE' });
+    }
+
+    const { data } = this.supabase.storage.from('profile-media').getPublicUrl(storagePath);
+    if (!data?.publicUrl) {
+      throw new ServiceUnavailableException({ code: 'MEDIA_STORAGE_UNAVAILABLE' });
+    }
+
+    return { url: data.publicUrl, path: storagePath, kind };
+  }
+
+  private parseJsonArray<T>(
+    raw: unknown,
+    parser: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } },
+  ): T[] {
+    if (!Array.isArray(raw)) return [];
+    const items: T[] = [];
+    for (const entry of raw) {
+      const parsed = parser.safeParse(entry);
+      if (parsed.success) items.push(parsed.data);
+    }
+    return items;
   }
 
   // Calculate completeness score (JS-02 / Section 3.2 measure)
@@ -294,6 +423,7 @@ export class ProfilesService {
       email: user.email || null,
       fullName: profile.full_name,
       photoUrl: profile.photo_url || '',
+      coverUrl: profile.cover_url || '',
       seekerType: profile.seeker_type as 'student' | 'individual',
       aadhaarLastFour: profile.aadhaar_last_four || undefined,
       apaarId: profile.apaar_id || undefined,
@@ -312,6 +442,9 @@ export class ProfilesService {
       dob: profile.dob || undefined,
       experienceYears: profile.experience_years ?? 0,
       currentRole: profile.current_role || undefined,
+      experiences: this.parseJsonArray(profile.experiences, seekerExperienceSchema),
+      educations: this.parseJsonArray(profile.educations, seekerEducationSchema),
+      certifications: this.parseJsonArray(profile.certifications, seekerCertificationSchema),
       languages: profile.languages || [],
       preferredLocations: profile.preferred_locations || [],
       willingToRelocate: profile.willing_to_relocate,
@@ -350,6 +483,7 @@ export class ProfilesService {
       public_slug: existing?.public_slug || generatePublicSlug(),
       full_name: input.fullName,
       photo_url: input.photoUrl ?? existing?.photo_url ?? null,
+      cover_url: input.coverUrl ?? existing?.cover_url ?? null,
       seeker_type: input.seekerType as 'student' | 'individual',
       gender: input.gender ?? null,
       dob: input.dob || null,
@@ -370,11 +504,15 @@ export class ProfilesService {
       graduation_year: input.graduationYear ?? null,
       experience_years: input.experienceYears ?? null,
       current_role: input.currentRole ?? null,
+      experiences: input.experiences ?? (existing?.experiences as JobSeekerProfileInput['experiences']) ?? [],
+      educations: input.educations ?? (existing?.educations as JobSeekerProfileInput['educations']) ?? [],
+      certifications: input.certifications ?? (existing?.certifications as JobSeekerProfileInput['certifications']) ?? [],
       languages: input.languages ?? [],
       preferred_locations: input.preferredLocations ?? [],
       willing_to_relocate: input.willingToRelocate,
       bio: input.bio ?? null,
       institution_id: existing?.institution_id ?? null,
+      roll_number: existing?.roll_number ?? null,
       sponsorship_id: existing?.sponsorship_id ?? null,
       is_sponsored: existing?.is_sponsored ?? false,
       source: existing?.source || 'direct',
@@ -438,6 +576,18 @@ export class ProfilesService {
       slug: profile.public_slug,
       userId: profile.user_id,
       companyName: profile.company_name,
+      yearOfRegistration: profile.year_of_registration ?? undefined,
+      commencementYear: profile.commencement_year ?? undefined,
+      founderOrDirector: profile.founder_or_director ?? undefined,
+      designation: profile.designation ?? undefined,
+      directorPhotoUrl: profile.director_photo_url ?? undefined,
+      knowMyBusiness: profile.know_my_business ?? undefined,
+      productsBrief: profile.products_brief ?? undefined,
+      servicesBrief: profile.services_brief ?? undefined,
+      isMsme: profile.is_msme ?? undefined,
+      udyamNumber: profile.udyam_number ?? undefined,
+      isDpiitStartup: profile.is_dpiit_startup ?? undefined,
+      dpiitNumber: profile.dpiit_number ?? undefined,
       ownershipType: profile.ownership_type as BusinessProfileInput['ownershipType'],
       companySize: (profile.company_size || 'Small') as BusinessProfileInput['companySize'],
       sector: profile.sector || '',
@@ -473,6 +623,18 @@ export class ProfilesService {
       user_id: userId,
       public_slug: existing?.public_slug || generatePublicSlug(),
       company_name: input.companyName,
+      year_of_registration: input.yearOfRegistration ?? null,
+      commencement_year: input.commencementYear ?? null,
+      founder_or_director: input.founderOrDirector ?? null,
+      designation: input.designation ?? null,
+      director_photo_url: input.directorPhotoUrl ?? null,
+      know_my_business: input.knowMyBusiness ?? null,
+      products_brief: input.productsBrief ?? null,
+      services_brief: input.servicesBrief ?? null,
+      is_msme: input.isMsme ?? false,
+      udyam_number: input.udyamNumber ?? null,
+      is_dpiit_startup: input.isDpiitStartup ?? false,
+      dpiit_number: input.dpiitNumber ?? null,
       ownership_type: input.ownershipType,
       company_size: input.companySize,
       sector: input.sector ?? null,
@@ -749,6 +911,7 @@ export class ProfilesService {
       willing_to_relocate: existingProfile?.willing_to_relocate ?? false,
       bio: existingProfile?.bio ?? null,
       institution_id: institution.id,
+      roll_number: input.rollNumber.trim(),
       sponsorship_id: existingProfile?.sponsorship_id ?? null,
       is_sponsored: existingProfile?.is_sponsored ?? false,
       source: existingProfile?.source || institution.institution_name,
@@ -787,6 +950,13 @@ export class ProfilesService {
       institutionName: profile.institution_name,
       institutionType: (profile.institution_type || 'iti') as InstitutionType,
       affiliation: profile.affiliation || '',
+      about: profile.about ?? undefined,
+      placementBrochureUrl: profile.placement_brochure_url ?? undefined,
+      annualCapacity: profile.annual_capacity ?? undefined,
+      tradesOffered: profile.trades_offered ?? [],
+      principalName: profile.principal_name ?? undefined,
+      establishmentYear: profile.establishment_year ?? undefined,
+      affiliationCode: profile.affiliation_code ?? undefined,
       address: profile.address || '',
       contactPerson: profile.contact_person || '',
       contactDesignation: profile.contact_designation || undefined,
@@ -814,7 +984,7 @@ export class ProfilesService {
     const locationRefs = await this.resolveLocationRefs(input.stateCode, input.districtId, {
       requireActiveDistrict: locationChanged,
     });
-    const id = existing?.id || `inst_${userId}`;
+    const id = existing?.id || randomUUID();
     const now = new Date().toISOString();
 
     const row: InstitutionProfileRow = {
@@ -824,9 +994,9 @@ export class ProfilesService {
       institution_name: input.institutionName,
       institution_type: input.institutionType || 'iti',
       affiliation: input.affiliation ?? null,
-      affiliation_code: null,
-      establishment_year: null,
-      principal_name: null,
+      affiliation_code: input.affiliationCode ?? existing?.affiliation_code ?? null,
+      establishment_year: input.establishmentYear ?? existing?.establishment_year ?? null,
+      principal_name: input.principalName ?? existing?.principal_name ?? null,
       contact_person: input.contactPerson ?? null,
       contact_designation: input.contactDesignation ?? null,
       contact_email: input.contactEmail ?? null,
@@ -839,10 +1009,10 @@ export class ProfilesService {
       state_code: locationRefs.stateCode,
       district_id: locationRefs.districtId,
       pincode: input.pincode ? input.pincode.trim() : null,
-      trades_offered: [],
-      annual_capacity: null,
-      placement_brochure_url: null,
-      about: null,
+      trades_offered: input.tradesOffered ?? existing?.trades_offered ?? [],
+      annual_capacity: input.annualCapacity ?? existing?.annual_capacity ?? null,
+      placement_brochure_url: input.placementBrochureUrl ?? existing?.placement_brochure_url ?? null,
+      about: input.about ?? existing?.about ?? null,
       source: existing?.source || 'direct',
       created_by: existing?.created_by || userId,
       updated_by: userId,
@@ -892,5 +1062,274 @@ export class ProfilesService {
       about: profile.about,
       isSponsorshipActive: profile.is_sponsorship_active || false,
     };
+  }
+
+  // ==========================================
+  // Seeker Visibility, Portfolio Projects & Social Embeds
+  // ==========================================
+  private static readonly SOCIAL_EMBED_UNLOCK_REASON = 'social_embed_slot_unlock';
+
+  private mapPortfolioItemRow(row: SeekerPortfolioItemRow): PortfolioItem {
+    return portfolioItemSchema.parse({
+      id: row.id,
+      title: row.title,
+      description: row.description ?? undefined,
+      mediaUrls: row.media_urls ?? [],
+      externalUrl: row.external_url ?? undefined,
+      skills: row.skills ?? [],
+      completedMonth: row.completed_month ?? undefined,
+      completedYear: row.completed_year ?? undefined,
+      clientName: row.client_name ?? undefined,
+      clientDisplayConfirmed: Boolean(row.client_display_confirmed),
+      isFeatured: Boolean(row.is_featured),
+      sortOrder: row.sort_order ?? 0,
+    });
+  }
+
+  private mapSocialPostRow(row: SeekerSocialPostRow): SocialPostItem {
+    return socialPostSchema.parse({
+      id: row.id,
+      platform: row.platform,
+      url: row.url,
+      title: row.title ?? undefined,
+      sortOrder: row.sort_order ?? 0,
+    });
+  }
+
+  /**
+   * Ledger-derived entitlement helper (Hard Invariant #7):
+   * Never reads or stores a mutable balance column.
+   */
+  async getSocialEmbedAllowedLimit(userId: string): Promise<number> {
+    if (!this.creditLedgerRepo) {
+      return FREE_SOCIAL_POST_LIMIT;
+    }
+    const entries = await this.creditLedgerRepo.findByUserId(userId);
+    const unlockedSlots = entries.filter(
+      (entry) => entry.reason === ProfilesService.SOCIAL_EMBED_UNLOCK_REASON,
+    ).length;
+    return Math.min(FREE_SOCIAL_POST_LIMIT + unlockedSlots, MAX_SOCIAL_POSTS);
+  }
+
+  async updateSeekerVisibility(userId: string, input: ProfileVisibilityUpdateInput) {
+    const profile = await this.profileRepository.findSeekerProfileByUserId(userId);
+    if (!profile) {
+      throw new NotFoundException({ code: 'PROFILE_NOT_FOUND' });
+    }
+
+    if (input.visibility === 'public' && !isEligibleForPublicPortfolio(profile.dob)) {
+      throw new ForbiddenException({ code: 'PORTFOLIO_AGE_INELIGIBLE' });
+    }
+
+    if (input.handle) {
+      const existingByHandle = await this.profileRepository.findSeekerProfileByHandle(input.handle);
+      if (existingByHandle && existingByHandle.user_id !== userId) {
+        throw new ConflictException({ code: 'HANDLE_TAKEN' });
+      }
+    }
+
+    const updated = await this.profileRepository.updateSeekerVisibility(userId, input);
+    if (!updated) {
+      throw new NotFoundException({ code: 'PROFILE_NOT_FOUND' });
+    }
+
+    return {
+      handle: updated.handle,
+      visibility: updated.visibility,
+      indexable: updated.indexable,
+      availability: updated.availability,
+      publicSections: updated.public_sections,
+      publishedAt: updated.published_at,
+    };
+  }
+
+  async listSeekerProjects(userId: string): Promise<PortfolioItem[]> {
+    const rows = await this.profileRepository.listSeekerProjects(userId);
+    return rows.map((row) => this.mapPortfolioItemRow(row));
+  }
+
+  async createSeekerProject(userId: string, item: PortfolioItem): Promise<PortfolioItem> {
+    const created = await this.profileRepository.createSeekerProject(userId, item);
+    if (!created) {
+      throw new NotFoundException({ code: 'PROFILE_NOT_FOUND' });
+    }
+    return this.mapPortfolioItemRow(created);
+  }
+
+  async updateSeekerProject(
+    userId: string,
+    projectId: string,
+    item: PortfolioItem,
+  ): Promise<PortfolioItem> {
+    const updated = await this.profileRepository.updateSeekerProject(userId, projectId, item);
+    if (!updated) {
+      throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
+    }
+    return this.mapPortfolioItemRow(updated);
+  }
+
+  async deleteSeekerProject(userId: string, projectId: string): Promise<{ deleted: true; id: string }> {
+    const deleted = await this.profileRepository.deleteSeekerProject(userId, projectId);
+    if (!deleted) {
+      throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
+    }
+    return { deleted: true, id: projectId };
+  }
+
+  async listSeekerSocialPosts(userId: string): Promise<{
+    items: SocialPostItem[];
+    used: number;
+    freeLimit: number;
+    allowedLimit: number;
+    maxLimit: number;
+  }> {
+    const [rows, allowedLimit] = await Promise.all([
+      this.profileRepository.listSeekerSocialPosts(userId),
+      this.getSocialEmbedAllowedLimit(userId),
+    ]);
+    const items = rows.map((row) => this.mapSocialPostRow(row));
+    return {
+      items,
+      used: items.length,
+      freeLimit: FREE_SOCIAL_POST_LIMIT,
+      allowedLimit,
+      maxLimit: MAX_SOCIAL_POSTS,
+    };
+  }
+
+  async createSeekerSocialPost(userId: string, post: SocialPostItem): Promise<SocialPostItem> {
+    const existing = await this.profileRepository.listSeekerSocialPosts(userId);
+    const currentCount = existing.length;
+
+    if (currentCount >= MAX_SOCIAL_POSTS) {
+      throw new BadRequestException({ code: 'SOCIAL_EMBED_MAX_REACHED' });
+    }
+
+    const allowedLimit = await this.getSocialEmbedAllowedLimit(userId);
+    if (currentCount >= allowedLimit) {
+      throw new HttpException(
+        { code: 'SOCIAL_EMBED_PAYMENT_REQUIRED' },
+        HttpStatus.PAYMENT_REQUIRED,
+      );
+    }
+
+    const created = await this.profileRepository.createSeekerSocialPost(userId, post);
+    if (!created) {
+      throw new NotFoundException({ code: 'PROFILE_NOT_FOUND' });
+    }
+    return this.mapSocialPostRow(created);
+  }
+
+  async deleteSeekerSocialPost(userId: string, postId: string): Promise<{ deleted: true; id: string }> {
+    const deleted = await this.profileRepository.deleteSeekerSocialPost(userId, postId);
+    if (!deleted) {
+      throw new NotFoundException({ code: 'SOCIAL_POST_NOT_FOUND' });
+    }
+    return { deleted: true, id: postId };
+  }
+
+  async getPublicPortfolioByHandle(handle: string): Promise<PublicSeekerPortfolio> {
+    const source = await this.profileRepository.getPublicPortfolioByHandle(handle);
+    if (!source) {
+      throw new NotFoundException({ code: 'PORTFOLIO_NOT_FOUND' });
+    }
+
+    const parsedSections = publicSectionsSchema.safeParse(source.public_sections);
+    const publicSections = parsedSections.success
+      ? parsedSections.data
+      : publicSectionsSchema.parse({});
+
+    const safeSocialLinksRaw = socialLinksSchema.safeParse(source.social_links ?? undefined);
+    const safeSocialLinks =
+      publicSections.social && safeSocialLinksRaw.success
+        ? Object.fromEntries(
+            Object.entries(safeSocialLinksRaw.data).filter(
+              ([, val]) => typeof val === 'string' && isSafePublicUrl(val),
+            ),
+          )
+        : undefined;
+
+    const experiences = publicSections.experience
+      ? this.parseJsonArray(source.experiences, seekerExperienceSchema).map((exp) => ({
+          ...exp,
+          description: exp.description ? scrubPublicText(exp.description) : undefined,
+        }))
+      : [];
+
+    const educations = publicSections.education
+      ? this.parseJsonArray(source.educations, seekerEducationSchema).map((edu) => ({
+          ...edu,
+          description: edu.description ? scrubPublicText(edu.description) : undefined,
+        }))
+      : [];
+
+    const certifications = publicSections.certifications
+      ? this.parseJsonArray(source.certifications, seekerCertificationSchema).map((cert) => ({
+          ...cert,
+          description: cert.description ? scrubPublicText(cert.description) : undefined,
+        }))
+      : [];
+
+    const portfolioItems = publicSections.showcase
+      ? source.portfolio_items.map((item) => {
+          const parsed = this.mapPortfolioItemRow(item);
+          return {
+            ...parsed,
+            title: scrubPublicText(parsed.title),
+            description: parsed.description ? scrubPublicText(parsed.description) : undefined,
+            skills: parsed.skills.map((skill) => scrubPublicText(skill)),
+            externalUrl:
+              parsed.externalUrl && isSafePublicUrl(parsed.externalUrl)
+                ? parsed.externalUrl
+                : undefined,
+            clientName: parsed.clientDisplayConfirmed ? parsed.clientName : undefined,
+          };
+        })
+      : [];
+
+    const socialPosts = publicSections.social
+      ? source.social_posts.map((post) => {
+          const parsed = this.mapSocialPostRow(post);
+          return {
+            ...parsed,
+            title: parsed.title ? scrubPublicText(parsed.title) : undefined,
+          };
+        })
+      : [];
+
+    const employmentType = seekerEmploymentTypeSchema.safeParse(source.employment_type ?? undefined);
+    const workMode = workModeSchema.safeParse(source.work_mode ?? undefined);
+    const noticePeriod = noticePeriodSchema.safeParse(source.notice_period ?? undefined);
+
+    return publicSeekerPortfolioSchema.parse({
+      handle: source.handle,
+      fullName: source.full_name,
+      photoUrl: source.photo_url && isSafePublicUrl(source.photo_url) ? source.photo_url : undefined,
+      coverUrl: source.cover_url && isSafePublicUrl(source.cover_url) ? source.cover_url : undefined,
+      headline: source.headline ? scrubPublicText(source.headline) : undefined,
+      employmentType: employmentType.success ? employmentType.data : undefined,
+      workMode: workMode.success ? workMode.data : undefined,
+      noticePeriod: noticePeriod.success ? noticePeriod.data : undefined,
+      socialLinks: safeSocialLinks,
+      socialPosts,
+      city: source.city || '',
+      state: source.state || undefined,
+      availability: source.availability,
+      indexable: source.indexable,
+      bio: source.bio ? scrubPublicText(source.bio) : undefined,
+      skills: publicSections.skills
+        ? (source.skills ?? []).map((skill) => scrubPublicText(skill))
+        : [],
+      experiences,
+      educations,
+      certifications,
+      portfolioItems,
+      institutionBadge:
+        publicSections.institutionBadge && source.institution_name
+          ? scrubPublicText(source.institution_name)
+          : undefined,
+      isSystemVerified: Boolean(source.is_verified),
+      publicSections,
+    });
   }
 }
