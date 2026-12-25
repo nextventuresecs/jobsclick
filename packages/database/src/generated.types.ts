@@ -1328,6 +1328,7 @@ export type Database = {
           id: string
           institution: string | null
           institution_id: string | null
+          roll_number: string | null
           is_sponsored: boolean
           languages: string[] | null
           photo_url: string | null
@@ -1368,6 +1369,7 @@ export type Database = {
           id?: string
           institution?: string | null
           institution_id?: string | null
+          roll_number?: string | null
           is_sponsored?: boolean
           languages?: string[] | null
           photo_url?: string | null
@@ -1407,6 +1409,7 @@ export type Database = {
           id?: string
           institution?: string | null
           institution_id?: string | null
+          roll_number?: string | null
           is_sponsored?: boolean
           languages?: string[] | null
           photo_url?: string | null
@@ -2127,6 +2130,288 @@ export type Database = {
           },
         ]
       }
+      workspace_messages: {
+        Row: {
+          application_id: string | null
+          body: string | null
+          created_at: string
+          id: string
+          institution_id: string | null
+          reply: string | null
+          sender_id: string
+          student_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          institution_id?: string | null
+          reply?: string | null
+          sender_id: string
+          student_id?: string | null
+        }
+        Update: {
+          application_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          institution_id?: string | null
+          reply?: string | null
+          sender_id?: string
+          student_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_messages_application_id_fkey"
+            columns: ["application_id"]
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_messages_institution_id_fkey"
+            columns: ["institution_id"]
+            referencedRelation: "institution_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_messages_institution_id_fkey"
+            columns: ["institution_id"]
+            referencedRelation: "public_institution_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_messages_student_id_fkey"
+            columns: ["student_id"]
+            referencedRelation: "job_seeker_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_reads: {
+        Row: {
+          event_key: string
+          read_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          event_key: string
+          read_at?: string
+          user_id: string
+        }
+        Update: {
+          event_key?: string
+          read_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_reads_user_id_fkey"
+            columns: ["user_id"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_saved_jobs: {
+        Row: {
+          created_at: string
+          job_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          job_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          job_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_saved_jobs_job_id_fkey"
+            columns: ["job_id"]
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_saved_jobs_user_id_fkey"
+            columns: ["user_id"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seeker_portfolio_items: {
+        Row: {
+          client_display_confirmed: boolean
+          client_name: string | null
+          completed_month: number | null
+          completed_year: number | null
+          created_at: string
+          description: string | null
+          external_url: string | null
+          id: string
+          is_featured: boolean
+          media_urls: string[]
+          profile_id: string
+          skills: string[]
+          sort_order: number
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          client_display_confirmed?: boolean
+          client_name?: string | null
+          completed_month?: number | null
+          completed_year?: number | null
+          created_at?: string
+          description?: string | null
+          external_url?: string | null
+          id?: string
+          is_featured?: boolean
+          media_urls?: string[]
+          profile_id: string
+          skills?: string[]
+          sort_order?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          client_display_confirmed?: boolean
+          client_name?: string | null
+          completed_month?: number | null
+          completed_year?: number | null
+          created_at?: string
+          description?: string | null
+          external_url?: string | null
+          id?: string
+          is_featured?: boolean
+          media_urls?: string[]
+          profile_id?: string
+          skills?: string[]
+          sort_order?: number
+          title?: string
+          updated_at?: string
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "seeker_portfolio_items_profile_id_fkey"
+            columns: ["profile_id"]
+            referencedRelation: "job_seeker_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seeker_social_posts: {
+        Row: {
+          created_at: string
+          id: string
+          platform: string
+          profile_id: string
+          sort_order: number
+          title: string | null
+          updated_at: string
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          platform: string
+          profile_id: string
+          sort_order?: number
+          title?: string | null
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          platform?: string
+          profile_id?: string
+          sort_order?: number
+          title?: string | null
+          updated_at?: string
+          url?: string
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "seeker_social_posts_profile_id_fkey"
+            columns: ["profile_id"]
+            referencedRelation: "job_seeker_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seeker_resume_imports: {
+        Row: {
+          consent_given_at: string
+          created_at: string
+          error_code: string | null
+          expires_at: string
+          file_mime: string
+          file_size_bytes: number
+          id: string
+          keep_source: boolean
+          parsed_json: Json | null
+          status: string
+          storage_path: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          consent_given_at: string
+          created_at?: string
+          error_code?: string | null
+          expires_at: string
+          file_mime: string
+          file_size_bytes: number
+          id?: string
+          keep_source?: boolean
+          parsed_json?: Json | null
+          status?: string
+          storage_path: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          consent_given_at?: string
+          created_at?: string
+          error_code?: string | null
+          expires_at?: string
+          file_mime?: string
+          file_size_bytes?: number
+          id?: string
+          keep_source?: boolean
+          parsed_json?: Json | null
+          status?: string
+          storage_path?: string
+          updated_at?: string
+          user_id?: string
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "seeker_resume_imports_user_id_fkey"
+            columns: ["user_id"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       public_business_profiles: {
@@ -2194,6 +2479,33 @@ export type Database = {
           slug: string | null
           state: string | null
           title: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      public_seeker_portfolios_v: {
+        Row: {
+          availability: string | null
+          bio: string | null
+          certifications: Json | null
+          city: string | null
+          cover_url: string | null
+          educations: Json | null
+          employment_type: string | null
+          experiences: Json | null
+          full_name: string | null
+          handle: string | null
+          headline: string | null
+          indexable: boolean | null
+          institution_badge: string | null
+          is_system_verified: boolean | null
+          notice_period: string | null
+          photo_url: string | null
+          public_sections: Json | null
+          skills: string[] | null
+          social_links: Json | null
+          state: string | null
+          work_mode: string | null
         }
         ComputedFields: never
         Relationships: []

@@ -2,6 +2,7 @@ import type { Database as GeneratedDatabase } from './generated.types.js';
 
 export * from './rls-helper.js';
 export * from './generated.types.js';
+export type { GeneratedDatabase };
 export const STARTER_CREDIT_AMOUNT = 10;
 
 export type TableDefinition<T> = {
@@ -40,6 +41,7 @@ export interface Database {
         public_slug: string;
         full_name: string;
         photo_url: string | null;
+        cover_url?: string | null;
         seeker_type: 'student' | 'individual';
         gender?: string | null;
         dob?: string | null;
@@ -64,9 +66,13 @@ export interface Database {
         preferred_locations?: string[];
         willing_to_relocate?: boolean;
         bio?: string | null;
+        experiences?: Array<Record<string, unknown>>;
+        educations?: Array<Record<string, unknown>>;
+        certifications?: Array<Record<string, unknown>>;
         is_sponsored?: boolean;
         sponsorship_id?: string | null;
         institution_id?: string | null;
+        roll_number?: string | null;
         source: string;
         created_by: string | null;
         updated_by: string | null;
@@ -489,6 +495,48 @@ export interface Database {
         created_at: string;
         updated_at: string;
       }>;
+      seeker_portfolio_items: TableDefinition<{
+        id: string;
+        profile_id: string;
+        title: string;
+        description: string | null;
+        media_urls: string[];
+        external_url: string | null;
+        skills: string[];
+        completed_month: number | null;
+        completed_year: number | null;
+        client_name: string | null;
+        client_display_confirmed: boolean;
+        is_featured: boolean;
+        sort_order: number;
+        created_at: string;
+        updated_at: string;
+      }>;
+      seeker_social_posts: TableDefinition<{
+        id: string;
+        profile_id: string;
+        platform: 'youtube' | 'instagram' | 'linkedin' | 'x' | 'facebook' | 'behance' | 'github';
+        url: string;
+        title: string | null;
+        sort_order: number;
+        created_at: string;
+        updated_at: string;
+      }>;
+      seeker_resume_imports: TableDefinition<{
+        id: string;
+        user_id: string;
+        status: 'queued' | 'processing' | 'ready' | 'failed' | 'cancelled' | 'applied' | 'expired';
+        storage_path: string;
+        file_mime: string;
+        file_size_bytes: number;
+        parsed_json: Record<string, unknown> | null;
+        error_code: string | null;
+        consent_given_at: string;
+        keep_source: boolean;
+        expires_at: string;
+        created_at: string;
+        updated_at: string;
+      }>;
     };
     Views: {
       public_business_profiles: ViewDefinition<{
@@ -547,6 +595,29 @@ export interface Database {
         is_featured: boolean | null;
         featured_until: string | null;
         created_at: string | null;
+      }>;
+      public_seeker_portfolios_v: ViewDefinition<{
+        handle: string | null;
+        full_name: string | null;
+        photo_url: string | null;
+        cover_url: string | null;
+        headline: string | null;
+        city: string | null;
+        state: string | null;
+        availability: string | null;
+        indexable: boolean | null;
+        bio: string | null;
+        skills: string[] | null;
+        experiences: Record<string, unknown>[] | null;
+        educations: Record<string, unknown>[] | null;
+        certifications: Record<string, unknown>[] | null;
+        employment_type: string | null;
+        work_mode: string | null;
+        notice_period: string | null;
+        social_links: Record<string, unknown> | null;
+        public_sections: Record<string, unknown> | null;
+        is_system_verified: boolean | null;
+        institution_badge: string | null;
       }>;
     };
     Functions: {
@@ -754,6 +825,7 @@ export type TaskRow = Database['public']['Tables']['tasks']['Row'];
 export type PublicBusinessProfileRow = Database['public']['Views']['public_business_profiles']['Row'];
 export type PublicInstitutionProfileRow = Database['public']['Views']['public_institution_profiles']['Row'];
 export type PublicJobRow = Database['public']['Views']['public_jobs']['Row'];
+export type PublicSeekerPortfolioRow = Database['public']['Views']['public_seeker_portfolios_v']['Row'];
 
 export interface PromoteJobRpcResult {
   success: boolean;
