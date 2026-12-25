@@ -274,6 +274,20 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     const seeker = await createTestUser('job_seeker');
     const anotherSeeker = await createTestUser('job_seeker');
     const jobId = crypto.randomUUID();
+    const { error: jobInsertErr } = await supabase.from('jobs').insert({
+      id: jobId,
+      employer_id: employer.id,
+      title: 'Wallet E2E Feature Job',
+      description: 'Real job row for atomic featureJob verification.',
+      category: 'white',
+      city: 'Indore',
+      openings: 1,
+      is_active: true,
+      expiry_date: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      public_slug: `w${jobId.replace(/-/g, '').slice(0, 10)}z`,
+      source: 'wallet_e2e',
+    });
+    if (jobInsertErr) throw new Error(`Failed to seed test job: ${jobInsertErr.message}`);
 
     // Grant 50 credits to employer
     await walletService.grantCredits(employer.id, 50, 'Employer starter pack', admin.id);
