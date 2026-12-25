@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
+import { Button } from '@indian-job-portal/ui';
 import type { InstitutionProfileData, StudentRecordData } from '../../../data/sampleWorkspaces';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Users, Upload } from 'lucide-react';
 import { SponsorshipCard } from './SponsorshipCard';
 
 interface InstitutionOverviewTabProps {
@@ -11,6 +12,7 @@ interface InstitutionOverviewTabProps {
   readonly students: readonly StudentRecordData[];
   readonly onViewProfile: () => void;
   readonly onViewStudents: () => void;
+  readonly onOpenBulkImport?: () => void;
 }
 
 export function InstitutionOverviewTab({
@@ -18,130 +20,197 @@ export function InstitutionOverviewTab({
   students,
   onViewProfile,
   onViewStudents,
+  onOpenBulkImport,
 }: InstitutionOverviewTabProps) {
   const t = useTranslations('InstitutionWorkspace');
+  const tp = useTranslations('institutionPolish');
+
+  const activeProfilesCount = students.filter((s) => s.profileCompleted).length;
+  const placedCount = students.filter((s) => s.placementStatus === 'Placed').length;
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('enrolledStudents')}</span>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{students.length}</p>
-          <p className="text-[11px] text-gray-500 mt-1">{t('acrossTrades')}</p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('profilesActive')}</span>
-          <p className="text-2xl font-bold text-teal-600 mt-1">
-            {students.filter((s) => s.profileCompleted).length}
+    <div className="space-y-5 sm:space-y-6">
+      {/* KPI Strip: 2x2 on mobile, 4-across on desktop */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-5">
+          <span className="text-xs font-semibold text-gray-muted">{t('enrolledStudents')}</span>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-charcoal-dark">
+            {students.length}
           </p>
-          <p className="text-[11px] text-gray-500 mt-1">{t('readyForMsme')}</p>
+          <p className="mt-1 text-[11px] text-gray-muted">{t('acrossTrades')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('jobPlacements')}</span>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {students.filter((s) => s.placementStatus === 'Placed').length}
+        <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-5">
+          <span className="text-xs font-semibold text-gray-muted">{t('profilesActive')}</span>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-teal-600">
+            {activeProfilesCount}
           </p>
-          <p className="text-[11px] text-gray-500 mt-1">{t('placedInEnterprises')}</p>
+          <p className="mt-1 text-[11px] text-gray-muted">{t('readyForMsme')}</p>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500">{t('hardInvariant2')}</span>
-          <div className="flex items-center gap-1.5 mt-2 text-emerald-700 font-semibold text-xs">
-            <ShieldCheck className="w-4 h-4" />
+        <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-5">
+          <span className="text-xs font-semibold text-gray-muted">{t('jobPlacements')}</span>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600">{placedCount}</p>
+          <p className="mt-1 text-[11px] text-gray-muted">{t('placedInEnterprises')}</p>
+        </div>
+        <div className="rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-5">
+          <span className="text-xs font-semibold text-gray-muted">{t('hardInvariant2')}</span>
+          <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t('zeroSmsAtImport')}</span>
           </div>
-          <p className="text-[11px] text-gray-500 mt-1">{t('invitedStateEnforced')}</p>
+          <p className="mt-1 text-[11px] text-gray-muted">{t('invitedStateEnforced')}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-6">
         {/* Quick Profile Summary Card */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-            <h3 className="text-sm font-bold text-gray-900">Campus Identity & TPO</h3>
+        <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+          <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <h2 className="text-sm font-bold text-charcoal-dark">{tp('campusIdentityTitle')}</h2>
             <button
               type="button"
               onClick={onViewProfile}
-              className="text-xs font-semibold text-brand-orange hover:underline"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-semibold text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
             >
-              View Details
+              {tp('viewDetails')}
             </button>
           </div>
 
-          <div className="space-y-3 text-xs">
+          <dl className="space-y-3 text-xs">
             <div>
-              <span className="text-gray-500">Accreditation</span>
-              <p className="font-bold text-gray-900 mt-0.5">{institution.affiliation}</p>
+              <dt className="text-gray-muted">{tp('accreditation')}</dt>
+              <dd className="mt-0.5 font-bold text-charcoal-dark">
+                {institution.affiliation || '—'}
+              </dd>
             </div>
             <div>
-              <span className="text-gray-500">AISHE / NCVT Ref</span>
-              <p className="font-mono font-bold text-gray-900 mt-0.5">{institution.affiliationCode}</p>
+              <dt className="text-gray-muted">{tp('affiliationRef')}</dt>
+              <dd className="mt-0.5 font-mono font-bold text-charcoal-dark">
+                {institution.affiliationCode || '—'}
+              </dd>
             </div>
             <div>
-              <span className="text-gray-500">Training & Placement Head</span>
-              <p className="font-bold text-gray-900 mt-0.5">{institution.contactPerson}</p>
-              <p className="text-gray-500 text-[11px]">{institution.contactDesignation}</p>
+              <dt className="text-gray-muted">{tp('tpoHead')}</dt>
+              <dd className="mt-0.5 font-bold text-charcoal-dark">
+                {institution.contactPerson || '—'}
+              </dd>
+              {institution.contactDesignation && (
+                <dd className="text-[11px] text-gray-muted">{institution.contactDesignation}</dd>
+              )}
             </div>
             <div>
-              <span className="text-gray-500">Trades Offered ({institution.tradesOffered.length})</span>
-              <div className="flex flex-wrap gap-1 mt-1">
-                {institution.tradesOffered.slice(0, 4).map((tr, idx) => (
-                  <span key={idx} className="px-2 py-0.5 bg-gray-100 rounded text-[11px] text-gray-700 font-medium">
-                    {tr}
-                  </span>
-                ))}
-                {institution.tradesOffered.length > 4 && (
-                  <span className="px-2 py-0.5 bg-gray-100 rounded text-[11px] text-gray-500">
-                    +{institution.tradesOffered.length - 4} more
-                  </span>
+              <dt className="text-gray-muted">
+                {tp('tradesOfferedCount', { count: institution.tradesOffered.length })}
+              </dt>
+              <dd className="mt-1.5">
+                {institution.tradesOffered.length === 0 ? (
+                  <span className="text-gray-muted">{tp('noTradesListed')}</span>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {institution.tradesOffered.slice(0, 4).map((tr, idx) => (
+                      <span
+                        key={`${tr}-${idx}`}
+                        className="rounded-md bg-gray-soft px-2 py-0.5 text-[11px] font-medium text-gray-text"
+                      >
+                        {tr}
+                      </span>
+                    ))}
+                    {institution.tradesOffered.length > 4 && (
+                      <span className="rounded-md bg-gray-soft px-2 py-0.5 text-[11px] text-gray-muted">
+                        {tp('moreTrades', { count: institution.tradesOffered.length - 4 })}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* Recent Registrations */}
+        <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-charcoal-dark">
+                {tp('recentEnrollmentsTitle')}
+              </h2>
+              <p className="text-[11px] text-gray-muted">{tp('recentEnrollmentsDesc')}</p>
+            </div>
+            {students.length > 0 && (
+              <button
+                type="button"
+                onClick={onViewStudents}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-semibold text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+              >
+                {tp('viewFullRoster')}
+              </button>
+            )}
+          </div>
+
+          {students.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-light bg-gray-surface px-4 py-8 text-center">
+              <Users className="mb-2 h-8 w-8 text-gray-muted" aria-hidden="true" />
+              <h3 className="text-xs font-bold text-charcoal-dark">{tp('emptyStudentsTitle')}</h3>
+              <p className="mt-1 max-w-sm text-[11px] text-gray-muted">{tp('emptyStudentsDesc')}</p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={onViewStudents}>
+                  {tp('viewFullRoster')}
+                </Button>
+                {onOpenBulkImport && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={onOpenBulkImport}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{tp('goToBulkImport')}</span>
+                  </Button>
                 )}
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Recent Registrations */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-            <div>
-              <h3 className="text-sm font-bold text-gray-900">Recent Student Enrolments</h3>
-              <p className="text-[11px] text-gray-500">Pre-registered vocational students in batch rosters.</p>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {students.slice(0, 5).map((s) => (
+                <div
+                  key={s.id}
+                  className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center sm:gap-4"
+                >
+                  <div className="min-w-0">
+                    <h3 className="truncate text-xs font-bold text-charcoal-dark">
+                      {s.studentName}
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-gray-muted">
+                      {tp('rollPrefix')}{' '}
+                      <span className="font-mono text-gray-text">{s.rollNumber}</span> • {s.stream}{' '}
+                      ({s.passingYear})
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        s.placementStatus === 'Placed'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : s.placementStatus === 'In Process'
+                            ? 'border-purple-200 bg-purple-50 text-purple-800'
+                            : 'border-blue-200 bg-blue-50 text-blue-800'
+                      }`}
+                    >
+                      {s.placementStatus === 'Placed'
+                        ? tp('statusPlaced')
+                        : s.placementStatus === 'In Process'
+                          ? tp('statusInProcess')
+                          : tp('statusAvailable')}
+                    </span>
+                    <span className="font-mono text-[11px] text-gray-muted">
+                      {s.state === 'invited' ? tp('statusInvited') : tp('statusActive')}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
-            <button
-              type="button"
-              onClick={onViewStudents}
-              className="text-xs font-semibold text-brand-orange hover:underline"
-            >
-              View Full Roster
-            </button>
-          </div>
-
-          <div className="divide-y divide-gray-100">
-            {students.slice(0, 5).map((s) => (
-              <div key={s.id} className="py-2.5 flex items-center justify-between gap-4">
-                <div>
-                  <h4 className="text-xs font-bold text-gray-900">{s.studentName}</h4>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    Roll: <span className="font-mono text-gray-700">{s.rollNumber}</span> • {s.stream} ({s.passingYear})
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      s.placementStatus === 'Placed'
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        : 'bg-blue-50 text-blue-800 border border-blue-200'
-                    }`}
-                  >
-                    {s.placementStatus}
-                  </span>
-                  <span className="text-[11px] font-mono text-gray-400">
-                    {s.state === 'invited' ? 'Invited' : 'Active'}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+          )}
+        </section>
       </div>
 
       {/* WAL-05 & Section 10.1: Campus Sponsorship & Tier Billing */}

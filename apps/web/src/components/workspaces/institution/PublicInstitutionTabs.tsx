@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
 import {
@@ -23,11 +23,15 @@ interface PublicInstitutionTabsProps {
   readonly cmsData: InstitutionCmsInput;
 }
 
+const inputClass =
+  'min-h-11 w-full rounded-xl border border-gray-300 bg-gray-surface px-3 py-2 text-xs text-charcoal-dark focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange';
+
 export function PublicInstitutionTabs({
   institution,
   cmsData,
 }: PublicInstitutionTabsProps) {
   const t = useTranslations('InstitutionPublic');
+  const tp = useTranslations('institutionPolish');
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
   const [activeTab, setActiveTab] = useState<
@@ -39,7 +43,7 @@ export function PublicInstitutionTabs({
   const [studentPhone, setStudentPhone] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
   const [courseOfInterest, setCourseOfInterest] = useState(
-    cmsData.courses[0]?.name || 'Electrician (NCVT / DGT Approved)',
+    cmsData.courses[0]?.name || '',
   );
   const [qualification, setQualification] = useState('10th Standard Pass');
   const [city, setCity] = useState('');
@@ -49,14 +53,18 @@ export function PublicInstitutionTabs({
   const [inquirySuccess, setInquirySuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  useEffect(() => {
+    if (!courseOfInterest && cmsData.courses[0]?.name) {
+      setCourseOfInterest(cmsData.courses[0].name);
+    }
+  }, [cmsData.courses, courseOfInterest]);
+
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
 
     if (!dpdpConsent) {
-      setErrorMessage(
-        'Please accept the DPDP consent to allow the campus admissions desk to contact you.',
-      );
+      setErrorMessage(tp('dpdpConsentRequired'));
       return;
     }
 
@@ -67,25 +75,24 @@ export function PublicInstitutionTabs({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           institutionId: institution.id,
-          studentName,
-          studentPhone,
-          studentEmail: studentEmail || undefined,
-          courseOfInterest,
+          studentName: studentName.trim(),
+          studentPhone: studentPhone.trim(),
+          studentEmail: studentEmail.trim() || undefined,
+          courseOfInterest: courseOfInterest || tp('noCoursesForInquiry'),
           qualification,
-          city: city || institution.city || 'Indore',
-          state: institution.state || 'Madhya Pradesh',
-          message,
+          city: city.trim() || institution.city || '',
+          state: institution.state || '',
+          message: message.trim(),
           dpdpConsent: true,
         }),
       });
 
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData?.message || 'Failed to submit admission inquiry');
+        throw new Error(errorData?.message || tp('inquirySubmitFailed'));
       }
 
       setInquirySuccess(true);
-      // Reset form
       setStudentName('');
       setStudentPhone('');
       setStudentEmail('');
@@ -94,7 +101,7 @@ export function PublicInstitutionTabs({
     } catch (err) {
       Sentry.captureException(err);
       setErrorMessage(
-        err instanceof Error ? err.message : 'Failed to submit admission inquiry. Please try again.',
+        err instanceof Error ? err.message : tp('inquirySubmitFailed'),
       );
     } finally {
       setIsSubmitting(false);
@@ -106,34 +113,42 @@ export function PublicInstitutionTabs({
     setActiveTab('inquiry');
   };
 
+  const tabs = [
+    { id: 'courses' as const, label: `${t('tabCourses')} (${cmsData.courses.length})`, icon: GraduationCap },
+    { id: 'subjects' as const, label: t('tabSubjects'), icon: BookOpen },
+    { id: 'fees' as const, label: t('tabFeeStructure'), icon: IndianRupee },
+    { id: 'inquiry' as const, label: t('tabInquiryForm'), icon: Send, highlight: true },
+    { id: 'departments' as const, label: `${t('tabDepartments')} (${cmsData.departments.length})`, icon: Building2 },
+    { id: 'faculty' as const, label: `${t('tabFaculty')} (${cmsData.faculty.length})`, icon: UserCheck },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Standard Tab Navigation (INT-02) */}
-      <div className="flex border-b border-gray-200 overflow-x-auto gap-1 sm:gap-2 bg-white rounded-xl p-1 shadow-2xs">
-        {[
-          { id: 'courses', label: `${t('tabCourses')} (${cmsData.courses.length})`, icon: GraduationCap },
-          { id: 'subjects', label: t('tabSubjects'), icon: BookOpen },
-          { id: 'fees', label: t('tabFeeStructure'), icon: IndianRupee },
-          { id: 'inquiry', label: t('tabInquiryForm'), icon: Send, highlight: true },
-          { id: 'departments', label: `${t('tabDepartments')} (${cmsData.departments.length})`, icon: Building2 },
-          { id: 'faculty', label: `${t('tabFaculty')} (${cmsData.faculty.length})`, icon: UserCheck },
-        ].map((tab) => {
+      <div
+        role="tablist"
+        aria-label={t('tabCourses')}
+        className="flex gap-1.5 overflow-x-auto rounded-xl border border-surface-border bg-white p-1.5 shadow-card sm:gap-2"
+      >
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id as typeof activeTab)}
-              className={`flex items-center gap-2 py-2.5 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-bold motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal ${
                 isActive
                   ? 'bg-brand-orange text-white shadow-xs'
                   : tab.highlight
-                    ? 'text-orange-700 bg-orange-50 hover:bg-orange-100'
-                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+                    ? 'bg-orange-50 text-orange-800 hover:bg-orange-100'
+                    : 'text-gray-text hover:bg-gray-soft hover:text-charcoal-dark'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{tab.label}</span>
             </button>
           );
@@ -142,288 +157,321 @@ export function PublicInstitutionTabs({
 
       {/* TAB 1: COURSES (INT-02) */}
       {activeTab === 'courses' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-extrabold text-gray-900">
+              <h3 className="text-base font-extrabold text-charcoal-dark">
                 Academic & Vocational Course Offerings
               </h3>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-gray-muted">
                 Accredited vocational trades, eligibility criteria, and annual seat intake.
               </p>
             </div>
-            <span className="text-xs font-semibold text-gray-500">
+            <span className="text-xs font-semibold tabular-nums text-gray-muted">
               {cmsData.courses.length} Approved Programs
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {cmsData.courses.map((course) => (
-              <div
-                key={course.id}
-                className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs hover:border-orange-300 transition-all flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold border border-blue-200">
-                      <Clock className="w-3 h-3" />
-                      <span>{course.duration}</span>
-                    </span>
-                    {course.code && (
-                      <span className="font-mono text-[11px] text-gray-400 font-semibold">
-                        {course.code}
+          {cmsData.courses.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('emptyCourses')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {cmsData.courses.map((course) => (
+                <div
+                  key={course.id}
+                  className="flex flex-col justify-between space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card motion-safe:transition-colors hover:border-orange-300"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
+                        <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{course.duration}</span>
                       </span>
+                      {course.code && (
+                        <span className="font-mono text-[11px] font-semibold text-gray-muted">
+                          {course.code}
+                        </span>
+                      )}
+                    </div>
+
+                    <h4 className="text-sm font-bold text-charcoal-dark">{course.name}</h4>
+                    {course.description && (
+                      <p className="text-xs leading-relaxed text-gray-text">{course.description}</p>
                     )}
                   </div>
 
-                  <h4 className="text-sm font-bold text-gray-900">{course.name}</h4>
-                  <p className="text-xs text-gray-600 leading-relaxed">{course.description}</p>
-                </div>
+                  <div className="space-y-3 border-t border-gray-100 pt-3">
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="block font-medium text-gray-muted">{t('eligibility')}</span>
+                        <span className="font-semibold text-charcoal-dark">{course.eligibility}</span>
+                      </div>
+                      <div>
+                        <span className="block font-medium text-gray-muted">{t('intake')}</span>
+                        <span className="font-bold tabular-nums text-charcoal-dark">{course.annualIntake} Seats</span>
+                      </div>
+                    </div>
 
-                <div className="pt-3 border-t border-gray-100 space-y-3">
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <span className="text-gray-400 block font-medium">{t('eligibility')}</span>
-                      <span className="font-semibold text-gray-800">{course.eligibility}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block font-medium">{t('intake')}</span>
-                      <span className="font-bold text-gray-900">{course.annualIntake} Seats</span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCourseForInquiry(course.name)}
+                      className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-orange-50 py-2 text-xs font-bold text-brand-orange motion-safe:transition-colors hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                    >
+                      <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t('inquireForCourse')}</span>
+                    </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectCourseForInquiry(course.name)}
-                    className="w-full py-2 bg-orange-50 text-brand-orange font-bold text-xs rounded-xl hover:bg-orange-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{t('inquireForCourse')}</span>
-                  </button>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* TAB 2: SUBJECTS (INT-02) */}
       {activeTab === 'subjects' && (
-        <div className="space-y-4">
+        <div role="tabpanel" className="space-y-4">
           <div>
-            <h3 className="text-base font-extrabold text-gray-900">{t('tabSubjects')}</h3>
-            <p className="text-xs text-gray-500">
+            <h3 className="text-base font-extrabold text-charcoal-dark">{t('tabSubjects')}</h3>
+            <p className="text-xs text-gray-muted">
               Detailed technical curriculum, workshop modules, and credit breakdowns.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {cmsData.subjects.map((sub) => (
-              <div
-                key={sub.id}
-                className="bg-white rounded-xl border border-gray-200 p-4 shadow-xs space-y-1.5"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="px-2 py-0.5 rounded bg-orange-50 text-brand-orange font-bold text-[11px]">
-                    {sub.courseName}
-                  </span>
-                  <span className="text-gray-500 font-mono text-[11px] font-semibold">
-                    {sub.semester}
-                  </span>
+          {cmsData.subjects.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('emptySubjects')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {cmsData.subjects.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="space-y-1.5 rounded-xl border border-surface-border bg-white p-4 shadow-card"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="rounded bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-brand-orange">
+                      {sub.courseName}
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-gray-muted">
+                      {sub.semester}
+                    </span>
+                  </div>
+                  <h4 className="text-xs font-bold text-charcoal-dark">{sub.name}</h4>
+                  {sub.description && <p className="text-xs text-gray-text">{sub.description}</p>}
+                  {sub.credits && (
+                    <span className="inline-block font-mono text-[10px] font-medium text-gray-muted">
+                      Credit Weight: {sub.credits} Units
+                    </span>
+                  )}
                 </div>
-                <h4 className="text-xs font-bold text-gray-900">{sub.name}</h4>
-                <p className="text-xs text-gray-600">{sub.description}</p>
-                {sub.credits && (
-                  <span className="inline-block text-[10px] text-gray-400 font-mono font-medium">
-                    Credit Weight: {sub.credits} Units
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* TAB 3: FEE STRUCTURE (INT-02) */}
       {activeTab === 'fees' && (
-        <div className="space-y-4">
+        <div role="tabpanel" className="space-y-4">
           <div>
-            <h3 className="text-base font-extrabold text-gray-900">{t('tabFeeStructure')}</h3>
-            <p className="text-xs text-gray-500">
-              Transparent, government-approved annual fee schedule and hostel provisions.
+            <h3 className="text-base font-extrabold text-charcoal-dark">{t('tabFeeStructure')}</h3>
+            <p className="text-xs text-gray-muted">
+              Transparent annual fee schedule and hostel provisions.
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 text-xs">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 text-left font-bold text-gray-500 uppercase">
-                      {t('feeCourse')}
-                    </th>
-                    <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase">
-                      {t('tuitionFee')}
-                    </th>
-                    <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase">
-                      {t('devFee')}
-                    </th>
-                    <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase">
-                      {t('hostelFee')}
-                    </th>
-                    <th className="px-4 py-3 text-right font-bold text-gray-900 uppercase">
-                      {t('totalAnnual')}
-                    </th>
-                    <th className="px-4 py-3 text-left font-bold text-gray-500 uppercase">
-                      {t('remarks')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 bg-white">
-                  {cmsData.feeStructure.map((fee) => (
-                    <tr key={fee.id} className="hover:bg-gray-50/70">
-                      <td className="px-4 py-3 font-bold text-gray-900">{fee.courseName}</td>
-                      <td className="px-4 py-3 font-mono text-right text-gray-700">
-                        ₹{fee.tuitionFee.toLocaleString('en-IN')}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-right text-gray-700">
-                        ₹{fee.developmentFee.toLocaleString('en-IN')}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-right text-gray-600">
-                        {fee.hostelFee ? `₹${fee.hostelFee.toLocaleString('en-IN')}` : 'Included/NA'}
-                      </td>
-                      <td className="px-4 py-3 font-mono font-extrabold text-right text-brand-orange text-sm">
-                        ₹{fee.totalAnnualFee.toLocaleString('en-IN')}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600 max-w-xs">{fee.remarks || '—'}</td>
+          {cmsData.feeStructure.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('emptyFees')}
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200 text-xs">
+                  <thead className="bg-gray-surface">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 text-left font-bold uppercase text-gray-muted">
+                        {t('feeCourse')}
+                      </th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold uppercase text-gray-muted">
+                        {t('tuitionFee')}
+                      </th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold uppercase text-gray-muted">
+                        {t('devFee')}
+                      </th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold uppercase text-gray-muted">
+                        {t('hostelFee')}
+                      </th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold uppercase text-charcoal-dark">
+                        {t('totalAnnual')}
+                      </th>
+                      <th scope="col" className="px-4 py-3 text-left font-bold uppercase text-gray-muted">
+                        {t('remarks')}
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {cmsData.feeStructure.map((fee) => (
+                      <tr key={fee.id} className="hover:bg-gray-surface/70">
+                        <td className="px-4 py-3 font-bold text-charcoal-dark">{fee.courseName}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-gray-text">
+                          ₹{fee.tuitionFee.toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-gray-text">
+                          ₹{fee.developmentFee.toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-gray-muted">
+                          {fee.hostelFee ? `₹${fee.hostelFee.toLocaleString('en-IN')}` : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-sm font-extrabold tabular-nums text-brand-orange">
+                          ₹{fee.totalAnnualFee.toLocaleString('en-IN')}
+                        </td>
+                        <td className="max-w-xs px-4 py-3 text-gray-text">{fee.remarks || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
-            <div className="p-4 bg-orange-50/60 border-t border-orange-100 flex items-center justify-between text-xs">
-              <span className="text-orange-950 font-medium flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-brand-orange" />
-                <span>State Post-Matric & SC/ST/OBC scholarship deductions directly applicable at admission.</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveTab('inquiry')}
-                className="font-bold text-brand-orange hover:underline cursor-pointer"
-              >
-                Inquire for Fee Concessions →
-              </button>
+              <div className="flex flex-col items-start justify-between gap-2 border-t border-orange-100 bg-orange-50/60 p-4 text-xs sm:flex-row sm:items-center">
+                <span className="flex items-center gap-1.5 font-medium text-orange-950">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-brand-orange" aria-hidden="true" />
+                  <span>State Post-Matric & SC/ST/OBC scholarship deductions applicable at admission.</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('inquiry')}
+                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center font-bold text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                >
+                  Inquire for Fee Concessions →
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
       {/* TAB 4: INQUIRY FORM (INT-03 & AC #2) */}
       {activeTab === 'inquiry' && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-6 sm:p-8 shadow-xs space-y-6">
+        <div role="tabpanel" className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
           <div className="space-y-1">
-            <h3 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">
-              <Send className="w-5 h-5 text-brand-orange" />
+            <h3 className="flex items-center gap-2 text-lg font-extrabold text-charcoal-dark">
+              <Send className="h-5 w-5 shrink-0 text-brand-orange" aria-hidden="true" />
               <span>{t('inquiryTitle')}</span>
             </h3>
-            <p className="text-xs text-gray-500">{t('inquiryDesc')}</p>
+            <p className="text-xs text-gray-muted">{t('inquiryDesc')}</p>
           </div>
 
           {inquirySuccess ? (
-            <div className="p-6 bg-emerald-50 rounded-2xl border border-emerald-200 text-center space-y-3">
-              <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-6 h-6" />
+            <div role="status" className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </div>
               <h4 className="text-base font-bold text-emerald-900">{t('inquirySuccess')}</h4>
-              <p className="text-xs text-emerald-700 max-w-md mx-auto leading-relaxed">
+              <p className="mx-auto max-w-md text-xs leading-relaxed text-emerald-700">
                 {t('inquirySuccessDesc')}
               </p>
               <button
                 type="button"
                 onClick={() => setInquirySuccess(false)}
-                className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition-colors"
+                className="min-h-11 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white motion-safe:transition-colors hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
               >
-                Submit Another Inquiry
+                {tp('submitAnotherInquiry')}
               </button>
             </div>
           ) : (
             <form onSubmit={handleInquirySubmit} className="space-y-4">
               {errorMessage && (
-                <div className="p-3 bg-red-50 text-red-700 rounded-xl border border-red-200 text-xs font-medium">
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
                   {errorMessage}
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                  <label htmlFor="public-inquiry-name" className="mb-1 block text-xs font-bold text-gray-text">
                     {t('studentName')} *
                   </label>
                   <input
+                    id="public-inquiry-name"
                     type="text"
                     required
+                    autoComplete="name"
                     placeholder="e.g. Ramesh Kumar Patel"
                     value={studentName}
                     onChange={(e) => setStudentName(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-medium text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+                    className={`${inputClass} font-medium`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                  <label htmlFor="public-inquiry-phone" className="mb-1 block text-xs font-bold text-gray-text">
                     {t('mobileNumber')} *
                   </label>
                   <input
+                    id="public-inquiry-phone"
                     type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     required
                     placeholder="10-digit mobile number"
                     value={studentPhone}
                     onChange={(e) => setStudentPhone(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+                    className={`${inputClass} font-mono`}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                  <label htmlFor="public-inquiry-email" className="mb-1 block text-xs font-bold text-gray-text">
                     {t('email')}
                   </label>
                   <input
+                    id="public-inquiry-email"
                     type="email"
+                    autoComplete="email"
                     placeholder="student@example.com"
                     value={studentEmail}
                     onChange={(e) => setStudentEmail(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+                    className={inputClass}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                  <label htmlFor="public-inquiry-course" className="mb-1 block text-xs font-bold text-gray-text">
                     {t('courseOfInterest')} *
                   </label>
                   <select
+                    id="public-inquiry-course"
                     value={courseOfInterest}
                     onChange={(e) => setCourseOfInterest(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-semibold text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+                    className={`${inputClass} font-semibold`}
                   >
-                    {cmsData.courses.map((c) => (
-                      <option key={c.id} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
+                    {cmsData.courses.length === 0 ? (
+                      <option value="">{tp('noCoursesForInquiry')}</option>
+                    ) : (
+                      cmsData.courses.map((c) => (
+                        <option key={c.id} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                  <label htmlFor="public-inquiry-qualification" className="mb-1 block text-xs font-bold text-gray-text">
                     {t('highestQualification')} *
                   </label>
                   <select
+                    id="public-inquiry-qualification"
                     value={qualification}
                     onChange={(e) => setQualification(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+                    className={inputClass}
                   >
                     <option value="10th Standard Pass">10th Standard Pass</option>
                     <option value="12th Standard (Science/Math)">12th Standard (Science/Math)</option>
@@ -436,39 +484,41 @@ export function PublicInstitutionTabs({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
+                <label htmlFor="public-inquiry-city" className="mb-1 block text-xs font-bold text-gray-text">
                   {t('city')}
                 </label>
                 <input
+                  id="public-inquiry-city"
                   type="text"
-                  placeholder="e.g. Bhopal, Sehore, Hoshangabad"
+                  placeholder={institution.city || ''}
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
+                <label htmlFor="public-inquiry-message" className="mb-1 block text-xs font-bold text-gray-text">
                   {t('questions')}
                 </label>
                 <textarea
+                  id="public-inquiry-message"
                   rows={3}
                   placeholder="Ask about batch timings, hostel availability, fee concessions, or apprenticeship placement support..."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  className="w-full p-3 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+                  className="w-full rounded-xl border border-gray-300 bg-gray-surface p-3 text-xs text-charcoal-dark focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                 />
               </div>
 
               {/* DPDP Statutory Consent */}
-              <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-200">
-                <label className="flex items-start gap-2.5 cursor-pointer text-xs text-gray-700">
+              <div className="rounded-xl border border-surface-border bg-gray-surface p-3.5">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-gray-text">
                   <input
                     type="checkbox"
                     checked={dpdpConsent}
                     onChange={(e) => setDpdpConsent(e.target.checked)}
-                    className="mt-0.5 rounded text-brand-orange focus:ring-brand-orange h-4 w-4"
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded text-brand-orange focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                   />
                   <span className="leading-relaxed">{t('dpdpConsent')}</span>
                 </label>
@@ -477,10 +527,10 @@ export function PublicInstitutionTabs({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full sm:w-auto px-6 py-2.5 bg-brand-orange text-white text-xs font-bold rounded-xl shadow-xs hover:bg-orange-600 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-orange px-6 py-2.5 text-xs font-bold text-white shadow-xs motion-safe:transition-colors hover:bg-brand-orange-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:opacity-50 sm:w-auto"
               >
-                <Send className="w-4 h-4" />
-                <span>{isSubmitting ? 'Submitting...' : t('submitInquiry')}</span>
+                <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{isSubmitting ? tp('submittingInquiry') : t('submitInquiry')}</span>
               </button>
             </form>
           )}
@@ -489,84 +539,98 @@ export function PublicInstitutionTabs({
 
       {/* TAB 5: DEPARTMENTS (INT-02) */}
       {activeTab === 'departments' && (
-        <div className="space-y-4">
+        <div role="tabpanel" className="space-y-4">
           <div>
-            <h3 className="text-base font-extrabold text-gray-900">{t('tabDepartments')}</h3>
-            <p className="text-xs text-gray-500">
+            <h3 className="text-base font-extrabold text-charcoal-dark">{t('tabDepartments')}</h3>
+            <p className="text-xs text-gray-muted">
               Department wings, specialized labs, and faculty leadership.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {cmsData.departments.map((dept) => (
-              <div
-                key={dept.id}
-                className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-gray-900">{dept.name}</h4>
-                  <span className="px-2.5 py-0.5 rounded-full bg-orange-50 text-brand-orange font-bold text-[11px] border border-orange-200">
-                    {dept.labsCount} Specialized Labs
-                  </span>
-                </div>
-
-                <p className="text-xs text-gray-600 leading-relaxed">{dept.description}</p>
-
-                <div className="pt-2 border-t border-gray-100 text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 font-medium text-gray-800">
-                    <UserCheck className="w-3.5 h-3.5 text-gray-400" />
-                    <span>HOD: {dept.hodName}</span>
+          {cmsData.departments.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('emptyDepartments')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {cmsData.departments.map((dept) => (
+                <div
+                  key={dept.id}
+                  className="space-y-3 rounded-2xl border border-surface-border bg-white p-5 shadow-card"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-charcoal-dark">{dept.name}</h4>
+                    <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-orange">
+                      {dept.labsCount} Specialized Labs
+                    </span>
                   </div>
-                  {dept.contactPhone && (
-                    <div className="flex items-center gap-1.5 text-gray-500 font-mono text-[11px]">
-                      <Phone className="w-3 h-3 text-gray-400" />
-                      <span>{dept.contactPhone}</span>
-                    </div>
+
+                  {dept.description && (
+                    <p className="text-xs leading-relaxed text-gray-text">{dept.description}</p>
                   )}
+
+                  <div className="space-y-1 border-t border-gray-100 pt-2 text-xs">
+                    <div className="flex items-center gap-1.5 font-medium text-charcoal-dark">
+                      <UserCheck className="h-3.5 w-3.5 shrink-0 text-gray-muted" aria-hidden="true" />
+                      <span>HOD: {dept.hodName}</span>
+                    </div>
+                    {dept.contactPhone && (
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] text-gray-muted">
+                        <Phone className="h-3 w-3 shrink-0 text-gray-muted" aria-hidden="true" />
+                        <span>{dept.contactPhone}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* TAB 6: FACULTY (INT-02) */}
       {activeTab === 'faculty' && (
-        <div className="space-y-4">
+        <div role="tabpanel" className="space-y-4">
           <div>
-            <h3 className="text-base font-extrabold text-gray-900">{t('tabFaculty')}</h3>
-            <p className="text-xs text-gray-500">
+            <h3 className="text-base font-extrabold text-charcoal-dark">{t('tabFaculty')}</h3>
+            <p className="text-xs text-gray-muted">
               Technical instructors, department deans, and certified trade masters.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {cmsData.faculty.map((fac) => (
-              <div
-                key={fac.id}
-                className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3 flex flex-col justify-between"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-900">{fac.name}</h4>
-                      <p className="text-xs font-semibold text-brand-orange">{fac.designation}</p>
+          {cmsData.faculty.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('emptyFaculty')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {cmsData.faculty.map((fac) => (
+                <div
+                  key={fac.id}
+                  className="flex flex-col justify-between space-y-3 rounded-2xl border border-surface-border bg-white p-5 shadow-card"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-charcoal-dark">{fac.name}</h4>
+                        <p className="text-xs font-semibold text-brand-orange">{fac.designation}</p>
+                      </div>
+                      <span className="shrink-0 rounded bg-gray-soft px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-gray-text">
+                        {fac.experienceYears}+ Yrs Exp
+                      </span>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 font-mono text-[11px] font-semibold">
-                      {fac.experienceYears}+ Yrs Exp
-                    </span>
+
+                    {fac.bio && <p className="text-xs leading-relaxed text-gray-text">{fac.bio}</p>}
                   </div>
 
-                  <p className="text-xs text-gray-600 leading-relaxed">{fac.bio}</p>
+                  <div className="flex flex-wrap justify-between gap-2 border-t border-gray-100 pt-2 text-[11px] text-gray-muted">
+                    <span>{fac.department}</span>
+                    <span className="font-medium text-gray-text">{fac.qualification}</span>
+                  </div>
                 </div>
-
-                <div className="pt-2 border-t border-gray-100 text-[11px] text-gray-500 flex justify-between">
-                  <span>{fac.department}</span>
-                  <span className="font-medium text-gray-700">{fac.qualification}</span>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

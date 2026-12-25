@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import type { AuditLogEntryData } from '../../data/sampleWorkspaces';
 import type { JobItem } from '../../data/sampleJobs';
-import { SAMPLE_COMPANIES } from '../../data/sampleCompanies';
+import type { PublicBusinessDirectoryItem } from '@indian-job-portal/validation';
 import { mapApiJobToJobItem, type ApiJobPayload } from '../../lib/job-mapper';
 import { CategoryBadge } from '@indian-job-portal/ui';
 import { MsmeBroadcastConsole } from "./admin/MsmeBroadcastConsole";
@@ -31,16 +31,23 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
   const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'bulk-onboard' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
   const [auditLogs, setAuditLogs] = useState<readonly AuditLogEntryData[]>([]);
   const [jobs, setJobs] = useState<readonly JobItem[]>([]);
+  const [businesses, setBusinesses] = useState<readonly PublicBusinessDirectoryItem[]>([]);
   const [analytics, setAnalytics] = useState<{
     signups: { total: number; seekerCount: number; employerCount: number };
     jobs: { activeJobs: number; applicationsSubmitted: number };
     smsSpendInr: { totalSpend: number; dailyAverage: number };
   } | null>(null);
   const [searchLog, setSearchLog] = useState('');
+  const [loadErrors, setLoadErrors] = useState<number>(0);
+  const [reloadSeq, setReloadSeq] = useState<number>(0);
 
   // Mount effect to fetch live audit logs, active jobs, and central analytics
   useEffect(() => {
     let isMounted = true;
+    setLoadErrors(0);
+    const markError = () => {
+      if (isMounted) setLoadErrors((prev) => prev + 1);
+    };
     const abortCtrl = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || 'http://localhost:3001';
 
@@ -50,7 +57,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       cache: 'no-store',
       signal: abortCtrl.signal,
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('AUDIT_LOAD_FAILED'))))
       .then((logs) => {
         if (!isMounted || !Array.isArray(logs)) return;
         const mappedLogs: AuditLogEntryData[] = logs.map((l: {
@@ -70,16 +77,20 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
         }));
         setAuditLogs(mappedLogs);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err?.name !== 'AbortError') markError();
+      });
 
     // 2. Fetch Live Jobs
     fetch(`${apiUrl}/jobs`, { signal: abortCtrl.signal })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('JOBS_LOAD_FAILED'))))
       .then((jobsData) => {
         if (!isMounted || !jobsData?.jobs) return;
         setJobs(jobsData.jobs.map((j: ApiJobPayload) => mapApiJobToJobItem(j)));
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err?.name !== 'AbortError') markError();
+      });
 
     // 3. Fetch Live Analytics Reports via BFF
     fetch('/api/bff/admin/reports/analytics', {
@@ -87,18 +98,31 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       cache: 'no-store',
       signal: abortCtrl.signal,
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('ANALYTICS_LOAD_FAILED'))))
       .then((data) => {
         if (!isMounted || !data?.signups) return;
         setAnalytics(data);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err?.name !== 'AbortError') markError();
+      });
+
+    // 4. Fetch Live Public Business Directory
+    fetch(`${apiUrl}/profiles/business?limit=100`, { signal: abortCtrl.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('BUSINESS_LOAD_FAILED'))))
+      .then((rows) => {
+        if (!isMounted || !Array.isArray(rows)) return;
+        setBusinesses(rows as PublicBusinessDirectoryItem[]);
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError') markError();
+      });
 
     return () => {
       isMounted = false;
       abortCtrl.abort();
     };
-  }, [user?.id]);
+  }, [user?.id, reloadSeq]);
 
   const filteredLogs = auditLogs.filter((l) => {
     if (!searchLog.trim()) return true;
@@ -135,6 +159,23 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
         </div>
       </div>
 
+      {/* Error banner for failed initial data loads */}
+      {loadErrors > 0 && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800"
+        >
+          <span>{t('partialLoadWarning', { count: loadErrors })}</span>
+          <button
+            type="button"
+            onClick={() => setReloadSeq((prev) => prev + 1)}
+            className="min-h-9 rounded-lg border border-red-300 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+          >
+            {t('retry')}
+          </button>
+        </div>
+      )}
+
       {/* Tabs */}
       <WorkspaceSections
         activeSection={activeTab}
@@ -145,7 +186,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           { id: 'reports', label: t('tabReports'), icon: BarChart2 },
           { id: 'bulk-onboard', label: t('tabBulkOnboard'), icon: Upload },
           { id: 'jobs', label: `${t('tabJobs')} (${jobs.length})`, icon: Briefcase },
-          { id: 'businesses', label: `${t('tabBusinesses')} (${SAMPLE_COMPANIES.length})`, icon: Building },
+          { id: 'businesses', label: `${t('tabBusinesses')} (${businesses.length})`, icon: Building },
           { id: 'audit', label: `${t('tabAudit')} (${auditLogs.length})`, icon: History },
         ]}
       />
@@ -156,7 +197,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
               <span className="text-xs font-semibold text-gray-muted">{t('statVerifiedMsmes')}</span>
-              <p className="mt-1.5 text-2xl font-bold text-charcoal-dark">{analytics?.signups.employerCount ?? SAMPLE_COMPANIES.length}</p>
+              <p className="mt-1.5 text-2xl font-bold text-charcoal-dark">{analytics?.signups.employerCount ?? businesses.length}</p>
               <p className="mt-1 text-xs text-gray-muted">{t('statUdyamValidated')}</p>
             </div>
             <div className="rounded-2xl border border-surface-border bg-white p-5 shadow-card">
@@ -217,7 +258,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           <div className="divide-y divide-gray-100">
             {jobs.length === 0 ? (
               <div className="text-center py-8 bg-gray-50 rounded-xl border border-dashed border-gray-200">
-                <p className="text-xs text-gray-500 font-medium">No live vacancies registered on the portal yet.</p>
+                <p className="text-xs text-gray-500 font-medium">{t('noJobsFound')}</p>
               </div>
             ) : (
               jobs.map((job) => (
@@ -255,28 +296,36 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           </div>
 
           <div className="space-y-3">
-            {SAMPLE_COMPANIES.map((c) => (
-              <div
-                key={c.id}
-                className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-gray-900 text-sm">{c.name}</h3>
-                    <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
-                      {t('badgeUdyamVerified')}
-                    </span>
-                  </div>
-                  <p className="text-gray-500 mt-0.5">
-                    {t('udyamLabel')} <span className="font-mono text-gray-700 font-semibold">{c.udyamNumber}</span> • {c.sector} • {c.city}, {c.state}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="font-semibold text-gray-700">{c.enterpriseSize} {t('enterprise')}</span>
-                  <span className="block text-gray-400 font-mono mt-0.5">{c.ownershipType}</span>
-                </div>
+            {businesses.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 p-6 text-center text-xs text-gray-500">
+                {t('noBusinessesFound')}
               </div>
-            ))}
+            ) : (
+              businesses.map((c) => (
+                <div
+                  key={c.slug}
+                  className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-gray-900 text-sm">{c.companyName}</h3>
+                      {c.isMsme && (
+                        <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
+                          {t('badgeUdyamVerified')}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-gray-500 mt-0.5">
+                      {c.sector || '—'} • {c.city || '—'}, {c.state || '—'}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-semibold text-gray-700">{c.companySize || '—'} {t('enterprise')}</span>
+                    <span className="block text-gray-400 font-mono mt-0.5">{c.ownershipType || '—'}</span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}

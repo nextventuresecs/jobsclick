@@ -8,8 +8,8 @@ export function useJobPostFormState(company: CompanyItem) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<IndustryCategory>('manufacturing');
   const [employmentType, setEmploymentType] = useState<EmploymentType>('Full-time');
-  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('1-2 Years');
-  const [workShift, setWorkShift] = useState<string>('Rotational');
+  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('Fresher');
+  const [workShift, setWorkShift] = useState<string>('Day Shift');
   const [qualification, setQualification] = useState<string>('ITI / Trade Certificate');
   const [plantLocation, setPlantLocation] = useState(company.address);
   const [jobCity, setJobCity] = useState(company.city);
@@ -17,17 +17,38 @@ export function useJobPostFormState(company: CompanyItem) {
   const [jobState, setJobState] = useState(company.state);
   const [jobStateCode, setJobStateCode] = useState<number | null>(company.stateCode ?? null);
   const [jobDistrictId, setJobDistrictId] = useState<string | null>(company.districtId ?? null);
-  const [salaryMin, setSalaryMin] = useState(18000);
-  const [salaryMax, setSalaryMax] = useState(28000);
-  const [openings, setOpenings] = useState(2);
-  const [skillsInput, setSkillsInput] = useState('CNC Milling, Blueprint Reading');
+  const [salaryMin, setSalaryMin] = useState(0);
+  const [salaryMax, setSalaryMax] = useState(0);
+  const [openings, setOpenings] = useState(1);
+  const [skillsInput, setSkillsInput] = useState('');
   const [description, setDescription] = useState('');
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [successNotice, setSuccessNotice] = useState('');
 
+  const syncLocationFromCompany = (next: {
+    address?: string;
+    city?: string;
+    district?: string;
+    state?: string;
+    stateCode?: number | null;
+    districtId?: string | null;
+  }) => {
+    if (next.address && !plantLocation) setPlantLocation(next.address);
+    if (next.city && !jobCity) setJobCity(next.city);
+    if (next.district && !jobDistrict) setJobDistrict(next.district);
+    if (next.state && !jobState) setJobState(next.state);
+    if (next.stateCode && jobStateCode === null) setJobStateCode(next.stateCode);
+    if (next.districtId && jobDistrictId === null) setJobDistrictId(next.districtId);
+  };
+
   const resetForm = () => {
     setTitle('');
     setDescription('');
+    setSkillsInput('');
+    setSalaryMin(0);
+    setSalaryMax(0);
+    setOpenings(1);
+    setFormErrors([]);
   };
 
   return {
@@ -50,6 +71,7 @@ export function useJobPostFormState(company: CompanyItem) {
     description, setDescription,
     formErrors, setFormErrors,
     successNotice, setSuccessNotice,
+    syncLocationFromCompany,
     resetForm,
   };
 }

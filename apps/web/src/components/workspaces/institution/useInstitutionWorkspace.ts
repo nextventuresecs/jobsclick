@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useWorkspaceTabs } from '../useWorkspaceTabs';
+import { useState, useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import * as Sentry from '@sentry/nextjs';
 import type {
   StudentRecordData,
   InstitutionProfileData,
   CorporateTieUpData,
   PlacementApplicationRecord,
-} from '../../../data/sampleWorkspaces';
-import {
-  INITIAL_INSTITUTION_PROFILE,
 } from '../../../data/sampleWorkspaces';
 import { institutionProfileSchema } from '@indian-job-portal/validation';
 import { useInstitutionProfileState } from './useInstitutionProfileState';
@@ -23,13 +22,14 @@ interface ApiStudentRow {
   readonly institution?: string;
   readonly full_name?: string;
   readonly phone?: string;
+  readonly email?: string;
   readonly qualification?: string;
   readonly graduation_year?: string;
   readonly skills?: readonly string[];
   readonly source?: string;
   readonly sponsorship_id?: string | null;
   readonly isSponsored?: boolean;
-  readonly rollNumber?: string;
+  readonly roll_number?: string | null;
   readonly created_at?: string;
 }
 
@@ -37,7 +37,7 @@ interface UseInstitutionWorkspaceProps {
   readonly user?: { id?: string } | null;
   readonly accessToken?: string | null;
   readonly addToast: (toast: {
-    type: 'success' | 'error' | 'info';
+    type: 'success' | 'error' | 'info' | 'warning';
     title: string;
     message: string;
   }) => void;
@@ -52,19 +52,34 @@ export type InstitutionWorkspaceTab =
   | 'invitations'
   | 'qr-code'
   | 'cms'
-  | 'inquiries';
+  | 'inquiries' | 'messages' | 'notifications';
+
+const tabs = ['overview','profile','students','placements','bulk-import','invitations','qr-code','cms','inquiries','messages','notifications'] as const;
 
 export function useInstitutionWorkspace({ user, accessToken: _accessToken, addToast }: UseInstitutionWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<InstitutionWorkspaceTab>('overview');
+  const tp = useTranslations('institutionPolish');
+  const [activeTab, setActiveTab, activeSection] = useWorkspaceTabs(tabs);
   const [institution, setInstitution] =
-    useState<InstitutionProfileData>(INITIAL_INSTITUTION_PROFILE);
+    useState<InstitutionProfileData>({
+      id: '', institutionName: '', institutionType: 'iti', affiliation: '', affiliationCode: '',
+      establishmentYear: 0, principalName: '', contactPerson: '', contactDesignation: '',
+      contactEmail: '', contactPhone: '', website: '', address: '', city: '', district: '',
+      state: '', pincode: '', tradesOffered: [], annualCapacity: 0, about: '',
+      isVerified: false, isOnboardingComplete: false,
+    });
+  const [profileStatus, setProfileStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [isOnboardingComplete, setIsOnboardingComplete] = useState(
     institution.isOnboardingComplete,
   );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   const profileForm = useInstitutionProfileState(institution);
+  const profileFormRef = useRef(profileForm);
+  profileFormRef.current = profileForm;
+
   const [students, setStudents] = useState<readonly StudentRecordData[]>([]);
+  const [placementsEnabled,setPlacementsEnabled]=useState(false);
   const [tieUps, setTieUps] = useState<readonly CorporateTieUpData[]>([]);
   const [applications, setApplications] = useState<readonly PlacementApplicationRecord[]>([]);
   const [studentSearch, setStudentSearch] = useState('');
@@ -80,23 +95,40 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
 
   // Mount effect to fetch remote institution profile, students, corporate tie-ups & placement pipeline
   useEffect(() => {
-    let isMounted = true;
     if (!user?.id) return;
+    let isMounted = true;
+    const controller = new AbortController();
 
-    // 1. Fetch Institution Profile via BFF
-    fetch('/api/bff/profiles/institution/me', {
-      credentials: 'include',
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+    const loadInstitution = async () => {
+      setProfileStatus('loading');
+      try {
+        const res = await fetch('/api/bff/profiles/institution/me', {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!isMounted) return;
+        if (res.status === 404) {
+          setProfileStatus('ready');
+          return;
+        }
+        if (!res.ok) throw new Error('PROFILE_LOAD_FAILED');
+        const data = await res.json();
         if (!isMounted || !data) return;
+
         setInstitution((prev) => ({
           ...prev,
           id: data.id || prev.id,
+          slug: data.slug || prev.slug,
           institutionName: data.institutionName || prev.institutionName,
           institutionType: data.institutionType || prev.institutionType,
           affiliation: data.affiliation || prev.affiliation,
+          affiliationCode: data.affiliationCode ?? prev.affiliationCode,
+          establishmentYear:
+            data.establishmentYear !== undefined
+              ? Number(data.establishmentYear)
+              : prev.establishmentYear,
+          principalName: data.principalName ?? prev.principalName,
           address: data.address || prev.address,
           city: data.city || prev.city,
           district: data.district || prev.district,
@@ -105,34 +137,85 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
           districtId: data.districtId !== undefined ? data.districtId : prev.districtId,
           pincode: data.pincode || prev.pincode,
           contactPerson: data.contactPerson || prev.contactPerson,
+          contactDesignation: data.contactDesignation || prev.contactDesignation,
           contactPhone: data.contactPhone || prev.contactPhone,
-          contactEmail: data.contactEmail || prev.contactEmail,
+          contactEmail: data.contactEmail ?? prev.contactEmail,
+          website: data.website ?? prev.website,
+          placementBrochureUrl: data.placementBrochureUrl ?? prev.placementBrochureUrl,
+          tradesOffered: Array.isArray(data.tradesOffered)
+            ? data.tradesOffered
+            : prev.tradesOffered,
+          annualCapacity:
+            data.annualCapacity !== undefined
+              ? Number(data.annualCapacity)
+              : prev.annualCapacity,
+          about: data.about ?? prev.about,
           isOnboardingComplete: true,
         }));
-        if (data.district) profileForm.setFormDistrict(data.district);
-        if (data.state) profileForm.setFormState(data.state);
-        if (data.stateCode !== undefined) profileForm.setFormStateCode(data.stateCode);
-        if (data.districtId !== undefined) profileForm.setFormDistrictId(data.districtId);
-        if (data.pincode) profileForm.setFormPincode(data.pincode);
-        setIsOnboardingComplete(true);
-      })
-      .catch(() => {});
 
-    // 2. Fetch Students Roster via BFF
-    fetch('/api/bff/profiles/institution/students', {
-      credentials: 'include',
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+        const form = profileFormRef.current;
+        if (data.institutionName !== undefined) form.setFormInstName(data.institutionName || '');
+        if (data.institutionType !== undefined) form.setFormInstType(data.institutionType);
+        if (data.affiliation !== undefined) form.setFormAffiliation(data.affiliation || '');
+        if (data.affiliationCode !== undefined) form.setFormAffiliationCode(data.affiliationCode || '');
+        if (data.establishmentYear !== undefined) {
+          form.setFormEstablishmentYear(Number(data.establishmentYear));
+        }
+        if (data.principalName !== undefined) form.setFormPrincipalName(data.principalName || '');
+        if (data.contactPerson !== undefined) form.setFormContactPerson(data.contactPerson || '');
+        if (data.contactDesignation !== undefined) {
+          form.setFormContactDesignation(data.contactDesignation || '');
+        }
+        if (data.contactEmail !== undefined) form.setFormContactEmail(data.contactEmail || '');
+        if (data.contactPhone !== undefined) form.setFormContactPhone(data.contactPhone || '');
+        if (data.website !== undefined) form.setFormWebsite(data.website || '');
+        if (data.address !== undefined) form.setFormAddress(data.address || '');
+        if (data.city !== undefined) form.setFormCity(data.city || '');
+        if (data.district) form.setFormDistrict(data.district);
+        if (data.state) form.setFormState(data.state);
+        if (data.stateCode !== undefined) form.setFormStateCode(data.stateCode);
+        if (data.districtId !== undefined) form.setFormDistrictId(data.districtId);
+        if (data.pincode) form.setFormPincode(data.pincode);
+        if (Array.isArray(data.tradesOffered)) {
+          form.setFormTradesInput(data.tradesOffered.join(', '));
+        }
+        if (data.annualCapacity !== undefined) {
+          form.setFormAnnualCapacity(Number(data.annualCapacity));
+        }
+        if (data.placementBrochureUrl !== undefined) {
+          form.setFormBrochureUrl(data.placementBrochureUrl || '');
+        }
+        if (data.about !== undefined) form.setFormAbout(data.about || '');
+
+        setIsOnboardingComplete(true);
+        setProfileStatus('ready');
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        if (isMounted) setProfileStatus('error');
+        Sentry.captureException(err);
+      }
+    };
+
+    const loadStudents = async () => {
+      try {
+        const res = await fetch('/api/bff/profiles/institution/students', {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          Sentry.captureException(new Error(`INSTITUTION_STUDENTS_LOAD_FAILED (${res.status})`));
+          return;
+        }
+        const data = await res.json();
         if (!isMounted || !Array.isArray(data)) return;
         const mappedStudents: StudentRecordData[] = data.map((s: ApiStudentRow) => ({
           id: s.id,
-          institutionId: s.institution_id || institution.id,
-          institutionName: s.institution || institution.institutionName,
-          studentName: s.full_name || 'Enrolled Student',
-          rollNumber: s.id?.slice(0, 10).toUpperCase() || 'ROLL-01',
+          institutionId: s.institution_id || '',
+          studentName: s.full_name || tp('enrolledStudentFallback'),
+          rollNumber: s.roll_number || '—',
           phone: s.phone || '',
+          email: s.email || undefined,
           stream: s.qualification || 'Vocational Trade',
           passingYear: s.graduation_year || '2026',
           profileCompleted: Boolean(s.skills && s.skills.length > 0),
@@ -141,39 +224,56 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
           invitedAt: s.created_at?.split('T')[0] ?? new Date().toISOString().split('T')[0],
         }));
         setStudents(mappedStudents);
-      })
-      .catch(() => {});
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        Sentry.captureException(err);
+      }
+    };
 
-    // 3. Fetch Corporate Tie-Ups via BFF
-    fetch('/api/bff/placement/tie-ups', {
-      credentials: 'include',
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+    const loadTieUps = async () => {
+      try {
+        const res = await fetch('/api/bff/placement/tie-ups', {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
         if (!isMounted || !Array.isArray(data)) return;
         setTieUps(data);
-      })
-      .catch(() => {});
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        Sentry.captureException(err);
+      }
+    };
 
-    // 4. Fetch Placement Applications Pipeline via BFF
-    fetch('/api/bff/placement/pipeline', {
-      credentials: 'include',
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+    const loadPipeline = async () => {
+      try {
+        const res = await fetch('/api/bff/placement/pipeline', {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
         if (!isMounted || !Array.isArray(data)) return;
         setApplications(data);
-      })
-      .catch(() => {});
+        setPlacementsEnabled(true);
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        Sentry.captureException(err);
+      }
+    };
+
+    void Promise.all([loadInstitution(), loadStudents(), loadTieUps(), loadPipeline()]);
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
-  }, [user?.id, institution.id]);
+  }, [user?.id, attempt]);
 
-    const bulkUpload = useBulkUploadState(institution.institutionName, addToast);
+  const bulkUpload = useBulkUploadState(institution.institutionName, addToast);
   const filteredStudents = filterStudentsList(
     students,
     studentSearch,
@@ -202,8 +302,8 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
     if (!quickStudentName.trim() || !quickRollNumber.trim() || !quickPhone.trim()) {
       addToast({
         type: 'error',
-        title: 'Missing Info',
-        message: 'Name, Roll Number, and Phone are required.',
+        title: tp('missingInfoTitle'),
+        message: tp('missingInfoDesc'),
       });
       return;
     }
@@ -211,8 +311,8 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
     if (cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
       addToast({
         type: 'error',
-        title: 'Invalid Mobile',
-        message: 'Enter a valid 10-digit Indian mobile number.',
+        title: tp('invalidMobileTitle'),
+        message: tp('invalidMobileDesc'),
       });
       return;
     }
@@ -239,7 +339,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
         id: created.id,
         institutionId: created.institution_id || institution.id,
         studentName: created.full_name || quickStudentName.trim(),
-        rollNumber: created.rollNumber || quickRollNumber.trim(),
+        rollNumber: created.roll_number || quickRollNumber.trim(),
         phone: created.phone || `+91 ${cleanPhone}`,
         stream: created.qualification || quickStream,
         passingYear: created.graduation_year || quickPassingYear,
@@ -248,21 +348,21 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
         state: 'invited',
         invitedAt: created.created_at?.split('T')[0] ?? new Date().toISOString().split('T')[0],
       };
-      setStudents([newStudent, ...students]);
+      setStudents((prev) => [newStudent, ...prev.filter((student) => student.id !== created.id)]);
       setQuickStudentName('');
       setQuickRollNumber('');
       setQuickPhone('');
       setIsAddingStudent(false);
       addToast({
         type: 'success',
-        title: 'Student Registered',
-        message: `${newStudent.studentName} enrolled in invited state.`,
+        title: tp('studentAddedTitle'),
+        message: tp('studentAddedDesc', { name: newStudent.studentName }),
       });
     } catch (err) {
       Sentry.captureException(err);
       addToast({
         type: 'error',
-        title: 'Student Registration Failed',
+        title: tp('studentAddFailedTitle'),
         message: err instanceof Error ? err.message : 'Failed to register student.',
       });
     }
@@ -279,7 +379,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
       institutionType: profileForm.formInstType,
       affiliation: profileForm.formAffiliation,
       affiliationCode: profileForm.formAffiliationCode,
-      establishmentYear: profileForm.formEstablishmentYear,
+      establishmentYear: profileForm.formEstablishmentYear || undefined,
       principalName: profileForm.formPrincipalName,
       contactPerson: profileForm.formContactPerson,
       contactDesignation: profileForm.formContactDesignation,
@@ -295,22 +395,22 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
       pincode: profileForm.formPincode || undefined,
       tradesOffered: tradesArray,
       annualCapacity: profileForm.formAnnualCapacity,
-      placementBrochureUrl: profileForm.formBrochureUrl || undefined,
+      placementBrochureUrl: profileForm.formBrochureUrl.trim(),
       about: profileForm.formAbout,
     });
 
     if (!validationResult.success) {
       const err =
         validationResult.error.issues[0]?.message || 'Please check all required profile fields.';
-      addToast({ type: 'error', title: 'Validation Error', message: err });
+      addToast({ type: 'error', title: tp('profileValidationError'), message: err });
       return;
     }
 
     if (!user?.id) {
       addToast({
         type: 'error',
-        title: 'Authentication Required',
-        message: 'Please log in to save institution profile.',
+        title: tp('cmsAuthRequiredTitle'),
+        message: tp('authRequiredSaveProfile'),
       });
       return;
     }
@@ -333,17 +433,19 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
       const updated = await res.json();
       setInstitution((prev) => ({
         ...prev,
+        id: updated.id || prev.id,
+        slug: updated.slug || prev.slug,
         institutionName: updated.institutionName || profileForm.formInstName,
         institutionType: updated.institutionType || profileForm.formInstType,
         affiliation: updated.affiliation || profileForm.formAffiliation,
-        affiliationCode: updated.affiliationCode || profileForm.formAffiliationCode,
+        affiliationCode: updated.affiliationCode ?? profileForm.formAffiliationCode,
         establishmentYear: Number(updated.establishmentYear || profileForm.formEstablishmentYear),
-        principalName: updated.principalName || profileForm.formPrincipalName,
+        principalName: updated.principalName ?? profileForm.formPrincipalName,
         contactPerson: updated.contactPerson || profileForm.formContactPerson,
         contactDesignation: updated.contactDesignation || profileForm.formContactDesignation,
-        contactEmail: updated.contactEmail || profileForm.formContactEmail,
+        contactEmail: updated.contactEmail ?? profileForm.formContactEmail,
         contactPhone: updated.contactPhone || profileForm.formContactPhone,
-        website: updated.website || profileForm.formWebsite,
+        website: updated.website ?? profileForm.formWebsite,
         address: updated.address || profileForm.formAddress,
         city: updated.city || profileForm.formCity,
         district: updated.district || profileForm.formDistrict,
@@ -353,8 +455,8 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
         pincode: updated.pincode || profileForm.formPincode,
         tradesOffered: tradesArray,
         annualCapacity: Number(updated.annualCapacity || profileForm.formAnnualCapacity),
-        placementBrochureUrl: updated.placementBrochureUrl || profileForm.formBrochureUrl,
-        about: updated.about || profileForm.formAbout,
+        placementBrochureUrl: updated.placementBrochureUrl ?? profileForm.formBrochureUrl,
+        about: updated.about ?? profileForm.formAbout,
         isOnboardingComplete: true,
       }));
 
@@ -362,14 +464,14 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
       setIsEditingProfile(false);
       addToast({
         type: 'success',
-        title: 'Profile Updated',
-        message: 'Institution profile saved successfully.',
+        title: tp('profileUpdatedTitle'),
+        message: tp('profileUpdatedDesc'),
       });
     } catch (err) {
       Sentry.captureException(err);
       addToast({
         type: 'error',
-        title: 'Profile Update Failed',
+        title: tp('profileUpdateFailed'),
         message: err instanceof Error ? err.message : 'Failed to update institution profile.',
       });
     }
@@ -377,7 +479,9 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
 
   return {
     activeTab,
-    setActiveTab,
+    profileStatus,
+    retryProfile: () => setAttempt(n => n + 1),
+    setActiveTab, activeSection,
     institution,
     isOnboardingComplete,
     isEditingProfile,
@@ -385,7 +489,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
     students,
     setStudents,
     filteredStudents,
-    tieUps,
+    placementsEnabled, tieUps,
     setTieUps,
     applications,
     setApplications,

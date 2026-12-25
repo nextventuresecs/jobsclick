@@ -1,16 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { ParsedRow } from './BulkUploadModal';
 import { uploadBulkRoster } from '@/lib/bulk-upload';
 import { pollBatchStatus, previewInviteWave, queueInviteWave, type InvitePreview } from './institutionApi';
 
+const POLL_INTERVAL_MS = 2000;
+const MAX_POLL_ATTEMPTS = 60;
+
 export function useBulkUploadState(
   institutionName: string,
-  addToast: (t: { type: 'success' | 'error' | 'info'; title: string; message: string }) => void
+  addToast: (t: { type: 'success' | 'error' | 'info' | 'warning'; title: string; message: string }) => void
 ) {
   const t = useTranslations('InstitutionWorkspace');
+  const tp = useTranslations('institutionPolish');
   const [importStep, setImportStep] = useState<1 | 2 | 3 | 4>(1);
   const [rawCsvText, setRawCsvText] = useState('');
   const [parsedRows, setParsedRows] = useState<readonly ParsedRow[]>([]);
@@ -23,6 +27,24 @@ export function useBulkUploadState(
   const [batchStatus, setBatchStatus] = useState<'idle' | 'uploading' | 'queued' | 'processing' | 'completed' | 'failed'>('idle');
   const [batchMetrics, setBatchMetrics] = useState({ totalRows: 0, validRows: 0, errorRows: 0 });
 
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const mountedRef = useRef(true);
+
+  const stopPolling = () => {
+    if (pollIntervalRef.current !== null) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopPolling();
+    };
+  }, []);
+
   const handleDirectFileUpload = async (fileToUpload?: File) => {
     if (isUploading) return;
     const file = fileToUpload || selectedFile;
@@ -31,6 +53,7 @@ export function useBulkUploadState(
       return;
     }
 
+    stopPolling();
     setIsUploading(true);
     setInvitePreview(null);
     setBatchMetrics({ totalRows: 0, validRows: 0, errorRows: 0 });
@@ -39,46 +62,75 @@ export function useBulkUploadState(
 
     try {
       const batchData = await uploadBulkRoster(institutionName, 'student', file);
+      if (!mountedRef.current) return;
       const newBatchId = batchData.id;
       setActiveBatchId(newBatchId);
       setBatchStatus('queued');
       setImportStep(3);
       addToast({
-        type: 'success', title: t('rosterQueued'), message: t('rosterQueuedDescription'),
+        type: 'success',
+        title: t('rosterQueued'),
+        message: t('rosterQueuedDescription'),
       });
 
-      const pollInterval = setInterval(async () => {
-        const statusData = await pollBatchStatus(newBatchId).catch(() => null);
-        if (statusData) {
-          setBatchMetrics({
-            totalRows: statusData.totalRows || 0,
-            validRows: statusData.validRows || 0,
-            errorRows: statusData.errorRows || 0,
+      let attempts = 0;
+      pollIntervalRef.current = setInterval(async () => {
+        attempts += 1;
+        if (attempts > MAX_POLL_ATTEMPTS) {
+          stopPolling();
+          if (!mountedRef.current) return;
+          setBatchStatus('failed');
+          setIsUploading(false);
+          addToast({
+            type: 'warning',
+            title: tp('pollTimeoutTitle'),
+            message: tp('pollTimeoutDesc'),
           });
-          if (statusData.status === 'completed') {
-            clearInterval(pollInterval);
-            setBatchStatus('completed');
-            setIsUploading(false);
-            const waveSize = Math.min(statusData.validRows || 0, 10_000);
-            if (waveSize) {
-              try {
-                setInvitePreview(await previewInviteWave(newBatchId, waveSize));
-              } catch {
+          return;
+        }
+
+        const statusData = await pollBatchStatus(newBatchId).catch(() => null);
+        if (!mountedRef.current || !statusData) return;
+
+        setBatchMetrics({
+          totalRows: statusData.totalRows || 0,
+          validRows: statusData.validRows || 0,
+          errorRows: statusData.errorRows || 0,
+        });
+
+        if (statusData.status === 'completed') {
+          stopPolling();
+          setBatchStatus('completed');
+          setIsUploading(false);
+          const waveSize = Math.min(statusData.validRows || 0, 10_000);
+          if (waveSize > 0) {
+            try {
+              const preview = await previewInviteWave(newBatchId, waveSize);
+              if (mountedRef.current) setInvitePreview(preview);
+            } catch {
+              if (mountedRef.current) {
                 addToast({ type: 'error', title: t('waveHeading'), message: t('wavePreviewFailed') });
               }
             }
-            addToast({ type: 'success', title: t('batchSuccessTitle'), message: t('batchSuccessDesc') });
-          } else if (statusData.status === 'failed') {
-            clearInterval(pollInterval);
-            setBatchStatus('failed');
-            setIsUploading(false);
-            addToast({ type: 'error', title: t('rosterImportFailure'), message: t('rosterImportFailureDescription') });
-          } else {
-            setBatchStatus(statusData.status === 'processing' ? 'processing' : 'queued');
           }
+          if (mountedRef.current) {
+            addToast({ type: 'success', title: t('batchSuccessTitle'), message: t('batchSuccessDesc') });
+          }
+        } else if (statusData.status === 'failed') {
+          stopPolling();
+          setBatchStatus('failed');
+          setIsUploading(false);
+          addToast({
+            type: 'error',
+            title: t('rosterImportFailure'),
+            message: t('rosterImportFailureDescription'),
+          });
+        } else {
+          setBatchStatus(statusData.status === 'processing' ? 'processing' : 'queued');
         }
-      }, 2000);
+      }, POLL_INTERVAL_MS);
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       setIsUploading(false);
       setBatchStatus('failed');
       const message = err instanceof Error && err.message === 'BULK_AADHAAR_UNSUPPORTED'
@@ -93,21 +145,33 @@ export function useBulkUploadState(
     setIsSchedulingWave(true);
     try {
       await queueInviteWave(activeBatchId, invitePreview);
-      setImportStep(4);
+      if (mountedRef.current) setImportStep(4);
     } catch {
-      addToast({ type: 'error', title: t('waveHeading'), message: t('waveQueueFailed') });
+      if (mountedRef.current) {
+        addToast({ type: 'error', title: t('waveHeading'), message: t('waveQueueFailed') });
+      }
     } finally {
-      setIsSchedulingWave(false);
+      if (mountedRef.current) setIsSchedulingWave(false);
     }
   };
 
   return {
-    importStep, setImportStep,
-    rawCsvText, setRawCsvText,
-    parsedRows, setParsedRows,
-    selectedFile, setSelectedFile,
-    isUploading, isSchedulingWave, invitePreview, uploadStatusText,
-    activeBatchId, batchStatus, batchMetrics,
-    handleDirectFileUpload, handleScheduleWave,
+    importStep,
+    setImportStep,
+    rawCsvText,
+    setRawCsvText,
+    parsedRows,
+    setParsedRows,
+    selectedFile,
+    setSelectedFile,
+    isUploading,
+    isSchedulingWave,
+    invitePreview,
+    uploadStatusText,
+    activeBatchId,
+    batchStatus,
+    batchMetrics,
+    handleDirectFileUpload,
+    handleScheduleWave,
   };
 }

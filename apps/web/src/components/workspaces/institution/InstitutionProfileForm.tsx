@@ -62,24 +62,37 @@ interface InstitutionProfileFormProps {
   readonly onCancel: () => void;
 }
 
+const inputClass =
+  'min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600';
+
 export function InstitutionProfileForm({ formData: d, onSubmit, onCancel }: InstitutionProfileFormProps) {
   const t = useTranslations('InstitutionWorkspace');
+  const tp = useTranslations('institutionPolish');
   const tSave = useTranslations('ProfileForm');
   const { saving, submit } = useProfileSave(onSubmit);
 
   return (
-    <form onSubmit={submit} aria-busy={saving} className="bg-white rounded-2xl p-5 sm:p-8 border border-surface-border shadow-card space-y-6">
-      <div className="flex items-center justify-between pb-4 border-b border-gray-200">
+    <form
+      onSubmit={submit}
+      aria-busy={saving}
+      className="space-y-6 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8"
+    >
+      <div className="flex flex-col justify-between gap-3 border-b border-gray-200 pb-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-base font-bold text-gray-900">{t('profileHeading')}</h2>
-          <p className="text-xs text-gray-500">{t('profileSubheading')}</p>
+          <h2 className="text-base font-bold text-charcoal-dark">{t('profileHeading')}</h2>
+          <p className="text-xs text-gray-muted">{t('profileSubheading')}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={saving} onClick={onCancel} className="min-h-11 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal-dark">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onCancel}
+            className="min-h-11 rounded-xl border border-gray-300 px-3.5 py-2 text-xs font-semibold text-gray-text hover:bg-gray-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal-dark disabled:opacity-50"
+          >
             {t('cancel')}
           </button>
           <Button type="submit" disabled={saving} variant="primary" size="sm" className="inline-flex min-h-11 items-center gap-1.5">
-            <Save aria-hidden="true" className="w-4 h-4" />
+            <Save aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span>{saving ? tSave('saving') : t('saveInstituteProfile')}</span>
           </Button>
         </div>
@@ -88,51 +101,125 @@ export function InstitutionProfileForm({ formData: d, onSubmit, onCancel }: Inst
       <InstitutionGovernanceFields formData={d} />
 
       {/* TPO */}
-      <div className="space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-teal-700 border-b border-gray-100 pb-2">
-          2. Training & Placement Officer (TPO)
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <fieldset className="space-y-4">
+        <legend className="w-full border-b border-gray-100 pb-2 text-xs font-bold uppercase tracking-wider text-teal-700">
+          {tp('sectionTpo')}
+        </legend>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">{t('labelContactPerson')} *</label>
-            <input type="text" value={d.formContactPerson} onChange={(e) => d.setFormContactPerson(e.target.value)} className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" required />
+            <label htmlFor="inst-contact-person" className="mb-1 block text-xs font-semibold text-gray-text">
+              {t('labelContactPerson')} *
+            </label>
+            <input
+              id="inst-contact-person"
+              type="text"
+              value={d.formContactPerson}
+              onChange={(e) => d.setFormContactPerson(e.target.value)}
+              className={inputClass}
+              required
+            />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">{t('labelContactDesignation')} *</label>
-            <input type="text" value={d.formContactDesignation} onChange={(e) => d.setFormContactDesignation(e.target.value)} className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" required />
+            <label htmlFor="inst-contact-designation" className="mb-1 block text-xs font-semibold text-gray-text">
+              {t('labelContactDesignation')} *
+            </label>
+            <input
+              id="inst-contact-designation"
+              type="text"
+              value={d.formContactDesignation}
+              onChange={(e) => d.setFormContactDesignation(e.target.value)}
+              className={inputClass}
+              required
+            />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">{t('labelContactEmail')}</label>
-            <input type="email" value={d.formContactEmail} onChange={(e) => d.setFormContactEmail(e.target.value)} className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" />
+            <label htmlFor="inst-contact-email" className="mb-1 block text-xs font-semibold text-gray-text">
+              {t('labelContactEmail')}
+            </label>
+            <input
+              id="inst-contact-email"
+              type="email"
+              autoComplete="email"
+              value={d.formContactEmail}
+              onChange={(e) => d.setFormContactEmail(e.target.value)}
+              className={inputClass}
+            />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">{t('labelContactPhone')} *</label>
-            <input type="tel" value={d.formContactPhone} onChange={(e) => d.setFormContactPhone(e.target.value)} className="min-h-11 w-full px-3 py-2.5 text-sm font-mono rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" required />
+            <label htmlFor="inst-contact-phone" className="mb-1 block text-xs font-semibold text-gray-text">
+              {t('labelContactPhone')} *
+            </label>
+            <input
+              id="inst-contact-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={d.formContactPhone}
+              onChange={(e) => d.setFormContactPhone(e.target.value)}
+              className={`${inputClass} font-mono`}
+              required
+            />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Official Website</label>
-            <input type="url" value={d.formWebsite} onChange={(e) => d.setFormWebsite(e.target.value)} placeholder="https://iti-ujjain.edu.in" className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" />
+            <label htmlFor="inst-website" className="mb-1 block text-xs font-semibold text-gray-text">
+              {tp('officialWebsite')}
+            </label>
+            <input
+              id="inst-website"
+              type="url"
+              value={d.formWebsite}
+              onChange={(e) => d.setFormWebsite(e.target.value)}
+              placeholder="https://iti.edu.in"
+              className={inputClass}
+            />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Placement Brochure URL</label>
-            <input type="url" value={d.formBrochureUrl} onChange={(e) => d.setFormBrochureUrl(e.target.value)} placeholder="https://iti.edu/brochure.pdf" className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" />
+            <label htmlFor="inst-brochure-url" className="mb-1 block text-xs font-semibold text-gray-text">
+              {tp('brochureUrl')}
+            </label>
+            <input
+              id="inst-brochure-url"
+              type="url"
+              value={d.formBrochureUrl}
+              onChange={(e) => d.setFormBrochureUrl(e.target.value)}
+              placeholder="https://iti.edu.in/brochure.pdf"
+              className={inputClass}
+            />
           </div>
         </div>
-      </div>
+      </fieldset>
 
       {/* Location & Trades */}
-      <div className="space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-teal-700 border-b border-gray-100 pb-2">
-          3. Campus Location & Trades
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <fieldset className="space-y-4">
+        <legend className="w-full border-b border-gray-100 pb-2 text-xs font-bold uppercase tracking-wider text-teal-700">
+          {tp('sectionLocationTrades')}
+        </legend>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Campus Address *</label>
-            <input type="text" value={d.formAddress} onChange={(e) => d.setFormAddress(e.target.value)} className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" required />
+            <label htmlFor="inst-address" className="mb-1 block text-xs font-semibold text-gray-text">
+              {tp('campusAddress')} *
+            </label>
+            <input
+              id="inst-address"
+              type="text"
+              value={d.formAddress}
+              onChange={(e) => d.setFormAddress(e.target.value)}
+              className={inputClass}
+              required
+            />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">City *</label>
-            <input type="text" value={d.formCity} onChange={(e) => d.setFormCity(e.target.value)} className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" required />
+          <div className="sm:col-span-2">
+            <label htmlFor="inst-city" className="mb-1 block text-xs font-semibold text-gray-text">
+              {tp('cityLabel')} *
+            </label>
+            <input
+              id="inst-city"
+              type="text"
+              value={d.formCity}
+              onChange={(e) => d.setFormCity(e.target.value)}
+              className={inputClass}
+              required
+            />
           </div>
           <div className="sm:col-span-4">
             <StateDistrictPicker
@@ -153,27 +240,58 @@ export function InstitutionProfileForm({ formData: d, onSubmit, onCancel }: Inst
               }}
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-gray-700 mb-1">{t('labelTradesOffered')}</label>
-            <input type="text" value={d.formTradesInput} onChange={(e) => d.setFormTradesInput(e.target.value)} placeholder="CNC Machinist, Fitter, Welder" className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" />
+          <div className="sm:col-span-3">
+            <label htmlFor="inst-trades" className="mb-1 block text-xs font-semibold text-gray-text">
+              {t('labelTradesOffered')}
+            </label>
+            <input
+              id="inst-trades"
+              type="text"
+              value={d.formTradesInput}
+              onChange={(e) => d.setFormTradesInput(e.target.value)}
+              placeholder="CNC Machinist, Fitter, Welder"
+              className={inputClass}
+            />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">{t('labelAnnualCapacity')}</label>
-            <input type="number" value={d.formAnnualCapacity} onChange={(e) => d.setFormAnnualCapacity(Number(e.target.value))} className="min-h-11 w-full px-3 py-2.5 text-sm font-mono rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" />
+            <label htmlFor="inst-capacity" className="mb-1 block text-xs font-semibold text-gray-text">
+              {t('labelAnnualCapacity')}
+            </label>
+            <input
+              id="inst-capacity"
+              type="number"
+              min={0}
+              value={d.formAnnualCapacity}
+              onChange={(e) => d.setFormAnnualCapacity(Math.max(0, Number(e.target.value)))}
+              className={`${inputClass} font-mono tabular-nums`}
+            />
           </div>
           <div className="sm:col-span-4">
-            <label className="block text-xs font-semibold text-gray-700 mb-1">{t('labelAbout')}</label>
-            <textarea rows={3} value={d.formAbout} onChange={(e) => d.setFormAbout(e.target.value)} className="min-h-11 w-full px-3 py-2.5 text-sm rounded-xl border border-gray-300 focus:ring-2 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:outline-none" />
+            <label htmlFor="inst-about" className="mb-1 block text-xs font-semibold text-gray-text">
+              {t('labelAbout')}
+            </label>
+            <textarea
+              id="inst-about"
+              rows={3}
+              value={d.formAbout}
+              onChange={(e) => d.setFormAbout(e.target.value)}
+              className={inputClass}
+            />
           </div>
         </div>
-      </div>
+      </fieldset>
 
-      <div className="pt-4 border-t border-gray-200 flex items-center justify-end gap-3">
-        <button type="button" disabled={saving} onClick={onCancel} className="min-h-11 rounded-xl border border-gray-300 px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal-dark">
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 pt-4">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={onCancel}
+          className="min-h-11 rounded-xl border border-gray-300 px-4 py-2.5 text-xs font-semibold text-gray-text hover:bg-gray-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal-dark disabled:opacity-50"
+        >
           {t('cancel')}
         </button>
         <Button type="submit" disabled={saving} variant="primary" size="md" className="inline-flex items-center gap-1.5 font-semibold">
-          <Save aria-hidden="true" className="w-4 h-4" />
+          <Save aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span>{saving ? tSave('saving') : t('saveInstituteProfile')}</span>
         </Button>
       </div>
