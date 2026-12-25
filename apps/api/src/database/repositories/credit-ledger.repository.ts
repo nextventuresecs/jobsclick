@@ -262,6 +262,27 @@ export class CreditLedgerRepository {
           message: 'This job is already featured.',
         });
       }
+      if (error.message.includes('JOB_NOT_ACTIVE')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'JOB_NOT_ACTIVE',
+          message: 'Only active jobs can be promoted.',
+        });
+      }
+      if (error.message.includes('JOB_EXPIRED')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'JOB_EXPIRED',
+          message: 'Expired jobs cannot be promoted.',
+        });
+      }
+      if (error.message.includes('INVALID_DURATION')) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INVALID_DURATION',
+          message: 'Promotion duration must be 7, 14, or 30 days.',
+        });
+      }
       if (error.message.includes('FORBIDDEN_PROMOTION')) {
         throw new ForbiddenException({
           statusCode: 403,
@@ -384,23 +405,29 @@ export class CreditLedgerRepository {
     amountToDeduct: number,
     reason: string,
     actorId?: string,
-  ): Promise<{ success: boolean; remainingBalance: number; row: CreditLedgerRow }> {
+    idempotencyKey?: string,
+  ): Promise<{ success: boolean; remainingBalance: number; row: CreditLedgerRow; alreadyApplied?: boolean }> {
     if (amountToDeduct <= 0) {
       throw new BadRequestException('Deduction amount must be strictly positive');
     }
 
     const effectiveActor = actorId ?? userId;
+    const rpcArgs: Record<string, unknown> = {
+      p_user_id: userId,
+      p_amount: amountToDeduct,
+      p_reason: reason,
+      p_actor_id: effectiveActor,
+    };
+    if (idempotencyKey !== undefined) {
+      rpcArgs['p_idempotency_key'] = idempotencyKey;
+    }
+
     const { data, error } = await (this.supabase.rpc as unknown as (
       fn: string,
       args: Record<string, unknown>,
     ) => Promise<{ data: unknown; error: { message: string } | null }>)(
       'rpc_deduct_credits',
-      {
-        p_user_id: userId,
-        p_amount: amountToDeduct,
-        p_reason: reason,
-        p_actor_id: effectiveActor,
-      },
+      rpcArgs,
     );
 
     if (error) {
@@ -416,6 +443,7 @@ export class CreditLedgerRepository {
 
     const res = data as {
       success: boolean;
+      already_applied?: boolean;
       remaining_balance: number;
       entry_id: string;
     };
@@ -431,6 +459,7 @@ export class CreditLedgerRepository {
 
     return {
       success: res.success,
+      alreadyApplied: res.already_applied,
       remainingBalance: Number(res.remaining_balance),
       row,
     };

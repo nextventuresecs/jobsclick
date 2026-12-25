@@ -196,4 +196,64 @@ describe('QA v2 Fixes (TDD)', () => {
       expect(walletService.unlockCandidateContact).not.toHaveBeenCalled();
     });
   });
+
+  describe('Claim 4: JobsService.promoteJob reads price from credit_action_costs.feature_job', () => {
+    it('charges DB feature_job cost (15) instead of hardcoded 50/90/160', async () => {
+      const { JobsService } = await import('../src/jobs/jobs.service.js');
+      const jobRow = {
+        id: 'job-1',
+        public_slug: 'slug-1',
+        employer_id: 'emp-1',
+        title: 'Test Job',
+        description: 'Desc',
+        category: 'white',
+        employment_type: 'Full-time',
+        experience_level: 'Fresher',
+        min_pay: 10000,
+        max_pay: 20000,
+        city: 'Indore',
+        district: 'Indore',
+        state: 'Madhya Pradesh',
+        openings: 1,
+        skills: [],
+        is_active: true,
+        is_featured: true,
+        featured_until: '2027-01-01T00:00:00.000Z',
+        source: 'direct',
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      };
+      const jobRepo = {
+        promoteJobAtomically: vi.fn().mockResolvedValue({
+          job: jobRow,
+          cost: 15,
+          remainingBalance: 35,
+          featuredUntil: '2027-01-01T00:00:00.000Z',
+        }),
+      };
+      const walletService = {
+        getActionCost: vi.fn().mockResolvedValue(15),
+      };
+      const svc = new JobsService(
+        jobRepo as never,
+        {} as never,
+        {} as never,
+        walletService as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+      const res = await svc.promoteJob('emp-1', 'job-1', { durationDays: 14 }, 'employer');
+      expect(walletService.getActionCost).toHaveBeenCalledWith('feature_job');
+      expect(jobRepo.promoteJobAtomically).toHaveBeenCalledWith({
+        userId: 'emp-1',
+        jobId: 'job-1',
+        durationDays: 14,
+        cost: 15,
+        userRole: 'employer',
+      });
+      expect(res.cost).toBe(15);
+    });
+  });
 });

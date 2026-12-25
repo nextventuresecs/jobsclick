@@ -445,6 +445,27 @@ export class JobRepository {
               message: 'This job is already featured.',
             });
           }
+          if (error.message.includes('JOB_NOT_ACTIVE')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'JOB_NOT_ACTIVE',
+              message: 'Only active jobs can be promoted.',
+            });
+          }
+          if (error.message.includes('JOB_EXPIRED')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'JOB_EXPIRED',
+              message: 'Expired jobs cannot be promoted.',
+            });
+          }
+          if (error.message.includes('INVALID_DURATION')) {
+            throw new BadRequestException({
+              statusCode: 400,
+              code: 'INVALID_DURATION',
+              message: 'Promotion duration must be 7, 14, or 30 days.',
+            });
+          }
           if (error.message.includes('INSUFFICIENT_CREDITS')) {
             throw new BadRequestException({
               statusCode: 400,

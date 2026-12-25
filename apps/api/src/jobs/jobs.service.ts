@@ -11,7 +11,6 @@ import {
   PromoteJobInput,
   CreateJobAlertInput,
   JobAlertResponse,
-  FEATURED_PROMOTION_PRICING,
   generatePublicSlug,
 } from '@indian-job-portal/validation';
 import { JobRepository } from '../database/repositories/job.repository.js';
@@ -639,7 +638,7 @@ export class JobsService {
     input: PromoteJobInput,
     userRole?: string,
   ): Promise<{ success: boolean; job: JobRecord; cost: number; remainingBalance: number }> {
-    const cost = FEATURED_PROMOTION_PRICING[input.durationDays] || 50;
+    const cost = await this.walletService.getActionCost('feature_job');
 
     const result = await this.jobRepository.promoteJobAtomically({
       userId,
