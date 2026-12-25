@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import type { JobItem } from '../../../data/sampleJobs';
 import {
-  BadgeCheck,
   Banknote,
   Bookmark,
   Briefcase,
@@ -24,12 +23,7 @@ interface SeekerJobCardProps {
   readonly onToggleSave?: (jobId: string) => void;
 }
 
-const GENERIC_COMPANY_FALLBACKS = new Set([
-  'verified enterprise',
-  'verified msme enterprise',
-  'employer',
-  '',
-]);
+
 
 function getCategoryVisual(category: JobItem['category']) {
   switch (category) {
@@ -81,9 +75,7 @@ export function SeekerJobCard({
   const detailHref = `${jobsPath}/${encodeURIComponent(job.slug || job.id)}`;
 
   const { bg, Icon } = getCategoryVisual(job.category);
-  const hasRealCompany =
-    Boolean(job.companyName) &&
-    !GENERIC_COMPANY_FALLBACKS.has(job.companyName.trim().toLowerCase());
+
 
   const salaryText =
     job.salaryMin > 0 && job.salaryMax > 0
@@ -105,19 +97,19 @@ export function SeekerJobCard({
   ].filter(Boolean);
 
   return (
-    <article className="group relative rounded-2xl border border-gray-200 bg-white p-4 transition-all hover:border-gray-300 hover:shadow-sm sm:p-5">
+    <article className="group relative rounded-2xl border border-gray-200 bg-white p-3 transition-all hover:border-gray-300 hover:shadow-sm sm:px-4">
       <div className="flex items-start gap-3.5">
         {/* Category / Logo Tile */}
         <div
           aria-hidden="true"
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${bg}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${bg}`}
         >
           <Icon className="h-6 w-6" />
         </div>
 
         {/* Title & Company */}
         <div className="min-w-0 flex-1">
-          <h3 className="text-[16px] font-bold leading-snug text-[#111827] sm:text-[17px]">
+          <h3 className="break-words text-[16px] font-bold leading-snug text-[#111827] sm:text-[17px]">
             <Link
               href={detailHref}
               className="rounded after:absolute after:inset-0 after:rounded-2xl hover:text-[#C2410C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
@@ -128,12 +120,7 @@ export function SeekerJobCard({
 
           <div className="mt-0.5 flex items-center gap-1.5 text-sm text-gray-600">
             <span className="truncate font-medium">{job.companyName}</span>
-            {hasRealCompany && (
-              <BadgeCheck
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-blue-600"
-              />
-            )}
+
           </div>
         </div>
 
@@ -160,7 +147,7 @@ export function SeekerJobCard({
       </div>
 
       {/* Metadata Row */}
-      <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-gray-600 sm:text-sm">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-gray-600 sm:text-sm">
         <span className="inline-flex items-center gap-1.5">
           <MapPin className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
           <span>{job.district || job.location}</span>
@@ -176,7 +163,7 @@ export function SeekerJobCard({
       </div>
 
       {/* Calm Neutral Tags + Posted Time */}
-      <div className="mt-3.5 flex items-center justify-between gap-3">
+      <div className="mt-2 flex items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {primaryTags.slice(0, 3).map((tag) => (
             <span
@@ -188,6 +175,7 @@ export function SeekerJobCard({
           ))}
         </div>
 
+        <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:gap-4">
         {postedText && (
           <time
             dateTime={job.postedDate}
@@ -196,6 +184,8 @@ export function SeekerJobCard({
             {postedText}
           </time>
         )}
+          <span aria-hidden="true" className="text-xs font-semibold text-[#C2410C] group-hover:underline">{t('viewJobLink')} →</span>
+        </div>
       </div>
     </article>
   );

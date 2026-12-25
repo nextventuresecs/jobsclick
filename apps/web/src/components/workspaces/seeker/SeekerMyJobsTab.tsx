@@ -23,6 +23,7 @@ import {
 export type MyJobsSubTab = 'applied' | 'saved' | 'interviews';
 
 interface SeekerMyJobsTabProps {
+  readonly onMessage?: (id:string)=>void;
   readonly activeSubTab: MyJobsSubTab;
   readonly onSelectSubTab: (tab: MyJobsSubTab) => void;
   readonly applications: readonly ApplicationData[];
@@ -37,7 +38,7 @@ interface SeekerMyJobsTabProps {
 }
 
 export function SeekerMyJobsTab({
-  activeSubTab,
+  activeSubTab, onMessage,
   onSelectSubTab,
   applications,
   jobs,
@@ -89,7 +90,7 @@ export function SeekerMyJobsTab({
       );
     }
     if (items.length === 0) return emptyContent;
-    return <SeekerApplicationsList myApplications={items} />;
+    return <SeekerApplicationsList myApplications={items} onMessage={onMessage} />;
   };
   const resolveSavedEntry = (slug: string): SavedJobEntry => {
     const resolved = savedJobStates?.[slug];

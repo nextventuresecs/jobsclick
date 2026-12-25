@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import type { SeekerFormData } from './seekerFormTypes';
 import type { SeekerProfileData } from '../../../data/sampleWorkspaces';
 import { StateDistrictPicker } from '../../common/StateDistrictPicker';
+import { ProfileImageUploadField } from './ProfileImageUploadField';
+import { PremiumDateField, PremiumSelect } from './PremiumFieldControls';
 
 interface SeekerDemographicsFieldsProps {
   formData: SeekerFormData;
@@ -14,15 +16,40 @@ interface SeekerDemographicsFieldsProps {
 export function SeekerDemographicsFields({ formData, updateField }: SeekerDemographicsFieldsProps) {
   const t = useTranslations('SeekerWorkspace');
   const id = useId();
+  const inputClass =
+    'min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-xs transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20';
+  const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-700';
 
   return (
-    <div className="space-y-4">
-      <h4 className="border-b border-gray-light pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
-        {t('secPersonalInfo')}
-      </h4>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div className="space-y-6">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h4 className="text-sm font-semibold tracking-tight text-slate-900">
+          {t('secPersonalInfo')}
+        </h4>
+      </div>
+
+      <div className="grid min-w-0 grid-cols-1 gap-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+        <ProfileImageUploadField
+          label={t('profilePhotoLabel')}
+          hint={t('mediaPhotoHint')}
+          kind="photo"
+          shape="circle"
+          value={formData.formPhotoUrl}
+          onChange={(url) => updateField('formPhotoUrl', url)}
+        />
+        <ProfileImageUploadField
+          label={t('coverImageLabel')}
+          hint={t('mediaCoverHint')}
+          kind="cover"
+          shape="banner"
+          value={formData.formCoverUrl}
+          onChange={(url) => updateField('formCoverUrl', url)}
+        />
+      </div>
+
+      <div className="grid min-w-0 grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
         <div>
-          <label htmlFor={`${id}-formName`} className="block text-base font-semibold text-gray-700 mb-1">
+          <label htmlFor={`${id}-formName`} className={labelClass}>
             {t('labelFullName')} <span className="text-red-500">*</span>
           </label>
           <input
@@ -31,56 +58,47 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
             type="text"
             value={formData.formName}
             onChange={(e) => updateField('formName', e.target.value)}
-            className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+            className={inputClass}
             minLength={2}
             required
           />
         </div>
 
-        <div>
-          <label htmlFor={`${id}-formGender`} className="block text-base font-semibold text-gray-700 mb-1">{t('labelGender')}</label>
-          <select
-            id={`${id}-formGender`}
-            value={formData.formGender}
-            onChange={(e) => updateField('formGender', e.target.value as SeekerProfileData['gender'])}
-            className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 bg-white"
-          >
-            <option value="">{t('chooseGender')}</option>
-            <option value="Male">{t('genderMale')}</option>
-            <option value="Female">{t('genderFemale')}</option>
-            <option value="Other">{t('genderOther')}</option>
-          </select>
-        </div>
+        <PremiumSelect
+          id={`${id}-formGender`}
+          label={t('labelGender')}
+          value={formData.formGender}
+          placeholder={t('chooseGender')}
+          onChange={(val) => updateField('formGender', val as SeekerProfileData['gender'])}
+          options={[
+            { value: 'Male', label: t('genderMale') },
+            { value: 'Female', label: t('genderFemale') },
+            { value: 'Other', label: t('genderOther') },
+          ]}
+        />
 
-        <div>
-          <label htmlFor={`${id}-formDob`} className="block text-base font-semibold text-gray-700 mb-1">{t('labelDob')}</label>
-          <input
-            id={`${id}-formDob`}
-            autoComplete="bday"
-            type="date"
-            value={formData.formDob}
-            onChange={(e) => updateField('formDob', e.target.value)}
-            className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
-          />
-        </div>
+        <PremiumDateField
+          id={`${id}-formDob`}
+          label={t('labelDob')}
+          type="date"
+          autoComplete="bday"
+          value={formData.formDob}
+          onChange={(val) => updateField('formDob', val)}
+        />
 
-        <div>
-          <label htmlFor={`${id}-formSeekerType`} className="block text-base font-semibold text-gray-700 mb-1">{t('labelCandidateType')}</label>
-          <select
-            id={`${id}-formSeekerType`}
-            value={formData.formSeekerType}
-            onChange={(e) => updateField('formSeekerType', e.target.value as SeekerProfileData['seekerType'])}
-            className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 bg-white"
-          >
-            <option value="student">{t('typeStudent')}</option>
-            <option value="individual">{t('typeIndividual')}</option>
-          </select>
-        </div>
+        <PremiumSelect
+          id={`${id}-formSeekerType`}
+          label={t('labelCandidateType')}
+          value={formData.formSeekerType}
+          onChange={(val) => updateField('formSeekerType', val as SeekerProfileData['seekerType'])}
+          options={[
+            { value: 'student', label: t('typeStudent') },
+            { value: 'individual', label: t('typeIndividual') },
+          ]}
+        />
 
-
-
-        <div>
-          <label htmlFor={`${id}-formCity`} className="block text-base font-semibold text-gray-700 mb-1">
+        <div className="sm:col-span-2">
+          <label htmlFor={`${id}-formCity`} className={labelClass}>
             {t('labelCity')} <span className="text-red-500">*</span>
           </label>
           <input
@@ -89,13 +107,13 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
             type="text"
             value={formData.formCity}
             onChange={(e) => updateField('formCity', e.target.value)}
-            className="min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+            className={inputClass}
             minLength={2}
             required
           />
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-2">
           <StateDistrictPicker
             stateCode={formData.formStateCode}
             districtId={formData.formDistrictId}

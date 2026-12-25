@@ -1,5 +1,6 @@
 'use client';
 
+import { legacyBookmarks, loadBookmarks, writeBookmark } from './bookmarkSync';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../../context/AppContext';
@@ -18,7 +19,6 @@ import {
 } from './seekerApi';
 import { useSeekerProfileFormState } from './useSeekerProfileFormState';
 import type { SeekerFormData } from './seekerFormTypes';
-import type { SeekerNavTab } from './SeekerShell';
 import {
   fetchPublicJobBySlug,
   rankJobsForFeed,
@@ -66,7 +66,6 @@ function getSavedJobsStorageKey(userId: string): string {
 export function useSeekerWorkspace() {
   const t = useTranslations('SeekerWorkspace');
   const { user, addToast } = useApp();
-  const [activeTab, setActiveTab] = useState<SeekerNavTab>('home');
   const [feedFilter, setFeedFilter] = useState<JobFeedFilter>('for-you');
 
   const [profile, setProfile] = useState<SeekerProfileData>(defaultEmptySeekerProfile);
@@ -145,54 +144,80 @@ export function useSeekerWorkspace() {
     'http://localhost:3001';
   const userId = user?.id || '';
 
-  // Load locally saved job bookmarks per user
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(getSavedJobsStorageKey(userId));
-      if (!raw) {
-        setSavedJobIds([]);
-        return;
-      }
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        setSavedJobIds(parsed.filter((item): item is string => typeof item === 'string'));
-      }
-    } catch {
-      setSavedJobIds([]);
-    }
-  }, [userId]);
 
-  const toggleSaveJob = useCallback(
-    (jobId: string) => {
-      // Invalidate any in-flight detail fetch for this slug across unsave/re-save cycles
-      savedJobRequestSeqRef.current.set(
-        jobId,
-        (savedJobRequestSeqRef.current.get(jobId) ?? 0) + 1
-      );
-      setSavedJobIds((prev) => {
-        const isRemoving = prev.includes(jobId);
-        const next = isRemoving
-          ? prev.filter((id) => id !== jobId)
-          : [...prev, jobId];
-        savedJobIdsRef.current = next;
-        if (isRemoving) {
-          setSavedJobStates((prevStates) => {
-            if (!(jobId in prevStates)) return prevStates;
-            const nextStates = { ...prevStates };
-            delete nextStates[jobId];
-            return nextStates;
-          });
+  const [syncError, setSyncError] = useState(false);
+  const syncQueue = useRef(Promise.resolve());
+  const pending = useRef(new Map<string, {save:boolean}>());
+  const syncGeneration = useRef(0);
+  const syncController = useRef<AbortController | null>(null);
+  const publishBookmarks = useCallback((ids: readonly string[]) => {
+    const set = new Set(ids);
+    for (const [slug, {save:saved}] of pending.current) {
+      if (saved) set.add(slug);
+      else set.delete(slug);
+    }
+    const next = [...set];
+    savedJobIdsRef.current = next;
+    setSavedJobIds(next);
+    setSavedJobStates(old => Object.fromEntries(Object.entries(old).filter(([slug]) => set.has(slug))));
+  }, []);
+
+  const reloadBookmarks = useCallback(() => {
+    if (!userId) return;
+    const generation = ++syncGeneration.current;
+    syncController.current?.abort();
+    const controller = new AbortController();
+    syncController.current = controller;
+    syncQueue.current = syncQueue.current.then(async () => {
+      if (controller.signal.aborted) return;
+      try {
+        const ids = await loadBookmarks(getSavedJobsStorageKey(userId), controller.signal);
+        if (generation === syncGeneration.current) {
+          publishBookmarks(ids);
+          setSyncError(false);
         }
-        try {
-          window.localStorage.setItem(getSavedJobsStorageKey(userId), JSON.stringify(next));
-        } catch {
-          // ignore storage quota errors
+      } catch {
+        if (!controller.signal.aborted) setSyncError(true);
+      }
+    });
+  }, [publishBookmarks, userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    publishBookmarks(legacyBookmarks(getSavedJobsStorageKey(userId)));
+    reloadBookmarks();
+    window.addEventListener?.('focus', reloadBookmarks);
+    return () => {
+      syncController.current?.abort();
+      window.removeEventListener?.('focus', reloadBookmarks);
+    };
+  }, [userId, reloadBookmarks, publishBookmarks]);
+
+  const toggleSaveJob = useCallback((slug: string) => {
+    if (!userId) return;
+    const save = !savedJobIdsRef.current.includes(slug);
+    const seq = (savedJobRequestSeqRef.current.get(slug) ?? 0) + 1;
+    savedJobRequestSeqRef.current.set(slug, seq);
+    const change={save};
+    pending.current.set(slug, change);
+    publishBookmarks(savedJobIdsRef.current);
+    syncQueue.current = syncQueue.current.then(async () => {
+      try {
+        await writeBookmark(slug, save);
+      } catch {
+        if (pending.current.get(slug) === change) {
+          const previous = new Set(savedJobIdsRef.current);
+          if (save) previous.delete(slug);
+          else previous.add(slug);
+          pending.current.delete(slug);
+          publishBookmarks([...previous]);
+          setSyncError(true);
         }
-        return next;
-      });
-    },
-    [userId]
-  );
+      } finally {
+        if (pending.current.get(slug) === change) pending.current.delete(slug);
+      }
+    });
+  }, [userId, publishBookmarks]);
 
   const resolveSavedJob = useCallback(
     async (slug: string) => {
@@ -416,7 +441,7 @@ export function useSeekerWorkspace() {
     [loadJobs]
   );
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: Pick<React.FormEvent, 'preventDefault'>) => {
     e.preventDefault();
 
     const skillsArray = formData.formSkillsInput.split(',').map((s) => s.trim()).filter(Boolean);
@@ -425,8 +450,10 @@ export function useSeekerWorkspace() {
 
     const validationResult = jobSeekerProfileSchema.safeParse({
       fullName: formData.formName,
+      photoUrl: formData.formPhotoUrl || '',
+      coverUrl: formData.formCoverUrl || '',
       seekerType: formData.formSeekerType,
-      gender: formData.formGender,
+      gender: formData.formGender || undefined,
       dob: formData.formDob,
       city: formData.formCity,
       district: formData.formDistrict,
@@ -439,9 +466,12 @@ export function useSeekerWorkspace() {
       graduationYear: formData.formGraduationYear,
       experienceYears: Number(formData.formExperienceYears),
       currentRole: formData.formCurrentRole,
+      experiences: formData.formExperiences,
+      educations: formData.formEducations,
+      certifications: formData.formCertifications,
       skills: skillsArray,
       languages: languagesArray,
-      preferredCategories: profile.preferredCategories,
+      preferredCategories: formData.formCategories ?? profile.preferredCategories,
       preferredLocations: locationsArray,
       willingToRelocate: formData.formWillingToRelocate,
       bio: formData.formBio,
@@ -472,6 +502,9 @@ export function useSeekerWorkspace() {
       setProfile((prev) => ({
         ...prev,
         name: formData.formName,
+        avatar: formData.formPhotoUrl || undefined,
+        coverUrl: formData.formCoverUrl || undefined,
+        preferredCategories: validationResult.data.preferredCategories,
         seekerType: formData.formSeekerType,
         gender: formData.formGender,
         dob: formData.formDob,
@@ -487,9 +520,12 @@ export function useSeekerWorkspace() {
         graduationYear: formData.formGraduationYear,
         experienceYears: Number(formData.formExperienceYears),
         currentRole: formData.formCurrentRole,
-        skills: skillsArray.length > 0 ? skillsArray : prev.skills,
-        languages: languagesArray.length > 0 ? languagesArray : prev.languages,
-        preferredLocations: locationsArray.length > 0 ? locationsArray : prev.preferredLocations,
+        experiences: formData.formExperiences,
+        educations: formData.formEducations,
+        certifications: formData.formCertifications,
+        skills: skillsArray,
+        languages: languagesArray,
+        preferredLocations: locationsArray,
         willingToRelocate: formData.formWillingToRelocate,
         bio: formData.formBio,
         aadhaarLastFour: formData.formAadhaarLastFour,
@@ -549,8 +585,6 @@ export function useSeekerWorkspace() {
   };
 
   return {
-    activeTab,
-    setActiveTab,
     feedFilter,
     handleSelectFeedFilter,
     profile,
@@ -559,6 +593,8 @@ export function useSeekerWorkspace() {
     myApplications: applications,
     recommendedJobs,
     savedJobIds,
+    syncError,
+    reloadBookmarks,
     savedJobStates,
     toggleSaveJob,
     retrySavedJob: resolveSavedJob,

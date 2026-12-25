@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import type { SeekerMediaKind } from '@indian-job-portal/validation';
 import type { SeekerProfileData, ApplicationData } from '../../../data/sampleWorkspaces';
 
 interface ApiCandidateAppRow {
@@ -41,6 +42,7 @@ export async function fetchSeekerProfile(
       id: data.id,
       name: data.fullName,
       avatar: data.photoUrl || undefined,
+      coverUrl: data.coverUrl || undefined,
       seekerType: data.seekerType,
       gender: data.gender ?? '',
       dob: data.dob,
@@ -56,6 +58,9 @@ export async function fetchSeekerProfile(
       graduationYear: data.graduationYear,
       experienceYears: data.experienceYears ?? 0,
       currentRole: data.currentRole,
+      experiences: Array.isArray(data.experiences) ? data.experiences : [],
+      educations: Array.isArray(data.educations) ? data.educations : [],
+      certifications: Array.isArray(data.certifications) ? data.certifications : [],
       skills: data.skills && data.skills.length > 0 ? data.skills : undefined,
       languages: data.languages && data.languages.length > 0 ? data.languages : undefined,
       preferredCategories: data.preferredCategories || [],
@@ -159,6 +164,24 @@ export async function requestSeekerPdfUrl(): Promise<string> {
     return result.downloadUrl;
   }
   throw new Error('RESUME_PENDING');
+}
+
+export async function uploadSeekerMediaApi(
+  file: File,
+  kind: SeekerMediaKind,
+): Promise<{ url: string; path: string; kind: SeekerMediaKind }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(`/api/profiles/seeker/me/media?kind=${encodeURIComponent(kind)}`, {
+    method: 'POST',
+    credentials: 'include',
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(typeof err?.code === 'string' ? err.code : 'MEDIA_UPLOAD_FAILED');
+  }
+  return res.json();
 }
 
 export async function downloadSeekerPdfApi(candidateName?: string): Promise<void> {

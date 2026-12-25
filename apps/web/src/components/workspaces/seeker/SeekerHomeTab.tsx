@@ -29,7 +29,7 @@ interface SeekerHomeTabProps {
   readonly onRetryJobs: () => void;
   readonly profileError: boolean;
   readonly onRetryProfile: () => void;
-  readonly onOpenProfile: () => void;
+  readonly onOpenProfile: (step?: 0 | 1 | 2) => void;
   readonly onOpenActivity: (section: 'applied' | 'saved' | 'interviews') => void;
   readonly isSponsored?: boolean;
   readonly sponsoredByInstitution?: string | null;
@@ -71,7 +71,7 @@ export function SeekerHomeTab({
     : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Top Hero Search Banner */}
       <SeekerHeroSearchBanner fullName={profile.name} defaultCity={profile.city} />
 
@@ -125,7 +125,7 @@ export function SeekerHomeTab({
       {/* Main Two-Column Prototype Layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
         {/* Left: Recommended Jobs Feed */}
-        <section aria-labelledby="seeker-rec-heading" className="min-w-0 space-y-4">
+        <section aria-labelledby="seeker-rec-heading" className="min-w-0 space-y-2">
           <div className="flex items-center justify-between gap-3">
             <h2
               id="seeker-rec-heading"
@@ -231,8 +231,8 @@ export function SeekerHomeTab({
           )}
         </section>
 
-        {/* Right: Desktop Profile Strength & My Activity Rail */}
-        <div className="hidden lg:block">
+        {/* Right: Profile Strength & My Activity Rail */}
+        <div className="min-w-0">
           <SeekerHomeSidebar
             profile={profile}
             applicationsCount={applications.length}
