@@ -3,6 +3,9 @@ import type {
   ApplicationStatus,
   CorporateTieUp,
   PlacementApplication,
+  SeekerExperience,
+  SeekerEducation,
+  SeekerCertification,
 } from '@indian-job-portal/validation';
 
 export type CorporateTieUpData = CorporateTieUp;
@@ -14,6 +17,7 @@ export interface SeekerProfileData {
   readonly phone: string; // Stored securely; masked for employers
   readonly email: string; // Stored securely; masked for employers
   readonly avatar?: string;
+  readonly coverUrl?: string;
   readonly seekerType: 'student' | 'individual';
   readonly gender: '' | 'Male' | 'Female' | 'Other';
   readonly dob: string;
@@ -29,6 +33,9 @@ export interface SeekerProfileData {
   readonly graduationYear: string;
   readonly experienceYears: number;
   readonly currentRole?: string;
+  readonly experiences?: readonly SeekerExperience[];
+  readonly educations?: readonly SeekerEducation[];
+  readonly certifications?: readonly SeekerCertification[];
   readonly skills: readonly string[];
   readonly languages: readonly string[];
   readonly preferredCategories: readonly JobCategory[];

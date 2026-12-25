@@ -115,7 +115,11 @@ vi.mock('react', async () => {
       runtime.pendingEffects.push({ idx, fn });
     }
   };
-  const useCallback = <T extends (...args: never[]) => unknown>(fn: T) => fn;
+  const useCallback = <T extends (...args: never[]) => unknown>(fn: T, deps: readonly unknown[]) => {
+    const ref = useRef({ fn, deps }) as { current: { fn: T; deps: readonly unknown[] } };
+    if (depsChanged(ref.current.deps, deps)) ref.current = { fn, deps };
+    return ref.current.fn;
+  };
   return {
     ...actual,
     default: {
@@ -256,6 +260,53 @@ describe('PR #214 remaining merge blockers (behavioral TDD)', () => {
       configurable: true,
       writable: true,
     });
+  });
+
+  it('saves a profile with no optional gender without submitting an empty enum', async () => {
+    let saved: unknown;
+    global.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).includes('/profiles/seeker/me')) {
+        if (init?.method === 'PUT') {
+          saved = JSON.parse(String(init.body));
+          return makeResponse({ completenessScore: 70 });
+        }
+        return makeResponse({
+          fullName: 'Test Seeker',
+          city: 'Indore',
+          seekerType: 'student',
+          skills: ['Wiring'],
+          preferredCategories: ['white'],
+          dpdpConsentGiven: true,
+        });
+      }
+      return makeResponse(String(url).includes('applications') ? [] : { jobs: [] });
+    }) as typeof fetch;
+    renderHook();
+    await flushMicrotasks();
+    renderHook().setIsEditing(true);
+    renderHook().updateField('formCategories', ['manufacturing']);
+    await renderHook().handleSaveProfile({ preventDefault: vi.fn() });
+    expect(saved).toMatchObject({ fullName: 'Test Seeker', preferredCategories: ['manufacturing'] });
+    expect(renderHook().profile.preferredCategories).toEqual(['manufacturing']);
+    expect(saved).not.toHaveProperty('gender');
+  });
+
+  it('hydrates server bookmarks and rolls back failed writes', async () => {
+    global.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith('/workspace/saved')) return makeResponse(['remote']);
+      if (init?.method === 'DELETE') return makeResponse({}, 503);
+      return makeResponse({jobs: []});
+    }) as typeof fetch;
+    renderHook();
+    await flushMicrotasks(20);
+    const first=renderHook();
+    expect(first.savedJobIds).toEqual(['remote']);
+    first.toggleSaveJob('remote');
+    expect(renderHook().savedJobIds).toEqual([]);
+    await flushMicrotasks(20);
+    const last=renderHook();
+    expect(last.savedJobIds).toEqual(['remote']);
+    expect(last.syncError).toBe(true);
   });
 
   it('1a. blocks entering profile editor while profile is loading or errored, and allows it once loaded or confirmed missing', async () => {

@@ -71,6 +71,14 @@ export function middleware(req: NextRequest) {
   // 2. Enforce authentication gate on protected routes (strip locale prefix first)
   const localeMatch = pathname.match(/^\/(?:hi|en)(\/.*)?$/);
   const canonicalPathname = (localeMatch ? (localeMatch[1] || '/') : pathname).replace(/\/+$/, '') || '/';
+
+  // Block design preview fixture route outside local development
+  if (canonicalPathname === '/profile-design-preview' || canonicalPathname.startsWith('/profile-design-preview/')) {
+    if (isStrictEnv() || isProduction()) {
+      return applySecurityHeaders(new NextResponse(null, { status: 404 }));
+    }
+  }
+
   const isProtected = PROTECTED_PATH_PREFIXES.some(
     (prefix) => canonicalPathname === prefix || canonicalPathname.startsWith(`${prefix}/`)
   );
@@ -87,7 +95,8 @@ export function middleware(req: NextRequest) {
   const isInstitutionSignIn = canonicalPathname === '/workspace'
     && req.nextUrl.searchParams.get('signIn') === 'institution';
   if (isProtected && !hasValidFormat && !isInstitutionSignIn) {
-    const loginRedirectUrl = new URL('/', req.url);
+    const redirectBase = pathname === '/hi' || pathname.startsWith('/hi/') ? '/hi' : '/';
+    const loginRedirectUrl = new URL(redirectBase, req.url);
     loginRedirectUrl.searchParams.set('authRequired', '1');
     return applySecurityHeaders(NextResponse.redirect(loginRedirectUrl));
   }

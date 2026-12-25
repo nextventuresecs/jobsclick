@@ -4,8 +4,10 @@ import { NextIntlClientProvider } from 'next-intl';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Navbar } from '../src/components/layout/Navbar';
 import { LanguageSwitcher } from '../src/components/language-switcher';
+import { SeekerShell } from '../src/components/workspaces/seeker/SeekerShell';
 import WorkspaceLayout from '../src/app/workspace/layout';
 import WorkspaceSettingsPage from '../src/app/workspace/settings/page';
+import { WorkspaceShell } from '../src/components/workspaces/WorkspaceShell';
 import { WorkspaceSections } from '../src/components/workspaces/WorkspaceSections';
 import { User } from 'lucide-react';
 import en from '../messages/en.json';
@@ -20,7 +22,7 @@ const app = vi.hoisted(() => ({
 
 vi.mock('../src/context/AppContext', () => ({ useApp: () => app }));
 vi.mock('react', async (importOriginal) => ({
-  ...await importOriginal<typeof React>(),
+  ...(await importOriginal<typeof React>()),
   useTransition: () => [false, (callback: () => void) => callback()],
 }));
 const navigation = vi.hoisted(() => ({ path: '/', push: vi.fn(), refresh: vi.fn() }));
@@ -29,10 +31,18 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: navigation.push, refresh: navigation.refresh }),
 }));
 
+function getText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(getText).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return getText(node.props.children);
+  return '';
+}
+
 function findAction(node: React.ReactNode, label: string): (() => Promise<void>) | undefined {
   for (const child of React.Children.toArray(node)) {
-    if (!React.isValidElement<{ children?: React.ReactNode; onClick?: () => Promise<void> }>(child)) continue;
-    if (child.type === 'button' && child.props.children === label) return child.props.onClick;
+    if (!React.isValidElement<{ children?: React.ReactNode; onClick?: () => Promise<void> }>(child))
+      continue;
+    if (child.type === 'button' && getText(child.props.children).trim() === label) return child.props.onClick;
     const nested = findAction(child.props.children, label);
     if (nested) return nested;
   }
@@ -46,32 +56,94 @@ describe('AUTH-06 navigation', () => {
     vi.clearAllMocks();
   });
 
-  it.each([
-    ['jobseeker', 'jobseeker'], ['employer', 'employer'], ['institution', 'institution'],
-    ['msme_dept', 'msmeDept'], ['platform_admin', 'admin'],
-  ] as const)('shows workspace navigation, account controls and support for %s', (role, roleLabel) => {
-    const originalRole = app.currentUserRole;
-    app.currentUserRole = role;
-    navigation.path = '/hi/workspace';
+  it.each(['en', 'hi'])('renders one seeker header with account access in %s', (locale) => {
+    app.currentUserRole = 'jobseeker';
+    navigation.path = locale === 'hi' ? '/hi/workspace' : '/workspace';
+    const messages = locale === 'hi' ? hi : en;
     try {
-      const markup = renderToStaticMarkup(
-        <NextIntlClientProvider locale="hi" messages={hi} timeZone="UTC">
-          <WorkspaceLayout><p>Workspace content</p></WorkspaceLayout>
+      const html = renderToStaticMarkup(
+        <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+          <WorkspaceLayout>
+            <SeekerShell activeTab="home" onSelectTab={() => {}}>
+              <p>Feed</p>
+            </SeekerShell>
+          </WorkspaceLayout>
         </NextIntlClientProvider>,
       );
-      expect(markup).toContain('href="#workspace-main"');
-      expect(markup).toContain('<main id="workspace-main"');
-      expect(markup).toMatch(/<a[^>]*(aria-current="page"[^>]*href="\/hi\/workspace"|href="\/hi\/workspace"[^>]*aria-current="page")/);
-      expect(markup).toContain(hi.Roles[roleLabel]);
-      expect(markup).toContain(hi.Navigation.signOutAll);
-      expect(markup).toContain('href="/hi/workspace/settings"');
-      expect(markup).toContain('<footer');
-      expect(markup).toContain('href="/hi/privacy"');
-      expect(markup).toContain('href="mailto:help@jobsclick.in"');
+      expect(html.match(/<header/g)).toHaveLength(1);
+      expect(html.match(/<main/g)).toHaveLength(1);
+      expect(html).toContain(messages.Navigation.signOutAll);
+      expect(html).toContain('href="' + navigation.path + '/settings"');
     } finally {
-      app.currentUserRole = originalRole;
+      app.currentUserRole = 'employer';
     }
   });
+
+  it.each(['employer', 'institution'])(
+    'avoids a second site header in the %s workspace',
+    (role) => {
+      app.currentUserRole = role;
+      navigation.path = '/hi/workspace';
+      const markup = renderToStaticMarkup(
+        <NextIntlClientProvider locale="hi" messages={hi} timeZone="UTC">
+          <WorkspaceLayout>
+            <WorkspaceShell
+              activeTab="overview"
+              onSelectTab={vi.fn()}
+              profile="profile"
+              notifications="notifications"
+              primary={[{ id: 'overview', label: hi.Navigation.myWorkspace, icon: User }]}
+              more={[{ id: 'profile', label: hi.SeekerWorkspace.navProfile }]}
+            >
+              <p>Workspace content</p>
+            </WorkspaceShell>
+          </WorkspaceLayout>
+        </NextIntlClientProvider>,
+      );
+      expect(markup.match(/<header/g)).toHaveLength(1);
+      expect(markup).toContain(hi.Navigation.signOutAll);
+      expect(markup).toContain('href="/hi/workspace/settings"');
+      expect(markup).toContain('aria-current="page"');
+      expect(markup).toContain('value="profile"');
+      expect(markup).toContain('href="#workspace-main"');
+      expect(markup).toContain('href="/hi/privacy"');
+      app.currentUserRole = 'employer';
+    },
+  );
+
+  it.each([
+    ['msme_dept', 'msmeDept'],
+    ['platform_admin', 'admin'],
+  ] as const)(
+    'shows workspace navigation, account controls and support for %s',
+    (role, roleLabel) => {
+      const originalRole = app.currentUserRole;
+      app.currentUserRole = role;
+      navigation.path = '/hi/workspace';
+      try {
+        const markup = renderToStaticMarkup(
+          <NextIntlClientProvider locale="hi" messages={hi} timeZone="UTC">
+            <WorkspaceLayout>
+              <p>Workspace content</p>
+            </WorkspaceLayout>
+          </NextIntlClientProvider>,
+        );
+        expect(markup).toContain('href="#workspace-main"');
+        expect(markup).toContain('<main id="workspace-main"');
+        expect(markup).toMatch(
+          /<a[^>]*(aria-current="page"[^>]*href="\/hi\/workspace"|href="\/hi\/workspace"[^>]*aria-current="page")/,
+        );
+        expect(markup).toContain(hi.Roles[roleLabel]);
+        expect(markup).toContain(hi.Navigation.signOutAll);
+        expect(markup).toContain('href="/hi/workspace/settings"');
+        expect(markup).toContain('<footer');
+        expect(markup).toContain('href="/hi/privacy"');
+        expect(markup).toContain('href="mailto:help@jobsclick.live"');
+      } finally {
+        app.currentUserRole = originalRole;
+      }
+    },
+  );
 
   it('offers localized language and privacy settings', () => {
     navigation.path = '/hi/workspace/settings';
@@ -91,7 +163,10 @@ describe('AUTH-06 navigation', () => {
         <WorkspaceSections
           activeSection="profile"
           onChange={vi.fn()}
-          sections={[{ id: 'overview', label: 'Overview', icon: User }, { id: 'profile', label: 'Profile', icon: User }]}
+          sections={[
+            { id: 'overview', label: 'Overview', icon: User },
+            { id: 'profile', label: 'Profile', icon: User },
+          ]}
         />
       </NextIntlClientProvider>,
     );
@@ -101,7 +176,9 @@ describe('AUTH-06 navigation', () => {
 
   it('keeps the job filters and fragment when changing to Hindi', async () => {
     navigation.path = '/jobs';
-    vi.stubGlobal('window', { location: { search: '?city=Pune&minPay=20000', hash: '#job-results' } });
+    vi.stubGlobal('window', {
+      location: { search: '?city=Pune&minPay=20000', hash: '#job-results' },
+    });
     vi.stubGlobal('document', { cookie: '' });
     let switchLanguage: (() => Promise<void>) | undefined;
     function CaptureSwitcher() {
@@ -122,26 +199,50 @@ describe('AUTH-06 navigation', () => {
   it.each([
     ['en', en, 'Sign out of all devices'],
     ['hi', hi, 'सभी डिवाइस से साइन आउट करें'],
-  ] as const)('renders an all-device option alongside current-device sign-out in %s', (locale, messages, label) => {
-    const markup = renderToStaticMarkup(
-      <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
-        <Navbar />
-      </NextIntlClientProvider>,
-    );
-    expect(markup).toContain(label);
-    expect(markup).toContain(messages.Navigation.signOut);
-    expect(markup).toContain('lang="en">EN</button>');
-    expect(markup).toContain('lang="hi">हिन्दी</button>');
-  });
+  ] as const)(
+    'renders an all-device option alongside current-device sign-out in %s',
+    (locale, messages, label) => {
+      const markup = renderToStaticMarkup(
+        <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+          <Navbar />
+        </NextIntlClientProvider>,
+      );
+      expect(markup).toContain(label);
+      expect(markup).toContain(messages.Navigation.signOut);
+      expect(markup).toContain(messages.Navigation.switchLanguageAria);
+      expect(markup).toContain(messages.Navigation.switchLanguageLabel);
+    },
+  );
 
   it('requires confirmation for all devices and leaves single-device sign-out available', async () => {
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
     vi.stubGlobal('window', { confirm });
     const actions: Record<string, () => Promise<void>> = {};
+    function findMenuProps(node: React.ReactNode): { onSignOut: () => Promise<void>; onSignOutAll: () => Promise<void> } | undefined {
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findMenuProps(child);
+          if (found) return found;
+        }
+        return undefined;
+      }
+      if (!React.isValidElement(node)) return undefined;
+      const props = node.props as { onSignOut?: () => Promise<void>; onSignOutAll?: () => Promise<void>; children?: React.ReactNode };
+      if (typeof props.onSignOut === 'function' && typeof props.onSignOutAll === 'function') {
+        return { onSignOut: props.onSignOut, onSignOutAll: props.onSignOutAll };
+      }
+      return findMenuProps(props.children);
+    }
     function CaptureNavbar() {
       const tree = Navbar({});
-      actions.current = findAction(tree, en.Navigation.signOut)!;
-      actions.all = findAction(tree, en.Navigation.signOutAll)!;
+      const menu = findMenuProps(tree);
+      if (menu) {
+        actions.current = menu.onSignOut;
+        actions.all = menu.onSignOutAll;
+      } else {
+        actions.current = findAction(tree, en.Navigation.signOut)!;
+        actions.all = findAction(tree, en.Navigation.signOutAll)!;
+      }
       return tree;
     }
     renderToStaticMarkup(

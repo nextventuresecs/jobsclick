@@ -6,6 +6,11 @@ describe('Wallet & Sponsorship i18n Parity (Hard Invariant #8a)', () => {
   const enPath = path.resolve(__dirname, '../messages/en.json');
   const hiPath = path.resolve(__dirname, '../messages/hi.json');
 
+  it('does not promise access to private candidate contact details', () => {
+    expect(en.wallet.subtitle).not.toMatch(/unlock candidate contacts/i);
+    expect(hi.wallet.subtitle).not.toContain('संपर्क देखने');
+  });
+
   const en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
   const hi = JSON.parse(fs.readFileSync(hiPath, 'utf8'));
 

@@ -41,9 +41,9 @@ describe('PR 3: Identity Leaks & Trust Badges Lockdown (P0/P1)', () => {
       expect(masked1).not.toContain('example.com');
       expect(masked1).not.toContain('rahul');
 
-      const masked2 = maskCandidateEmail('candidate@jobsclick.in');
+      const masked2 = maskCandidateEmail('candidate@jobsclick.live');
       expect(masked2).toBe('••••••@••••••');
-      expect(masked2).not.toContain('jobsclick.in');
+      expect(masked2).not.toContain('jobsclick.live');
 
       const maskedEmpty = maskCandidateEmail(null);
       expect(maskedEmpty).toBe('••••••@••••••');
@@ -113,7 +113,9 @@ describe('PR 3: Identity Leaks & Trust Badges Lockdown (P0/P1)', () => {
       // Ensure that providing last-4 does not equate to aadhaarVerified
       expect(unverifiedProfile.aadhaarVerified).toBe(false);
       expect(Boolean(unverifiedProfile.aadhaarLastFour)).toBe(true);
-      expect(unverifiedProfile.aadhaarVerified === Boolean(unverifiedProfile.aadhaarLastFour)).toBe(false);
+      expect(unverifiedProfile.aadhaarVerified === Boolean(unverifiedProfile.aadhaarLastFour)).toBe(
+        false,
+      );
     });
   });
 
