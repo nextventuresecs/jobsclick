@@ -26,6 +26,21 @@ import {
   Clock,
 } from 'lucide-react';
 
+function formatOwnershipLabel(value: string): string {
+  return value
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function formatLocationPair(city: string, district: string): string {
+  const parts = [city, district]
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0 && v.toLowerCase() !== 'national');
+  return [...new Set(parts)].join(', ');
+}
+
 interface CompanyPageProps {
   readonly params: Promise<{
     readonly id: string;
@@ -196,13 +211,13 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
               <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
                 <span className="block text-xs font-medium text-gray-muted">Ownership</span>
                 <span className="mt-1 block text-sm font-bold text-charcoal-dark">
-                  {company.ownershipType}
+                  {formatOwnershipLabel(company.ownershipType)}
                 </span>
               </div>
               <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
                 <span className="block text-xs font-medium text-gray-muted">Industrial Hub</span>
                 <span className="mt-1 block text-sm font-bold text-charcoal-dark">
-                  {company.city}, {company.district}
+                  {formatLocationPair(company.city, company.district) || company.state || 'India'}
                 </span>
               </div>
               <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">

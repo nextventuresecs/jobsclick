@@ -465,6 +465,9 @@ export function AuthModal({ adminSignIn = false }: { readonly adminSignIn?: bool
 
   return (
     <div
+      onClick={(e) => {
+        if (!adminSignIn && e.target === e.currentTarget) closeAuthModal();
+      }}
       className={adminSignIn
         ? 'flex w-full justify-center'
         : 'fixed inset-0 z-50 flex items-center justify-center bg-charcoal-dark/50 p-4 backdrop-blur-sm motion-safe:transition-opacity duration-200'}
@@ -695,8 +698,18 @@ export function AuthModal({ adminSignIn = false }: { readonly adminSignIn?: bool
                     maxLength={10}
                     value={phoneInput}
                     onChange={(e) => {
-                      setPhoneInput(e.target.value.replace(/\D/g, ''));
-                      setFieldError(null);
+                      const digits = e.target.value.replace(/\D/g, '');
+                      setPhoneInput(digits);
+                      if (digits.length === 10 && !IndianPhoneSchema.safeParse(`+91${digits}`).success) {
+                        setFieldError(t('invalidMobile'));
+                      } else {
+                        setFieldError(null);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (phoneInput.length > 0 && !IndianPhoneSchema.safeParse(`+91${phoneInput}`).success) {
+                        setFieldError(t('invalidMobile'));
+                      }
                     }}
                     required
                     className="w-full rounded-r-xl border-0 bg-transparent px-3.5 py-2.5 text-base text-charcoal-dark placeholder:text-gray-400 focus:outline-none"
@@ -724,8 +737,15 @@ export function AuthModal({ adminSignIn = false }: { readonly adminSignIn?: bool
                     aria-invalid={Boolean(fieldError)}
                     value={emailInput}
                     onChange={(e) => {
-                      setEmailInput(e.target.value);
+                      const next = e.target.value;
+                      setEmailInput(next);
                       setFieldError(null);
+                    }}
+                    onBlur={() => {
+                      const trimmed = emailInput.trim();
+                      if (trimmed.length > 0 && !SendEmailOtpSchema.shape.email.safeParse(trimmed).success) {
+                        setFieldError(t('invalidEmail'));
+                      }
                     }}
                     required
                     className="w-full rounded-xl border-0 bg-transparent px-3.5 py-2.5 text-base text-charcoal-dark placeholder:text-gray-400 focus:outline-none"
@@ -755,6 +775,7 @@ export function AuthModal({ adminSignIn = false }: { readonly adminSignIn?: bool
                   href={locale === 'hi' ? '/hi/privacy' : '/privacy'}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
                   className="font-semibold text-brand-orange underline underline-offset-2 hover:text-brand-orange-hover"
                 >
                   {t('consentLink', { version: DPDP_CONSENT_VERSION })}

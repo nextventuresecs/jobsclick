@@ -179,10 +179,7 @@ export default async function HomePage() {
                       type="search"
                       enterKeyHint="search"
                       placeholder={t('searchKeywordPlaceholder')}
-                      className={
-                        'min-h-12 w-full rounded-xl border border-surface-border bg-surface-muted pl-11 pr-3 py-2.5 text-base text-charcoal placeholder:text-gray-muted transition-colors duration-150 focus:border-brand-orange focus:bg-white ' +
-                        focusRing
-                      }
+                      className="min-h-12 w-full rounded-xl border border-surface-border bg-surface-muted pl-11 pr-3 py-2.5 text-base text-charcoal placeholder:text-gray-muted transition-colors duration-150 focus:border-brand-orange focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
                     />
                   </div>
                 </div>
@@ -205,10 +202,7 @@ export default async function HomePage() {
                       type="text"
                       enterKeyHint="search"
                       placeholder={t('searchLocationPlaceholder')}
-                      className={
-                        'min-h-12 w-full rounded-xl border border-surface-border bg-surface-muted pl-11 pr-3 py-2.5 text-base text-charcoal placeholder:text-gray-muted transition-colors duration-150 focus:border-brand-orange focus:bg-white ' +
-                        focusRing
-                      }
+                      className="min-h-12 w-full rounded-xl border border-surface-border bg-surface-muted pl-11 pr-3 py-2.5 text-base text-charcoal placeholder:text-gray-muted transition-colors duration-150 focus:border-brand-orange focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
                     />
                   </div>
                 </div>

@@ -2,11 +2,21 @@
 
 import React, { type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { usePathname } from 'next/navigation';
+import { useApp } from '../../context/AppContext';
 import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
+import { RoleRouteShell, isWorkspaceRole } from '../../components/workspaces/RoleRouteShell';
 
 export default function WorkspaceLayout({ children }: { readonly children: ReactNode }) {
   const t = useTranslations('Navigation');
+
+  const { currentUserRole, isAuthenticated, isLoadingSession } = useApp();
+  const path = usePathname();
+  const hasRoleShell = isAuthenticated && isWorkspaceRole(currentUserRole);
+  const roleHome = hasRoleShell && /^\/(hi\/)?workspace\/?$/.test(path);
+  const roleSubRoute = hasRoleShell && !roleHome;
+  const isSettings = /^\/(hi\/)?workspace\/settings\/?$/.test(path);
 
   return (
     <div className="flex min-h-dvh flex-col bg-gray-soft">
@@ -16,11 +26,19 @@ export default function WorkspaceLayout({ children }: { readonly children: React
       >
         {t('skipToWorkspace')}
       </a>
-      <Navbar workspace />
+      {isLoadingSession ? (
+        <div aria-hidden="true" className="h-16 border-b border-surface-border bg-white" />
+      ) : roleSubRoute ? (
+        <RoleRouteShell role={currentUserRole} activeNav={isSettings ? 'settings' : undefined} headerOnly />
+      ) : (
+        !roleHome && <Navbar workspace />
+      )}
       <main id="workspace-main" tabIndex={-1} className="flex-1">
         {children}
       </main>
-      <Footer compact />
+      <div className={hasRoleShell ? 'pb-[calc(60px+env(safe-area-inset-bottom))] lg:pb-0' : undefined}>
+        <Footer compact />
+      </div>
     </div>
   );
 }

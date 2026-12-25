@@ -17,29 +17,28 @@ export async function GET(request: Request) {
   if (isProduction()) {
     return NextResponse.json(
       { error: 'Sentry verification endpoint is disabled in production' },
-      { status: 403 }
+      { status: 403 },
     );
   }
 
   // In staging, restrict behind admin secret or platform_admin session so it is not publicly callable
   if (isStaging()) {
     const secretHeader =
-      request.headers.get('x-sentry-test-secret') ||
-      request.headers.get('x-admin-secret');
+      request.headers.get('x-sentry-test-secret') || request.headers.get('x-admin-secret');
     const configuredSecret =
-      process.env['SENTRY_TEST_SECRET'] ||
-      process.env['ADMIN_DASHBOARD_SECRET'];
+      process.env['SENTRY_TEST_SECRET'] || process.env['ADMIN_DASHBOARD_SECRET'];
 
     const session = await getServerSession().catch(() => null);
     const isAdmin = session?.role === 'platform_admin';
 
-    const isSecretValid =
-      Boolean(configuredSecret && secretHeader && secretHeader === configuredSecret);
+    const isSecretValid = Boolean(
+      configuredSecret && secretHeader && secretHeader === configuredSecret,
+    );
 
     if (!isSecretValid && !isAdmin) {
       return NextResponse.json(
         { error: 'Unauthorized: Sentry test endpoint is not publicly callable in staging' },
-        { status: 401 }
+        { status: 401 },
       );
     }
   }
@@ -49,7 +48,7 @@ export async function GET(request: Request) {
 
   if (action === 'server-error') {
     const errorId = Sentry.captureException(
-      new Error('[Sentry Verification] Deterministic server error triggered')
+      new Error('[Sentry Verification] Deterministic server error triggered'),
     );
     return NextResponse.json({
       success: true,
@@ -87,9 +86,9 @@ export async function GET(request: Request) {
               propagatedTrace: sentryTraceHeader || null,
               timestamp: new Date().toISOString(),
             });
-          }
+          },
         );
-      }
+      },
     );
   }
 
@@ -103,7 +102,7 @@ export async function GET(request: Request) {
     <button id="trigger" onclick="throw new Error('[Sentry Verification] Client-side error triggered')">Trigger Error</button>
   </body>
 </html>`,
-      { headers: { 'content-type': 'text/html; charset=utf-8' } }
+      { headers: { 'content-type': 'text/html; charset=utf-8' } },
     );
   }
 
@@ -124,7 +123,7 @@ export async function GET(request: Request) {
           finishReason: 'stop',
           outputSummary: 'Candidate profile summary generated safely',
         };
-      }
+      },
     );
 
     return NextResponse.json({
@@ -137,7 +136,7 @@ export async function GET(request: Request) {
   if (action === 'pii-scrub') {
     const samplePayload = {
       phone: '+919876543210',
-      email: 'candidate@jobsclick.in',
+      email: 'candidate@jobsclick.live',
       aadhaar: '5432 1234 9876',
       userToken: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy.sig',
       normalField: 'Public Job Posting Title',
@@ -145,7 +144,7 @@ export async function GET(request: Request) {
 
     const scrubbed = deepScrubPii(samplePayload);
     const sanitizedStringResult = sanitizeString(
-      'Candidate phone +919876543210, email candidate@jobsclick.in and Aadhaar 5432 1234 9876'
+      'Candidate phone +919876543210, email candidate@jobsclick.live and Aadhaar 5432 1234 9876',
     );
 
     return NextResponse.json({

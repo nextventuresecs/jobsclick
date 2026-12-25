@@ -3,11 +3,18 @@
 import React, { useRef } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react';
+import { ChevronDown, LogOut, Settings, ShieldCheck, UserRound } from 'lucide-react';
 
-const row = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal';
+const row = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-colors hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal cursor-pointer';
+const activeRow = ' bg-orange-50 text-[#C2410C] font-semibold hover:bg-orange-50';
 
-export function WorkspaceAccountMenu({ settingsHref, settingsCurrent, busy, onSignOut, onSignOutAll }: {
+export function WorkspaceAccountMenu({ avatar, roleLabel, onProfile, profileHref, profileLabel, profileCurrent = false, settingsHref, settingsCurrent, busy, onSignOut, onSignOutAll }: {
+  readonly avatar?: React.ReactNode;
+  readonly roleLabel?: string;
+  readonly onProfile?: () => void;
+  readonly profileHref?: string;
+  readonly profileLabel?: string;
+  readonly profileCurrent?: boolean;
   readonly settingsHref: string;
   readonly settingsCurrent: boolean;
   readonly busy: boolean;
@@ -37,14 +44,46 @@ export function WorkspaceAccountMenu({ settingsHref, settingsCurrent, busy, onSi
       <summary
         ref={trigger}
         aria-label={t('accountMenu')}
-        className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center gap-2 rounded-lg border border-surface-border px-2 text-sm font-semibold text-charcoal-dark hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal sm:px-3"
+        className={avatar ? "grid size-11 cursor-pointer list-none place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal" : "flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center gap-2 rounded-lg border border-surface-border px-2 text-sm font-semibold text-charcoal-dark hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal sm:px-3"}
       >
+        {avatar ?? <>
         <UserRound aria-hidden="true" className="size-4" />
         <span className="hidden sm:inline">{t('accountMenu')}</span>
         <ChevronDown aria-hidden="true" className="hidden size-3.5 sm:block" />
+        </>}
       </summary>
       <div className="absolute right-0 top-full z-50 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-surface-border bg-white p-1.5 shadow-lg">
-        <Link href={settingsHref} aria-current={settingsCurrent ? 'page' : undefined} onClick={close} className={row}>
+        {roleLabel && (
+          <div className="mb-1 flex items-center gap-1.5 border-b border-surface-border px-3 py-2 text-xs font-semibold text-gray-600">
+            <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0 text-[#C2410C]" />
+            <span className="truncate">{roleLabel}</span>
+          </div>
+        )}
+        {profileLabel && profileHref ? (
+          <Link
+            href={profileHref}
+            aria-current={profileCurrent ? 'page' : undefined}
+            onClick={close}
+            className={row + (profileCurrent ? activeRow : '')}
+          >
+            <UserRound aria-hidden="true" className="size-4 shrink-0" />{profileLabel}
+          </Link>
+        ) : onProfile && profileLabel ? (
+          <button
+            type="button"
+            aria-current={profileCurrent ? 'page' : undefined}
+            className={row + (profileCurrent ? activeRow : '')}
+            onClick={() => { close(); onProfile(); }}
+          >
+            <UserRound aria-hidden="true" className="size-4 shrink-0" />{profileLabel}
+          </button>
+        ) : null}
+        <Link
+          href={settingsHref}
+          aria-current={settingsCurrent ? 'page' : undefined}
+          onClick={close}
+          className={row + (settingsCurrent ? activeRow : '')}
+        >
           <Settings aria-hidden="true" className="size-4 shrink-0" />{t('accountSettings')}
         </Link>
         <div className="mt-1 border-t border-surface-border pt-1">

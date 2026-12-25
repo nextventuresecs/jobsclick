@@ -163,11 +163,11 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="wallet-recharge-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4"
     >
-      <div className="relative my-8 w-full max-w-2xl overflow-hidden rounded-2xl border border-surface-border bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 duration-150">
+      <div className="relative flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-surface-border bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-light bg-gray-surface px-6 py-5 dark:border-slate-800 dark:bg-slate-800/50">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-light bg-gray-surface px-4 py-3 sm:px-6 sm:py-5 dark:border-slate-800 dark:bg-slate-800/50">
           <div>
             <h2
               id="wallet-recharge-title"
@@ -191,7 +191,7 @@ export const RechargeModal: React.FC<RechargeModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-6">
+        <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-6">
           {/* Error Banner */}
           {(error || formValidationMsg) && (
             <div

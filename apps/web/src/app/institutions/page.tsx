@@ -247,10 +247,7 @@ export default async function InstitutionsDirectoryPage({
                     defaultValue={query}
                     enterKeyHint="search"
                     placeholder="Search by institute, trade (CNC, Fitter), or city..."
-                    className={
-                      'min-h-12 w-full rounded-xl border border-surface-border bg-white py-2.5 pr-4 pl-10 text-base text-charcoal-dark transition-colors duration-150 focus:border-brand-orange ' +
-                      focusRing
-                    }
+                    className="min-h-12 w-full rounded-xl border border-surface-border bg-white py-2.5 pr-4 pl-10 text-base text-charcoal-dark transition-colors duration-150 focus:border-brand-orange focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
                   />
                 </div>
               </div>
@@ -263,10 +260,7 @@ export default async function InstitutionsDirectoryPage({
                   id="inst-type"
                   name="type"
                   defaultValue={typeFilter}
-                  className={
-                    'min-h-12 w-full rounded-xl border border-surface-border bg-white px-3 py-2.5 text-sm text-charcoal transition-colors duration-150 focus:border-brand-orange ' +
-                    focusRing
-                  }
+                  className="min-h-12 w-full rounded-xl border border-surface-border bg-white px-3 py-2.5 text-sm text-charcoal transition-colors duration-150 focus:border-brand-orange focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
                 >
                   {INSTITUTION_TYPES.map((t) => (
                     <option key={t.key} value={t.key}>

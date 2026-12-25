@@ -26,13 +26,13 @@ export default function PrivacyPolicyPage() {
               1. Data Protection &amp; Digital Personal Data Protection (DPDP)
             </h2>
             <p className="text-sm sm:text-base">
-              The Indian Job Portal platform complies with Digital Personal Data Protection (DPDP) principles. We collect personal data strictly with explicit consent for job matching and platform verification.
+              JobsClick complies with Digital Personal Data Protection (DPDP) principles. We collect personal data strictly with explicit consent for job matching and platform verification.
             </p>
           </section>
 
           <section className="space-y-2 border-t border-surface-border pt-6">
             <h2 className="text-xl font-bold text-charcoal-dark">
-              2. Candidate Privacy Protection (Hard Invariant #1)
+              2. Candidate Privacy Protection
             </h2>
             <p className="text-sm sm:text-base">
               Employers and third parties never see a job seeker&apos;s phone number or email address on candidate profiles. All initial contact happens exclusively through verified platform messaging.
@@ -41,7 +41,7 @@ export default function PrivacyPolicyPage() {
 
           <section className="space-y-2 border-t border-surface-border pt-6">
             <h2 className="text-xl font-bold text-charcoal-dark">
-              3. Aadhaar &amp; APAAR Identity Verification (Hard Invariant #8)
+              3. Aadhaar &amp; APAAR Identity Verification
             </h2>
             <p className="text-sm sm:text-base">
               Aadhaar and APAAR ID submission is entirely optional. Full Aadhaar numbers are <strong>never stored</strong> on our servers. Only the last 4 digits are recorded alongside verification status flags after user consent is logged.

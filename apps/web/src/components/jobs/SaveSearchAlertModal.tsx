@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
 import { AlertCircle, Bell, CheckCircle2, Loader2, X } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
 
 interface SaveSearchAlertModalProps {
   readonly currentKeyword?: string;
@@ -18,6 +19,7 @@ export function SaveSearchAlertModal({
   currentCategory = '',
 }: SaveSearchAlertModalProps) {
   const t = useTranslations('JobsPage');
+  const { isAuthenticated, openAuthModal } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState(
     currentKeyword || currentCity
@@ -28,9 +30,34 @@ export function SaveSearchAlertModal({
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
 
+  const handleOpen = () => {
+    if (!isAuthenticated) {
+      openAuthModal('job_seeker');
+      return;
+    }
+    setStatus('idle');
+    setErrorMsg('');
+    setIsOpen(true);
+  };
+
+  const handleClose = () => {
+    setStatus('idle');
+    setErrorMsg('');
+    setIsOpen(false);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!isAuthenticated) {
+      handleClose();
+      openAuthModal('job_seeker');
+      return;
+    }
+    if (!title.trim()) {
+      setErrorMsg(t('alertTitlePlaceholder'));
+      setStatus('error');
+      return;
+    }
 
     setStatus('loading');
     setErrorMsg('');
@@ -53,6 +80,12 @@ export function SaveSearchAlertModal({
         }),
       });
 
+      if (res.status === 401) {
+        handleClose();
+        openAuthModal('job_seeker');
+        return;
+      }
+
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
         throw new Error(errorData?.message || 'Failed to save job alert.');
@@ -62,6 +95,7 @@ export function SaveSearchAlertModal({
       setTimeout(() => {
         setIsOpen(false);
         setStatus('idle');
+        setErrorMsg('');
       }, 1800);
     } catch (err) {
       Sentry.captureException(err);
@@ -77,7 +111,7 @@ export function SaveSearchAlertModal({
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => setIsOpen(true)}
+        onClick={handleOpen}
         className="inline-flex min-h-11 items-center gap-2 rounded-xl border-surface-border bg-white px-3.5 text-sm font-semibold text-charcoal shadow-xs hover:border-brand-orange/40 hover:text-brand-orange"
       >
         <Bell aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-orange" />
@@ -94,7 +128,7 @@ export function SaveSearchAlertModal({
           <div className="relative w-full max-w-md space-y-5 rounded-2xl border border-surface-border bg-white p-6 shadow-xl">
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={handleClose}
               className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-muted motion-safe:transition-colors hover:bg-gray-soft hover:text-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
               aria-label="Close"
             >
@@ -173,7 +207,7 @@ export function SaveSearchAlertModal({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setIsOpen(false)}
+                    onClick={handleClose}
                     className="min-h-11 rounded-xl px-4 text-sm font-medium"
                   >
                     Cancel

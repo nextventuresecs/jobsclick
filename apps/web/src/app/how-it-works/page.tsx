@@ -53,7 +53,7 @@ const CANDIDATE_STEPS: readonly StepItem[] = [
     title: 'Verified Trade Profile',
     description:
       'Add your technical trade (Electrician, Fitter, CNC, Welder, COPA), certifications, and experience. Optional Aadhaar verification records only the last 4 digits.',
-    footerLabel: 'Hard Invariant #8: No full Aadhaar stored',
+    footerLabel: 'No full Aadhaar stored',
     footerVariant: 'emerald',
     Icon: ShieldCheck,
     FooterIcon: Lock,
@@ -73,7 +73,7 @@ const CANDIDATE_STEPS: readonly StepItem[] = [
     title: 'Guaranteed Privacy',
     description:
       'Recruiters never see your phone number or email. You receive interview invitations and updates securely inside your dashboard. Or scan QR codes at factory gates for walk-in drives.',
-    footerLabel: 'Hard Invariant #1: Masked contact',
+    footerLabel: 'Masked contact details',
     footerVariant: 'emerald',
     Icon: EyeOff,
     FooterIcon: Lock,
@@ -138,8 +138,8 @@ const INSTITUTION_STEPS: readonly StepItem[] = [
     step: 2,
     title: 'Bulk Batch Import (CSV)',
     description:
-      'Upload student rosters with names, mobile numbers, trades, and roll numbers via CSV (BULK-01). Candidates are safely registered in invited status.',
-    footerLabel: 'Hard Invariant #2: No SMS on import',
+      'Upload student rosters with names, mobile numbers, trades, and roll numbers via CSV. Candidates are safely registered in invited status.',
+    footerLabel: 'No SMS sent on import',
     footerVariant: 'emerald',
     Icon: FileSpreadsheet,
     FooterIcon: Lock,
@@ -415,7 +415,7 @@ export default function HowItWorksPage() {
               <ShieldCheck aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
               <div>
                 <h4 className="text-sm font-bold text-emerald-900">
-                  Hard Invariant #1: Zero Contact Leakage Guarantee
+                  Zero Contact Leakage Guarantee
                 </h4>
                 <p className="mt-0.5 text-xs text-emerald-800">
                   Employers and third parties never see your raw contact info. You will never receive unsolicited marketing spam or cold calls from recruiters.
