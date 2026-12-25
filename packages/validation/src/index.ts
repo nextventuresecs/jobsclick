@@ -24,10 +24,13 @@ export * from './auth';
 export * from './jobs';
 export * from './locations';
 export * from './profiles';
+export * from './portfolio';
 export * from './bulk';
 export * from './csv';
 export * from './admin';
 export * from './resume';
+export * from './resume-import';
+export * from './social-posts';
 export * from './wallet';
 export * from './placement';
 export * from './placement-fsm';
@@ -98,3 +101,4 @@ export function validateSecretKey(keyName: string, key?: string, minLength = 32)
   }
   return null;
 }
+export * from './workspace.js';

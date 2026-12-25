@@ -1,13 +1,73 @@
 import { z } from 'zod';
 import { jobCategorySchema } from './jobs';
 import { optionalHttpUrlSchema } from './safe-url';
+import { socialLinksSchema } from './social-posts';
 
 export const seekerTypeSchema = z.enum(['student', 'individual']);
+
+export const seekerEmploymentTypeSchema = z.enum([
+  'full_time',
+  'part_time',
+  'contract',
+  'internship',
+  'apprenticeship',
+  'freelance',
+]);
+export type SeekerEmploymentType = z.infer<typeof seekerEmploymentTypeSchema>;
+
+export const workModeSchema = z.enum(['onsite', 'hybrid', 'remote']);
+export type WorkMode = z.infer<typeof workModeSchema>;
+
+export const noticePeriodSchema = z.enum([
+  'immediate',
+  '15_days',
+  '30_days',
+  '60_days',
+  'serving',
+]);
+export type NoticePeriod = z.infer<typeof noticePeriodSchema>;
+
+export const seekerMediaKindSchema = z.enum(['photo', 'cover', 'logo']);
+export type SeekerMediaKind = z.infer<typeof seekerMediaKindSchema>;
+
+export const seekerExperienceSchema = z.object({
+  id: z.string().min(1).max(64),
+  role: z.string().min(1).max(120),
+  company: z.string().min(1).max(160),
+  logoUrl: optionalHttpUrlSchema,
+  location: z.string().max(120).optional(),
+  startDate: z.string().max(32).optional(),
+  endDate: z.string().max(32).optional(),
+  isCurrent: z.boolean().default(false),
+  description: z.string().max(1000).optional(),
+});
+export type SeekerExperience = z.infer<typeof seekerExperienceSchema>;
+
+export const seekerEducationSchema = z.object({
+  id: z.string().min(1).max(64),
+  qualification: z.string().min(1).max(160),
+  institution: z.string().min(1).max(160),
+  logoUrl: optionalHttpUrlSchema,
+  passingYear: z.string().max(16).optional(),
+  description: z.string().max(1000).optional(),
+});
+export type SeekerEducation = z.infer<typeof seekerEducationSchema>;
+
+export const seekerCertificationSchema = z.object({
+  id: z.string().min(1).max(64),
+  title: z.string().min(1).max(160),
+  issuer: z.string().min(1).max(160),
+  logoUrl: optionalHttpUrlSchema,
+  issueYear: z.string().max(16).optional(),
+  description: z.string().max(1000).optional(),
+});
+export type SeekerCertification = z.infer<typeof seekerCertificationSchema>;
 
 export const jobSeekerProfileSchema = z
   .object({
     fullName: z.string().min(2, 'Full name is required'),
     photoUrl: optionalHttpUrlSchema,
+    coverUrl: optionalHttpUrlSchema,
     seekerType: seekerTypeSchema.default('individual'),
     gender: z.enum(['Male', 'Female', 'Other']).optional(),
     dob: z.string().optional(),
@@ -34,6 +94,15 @@ export const jobSeekerProfileSchema = z
     preferredLocations: z.array(z.string()).optional(),
     willingToRelocate: z.boolean().optional(),
     bio: z.string().max(2000).optional(),
+    headline: z.string().trim().max(140).optional(),
+    employmentType: seekerEmploymentTypeSchema.optional(),
+    workMode: workModeSchema.optional(),
+    noticePeriod: noticePeriodSchema.optional(),
+    openToWork: z.boolean().optional(),
+    socialLinks: socialLinksSchema.optional(),
+    experiences: z.array(seekerExperienceSchema).max(20).optional(),
+    educations: z.array(seekerEducationSchema).max(20).optional(),
+    certifications: z.array(seekerCertificationSchema).max(20).optional(),
   })
   .refine(
     (data) => {

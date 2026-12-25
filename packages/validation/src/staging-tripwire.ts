@@ -85,14 +85,14 @@ export function validateStagingTripwire(
         const host = parsed.hostname.toLowerCase();
         const isJobsclickHost =
           host === 'jobsclick.live' ||
-          host === 'jobsclick.in' ||
+          host === 'jobsclick.live' ||
           host === 'jobsclick.com' ||
           host.endsWith('.jobsclick.live') ||
-          host.endsWith('.jobsclick.in') ||
+          host.endsWith('.jobsclick.live') ||
           host.endsWith('.jobsclick.com');
 
         if (isJobsclickHost) {
-          if (host === 'jobsclick.live' || host === 'jobsclick.in' || host === 'jobsclick.com') {
+          if (host === 'jobsclick.live' || host === 'jobsclick.live' || host === 'jobsclick.com') {
             errors.push(`${varName} host must not be production domain in staging`);
           } else if (!host.startsWith('staging.') && !host.startsWith('api-staging.')) {
             errors.push(`${varName} host must not be a non-staging subdomain in staging`);
@@ -122,7 +122,9 @@ export function validateStagingTripwire(
   const googleCallback = rawSource['GOOGLE_CALLBACK_URL'];
 
   if (isGoogleLoginEnabled && (!googleCallback || !googleCallback.trim())) {
-    errors.push('GOOGLE_CALLBACK_URL must be set when NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN is enabled in staging');
+    errors.push(
+      'GOOGLE_CALLBACK_URL must be set when NEXT_PUBLIC_ENABLE_GOOGLE_LOGIN is enabled in staging',
+    );
   } else if (googleCallback && googleCallback.trim()) {
     const expectedCallback = `https://${stagingRef}.supabase.co/auth/v1/callback`;
     if (googleCallback.includes(FORBIDDEN_PRODUCTION_PROJECT_REF)) {
@@ -132,7 +134,9 @@ export function validateStagingTripwire(
     } else if (!googleCallback.includes(stagingRef)) {
       errors.push('GOOGLE_CALLBACK_URL must contain staging project ref in staging');
     } else if (googleCallback !== expectedCallback) {
-      errors.push('GOOGLE_CALLBACK_URL must equal https://<STAGING_PROJECT_REF>.supabase.co/auth/v1/callback in staging');
+      errors.push(
+        'GOOGLE_CALLBACK_URL must equal https://<STAGING_PROJECT_REF>.supabase.co/auth/v1/callback in staging',
+      );
     }
   }
 
@@ -171,6 +175,8 @@ export function assertStagingTripwire(
 ): void {
   const errors = validateStagingTripwire(rawSource, options);
   if (errors.length > 0) {
-    throw new Error(`Staging configuration tripwire triggered:\n${errors.map((e) => `  - ${e}`).join('\n')}`);
+    throw new Error(
+      `Staging configuration tripwire triggered:\n${errors.map((e) => `  - ${e}`).join('\n')}`,
+    );
   }
 }

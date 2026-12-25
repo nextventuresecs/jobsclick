@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+export const broadcastChannelEnum = z.enum(['email', 'sms']);
+export type BroadcastChannel = z.infer<typeof broadcastChannelEnum>;
+
 export const enterpriseSizeEnum = z.enum(['micro', 'small', 'medium']);
 export type EnterpriseSize = z.infer<typeof enterpriseSizeEnum>;
 
@@ -13,7 +16,9 @@ export type BroadcastFilter = z.infer<typeof broadcastFilterSchema>;
 
 export const costPreviewRequestSchema = z.object({
   filters: broadcastFilterSchema.default({}),
-  templateId: z.string().min(1, 'DLT Template ID is required'),
+  channel: broadcastChannelEnum.default('sms'),
+  subject: z.string().trim().max(150).optional(),
+  templateId: z.string().min(1, 'Template ID is required'),
   variables: z.record(z.string(), z.string()).default({}),
 });
 
@@ -23,7 +28,7 @@ export const costPreviewResponseSchema = z.object({
   recipientCount: z.number().int().nonnegative(),
   encoding: z.enum(['GSM-7', 'UCS-2']),
   segmentCount: z.number().int().positive(),
-  costPerSmsPaise: z.number().int().positive(),
+  costPerSmsPaise: z.number().int().nonnegative(),
   totalCostPaise: z.number().int().nonnegative(),
   totalCostInr: z.number().nonnegative(),
   previewText: z.string(),
@@ -35,7 +40,9 @@ export type CostPreviewResponse = z.infer<typeof costPreviewResponseSchema>;
 
 export const dispatchBroadcastSchema = z.object({
   filters: broadcastFilterSchema.default({}),
-  templateId: z.string().min(1, 'DLT Template ID is required'),
+  channel: broadcastChannelEnum.default('sms'),
+  subject: z.string().trim().max(150).optional(),
+  templateId: z.string().min(1, 'Template ID is required'),
   variables: z.record(z.string(), z.string()).default({}),
   confirmationToken: z.string().min(8, 'Confirmation token required'),
   audienceDigest: z.string().optional(),
