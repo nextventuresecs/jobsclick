@@ -1,4 +1,4 @@
-import { Injectable, Inject, BadRequestException, ForbiddenException, InternalServerErrorException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Inject, BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, CreditLedgerRow } from '@indian-job-portal/database';
@@ -203,6 +203,13 @@ export class CreditLedgerRepository {
     );
 
     if (error) {
+      if (error.message.includes('CONTACT_ALREADY_UNLOCKED')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'CONTACT_ALREADY_UNLOCKED',
+          message: 'Candidate contact is already unlocked.',
+        });
+      }
       if (error.message.includes('INSUFFICIENT_CREDITS')) {
         throw new BadRequestException({
           statusCode: 400,
@@ -224,6 +231,72 @@ export class CreditLedgerRepository {
       cost: res.cost,
       remainingBalance: res.remaining_balance,
       seekerId: res.seeker_id,
+    };
+  }
+
+  // Single atomic path for featuring a job: ownership check + dedup + debit + is_featured + audit log
+  async featureJobAtomically(params: {
+    employerId: string;
+    jobId: string;
+    durationDays: number;
+    cost: number;
+  }): Promise<{ success: boolean; cost: number; remainingBalance: number; featuredUntil: string }> {
+    const { data, error } = await (this.supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: { message: string } | null }>)(
+      'promote_job_with_ledger',
+      {
+        p_user_id: params.employerId,
+        p_job_id: params.jobId,
+        p_duration_days: params.durationDays,
+        p_cost: params.cost,
+      },
+    );
+
+    if (error) {
+      if (error.message.includes('JOB_ALREADY_FEATURED')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'JOB_ALREADY_FEATURED',
+          message: 'This job is already featured.',
+        });
+      }
+      if (error.message.includes('FORBIDDEN_PROMOTION')) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'FORBIDDEN_PROMOTION',
+          message: 'You are not allowed to feature another employer job.',
+        });
+      }
+      if (error.message.includes('JOB_NOT_FOUND')) {
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'JOB_NOT_FOUND',
+          message: 'Job not found.',
+        });
+      }
+      if (error.message.includes('INSUFFICIENT_CREDITS')) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INSUFFICIENT_CREDITS',
+          message: 'Insufficient credits to feature this job.',
+        });
+      }
+      throw new BadRequestException(error.message);
+    }
+
+    const res = data as {
+      success: boolean;
+      cost: number;
+      remaining_balance: number;
+      featured_until: string;
+    };
+    return {
+      success: res.success,
+      cost: Number(res.cost),
+      remainingBalance: Number(res.remaining_balance),
+      featuredUntil: res.featured_until,
     };
   }
 

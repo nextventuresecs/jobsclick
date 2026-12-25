@@ -94,24 +94,25 @@ describe('QA v2 Fixes (TDD)', () => {
       expect(res.cost).toBe(7);
     });
 
-    it('WalletService.featureJob reads cost from DB repository', async () => {
+    it('WalletService.featureJob reads cost from DB and calls promote_job_with_ledger via featureJobAtomically', async () => {
       const ledgerRepo = {
         getActionCost: vi.fn().mockResolvedValue(12),
-        atomicDeduct: vi.fn().mockResolvedValue({
+        featureJobAtomically: vi.fn().mockResolvedValue({
           success: true,
+          cost: 12,
           remainingBalance: 8,
-          row: { id: 'l1' },
+          featuredUntil: '2026-12-31T00:00:00.000Z',
         }),
       };
       const svc = new WalletService(ledgerRepo as never, { append: vi.fn() } as never);
       const res = await svc.featureJob('emp1', 'job1');
       expect(ledgerRepo.getActionCost).toHaveBeenCalledWith('feature_job');
-      expect(ledgerRepo.atomicDeduct).toHaveBeenCalledWith(
-        'emp1',
-        12,
-        'Featured job posting: job1',
-        'emp1',
-      );
+      expect(ledgerRepo.featureJobAtomically).toHaveBeenCalledWith({
+        employerId: 'emp1',
+        jobId: 'job1',
+        durationDays: 7,
+        cost: 12,
+      });
       expect(res.cost).toBe(12);
     });
   });

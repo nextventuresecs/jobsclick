@@ -138,26 +138,28 @@ export class WalletService {
     });
   }
 
-  // Employer features a job posting
+  // Employer features a job posting (single atomic path via promote_job_with_ledger)
   // Always resolves cost server-side from credit_action_costs DB table.
   async featureJob(
     employerId: string,
     jobId: string,
-  ): Promise<{ success: boolean; cost: number; remainingBalance: number; jobId: string }> {
+    durationDays = 7,
+  ): Promise<{ success: boolean; cost: number; remainingBalance: number; jobId: string; featuredUntil: string }> {
     const cost = await this.creditLedgerRepository.getActionCost('feature_job');
 
-    const result = await this.creditLedgerRepository.atomicDeduct(
+    const result = await this.creditLedgerRepository.featureJobAtomically({
       employerId,
+      jobId,
+      durationDays,
       cost,
-      `Featured job posting: ${jobId}`,
-      employerId,
-    );
+    });
 
     return {
       success: true,
-      cost,
+      cost: result.cost,
       remainingBalance: result.remainingBalance,
       jobId,
+      featuredUntil: result.featuredUntil,
     };
   }
 

@@ -4,6 +4,7 @@ import {
   Optional,
   Logger,
   BadRequestException,
+  ConflictException,
   NotFoundException,
   ForbiddenException,
   InternalServerErrorException,
@@ -437,6 +438,13 @@ export class JobRepository {
         );
 
         if (error) {
+          if (error.message.includes('JOB_ALREADY_FEATURED')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'JOB_ALREADY_FEATURED',
+              message: 'This job is already featured.',
+            });
+          }
           if (error.message.includes('INSUFFICIENT_CREDITS')) {
             throw new BadRequestException({
               statusCode: 400,
