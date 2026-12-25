@@ -142,7 +142,7 @@ export function PromoteJobModal({
               type="button"
               onClick={() => setIsOpen(false)}
               className="absolute right-3 top-3 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-muted transition-colors duration-150 hover:bg-gray-surface hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
-              aria-label="Close"
+              aria-label={t('promoteClose')}
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -181,7 +181,7 @@ export function PromoteJobModal({
                         onClick={() => setIsRechargeOpen(true)}
                         className="text-xs font-semibold text-amber-800 bg-amber-50 border-amber-300 hover:bg-amber-100"
                       >
-                        Recharge Wallet Credits
+                        {t('promoteRechargeCredits')}
                       </Button>
                     )}
                   </div>
@@ -240,9 +240,9 @@ export function PromoteJobModal({
                 <div className="p-3 bg-amber-50/50 rounded-xl border border-amber-200/60 text-[11px] text-amber-900 space-y-1">
                   <div className="flex items-center gap-1 font-semibold">
                     <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    Ledger-Backed Double Entry
+                    {t('promoteLedgerTitle')}
                   </div>
-                  <p>Credits are atomically deducted from your credit ledger. Expired listings automatically revert to standard chronological ranking.</p>
+                  <p>{t('promoteLedgerDesc')}</p>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-2">
@@ -253,7 +253,7 @@ export function PromoteJobModal({
                     onClick={() => setIsOpen(false)}
                     className="text-xs"
                   >
-                    Cancel
+                    {t('promoteCancel')}
                   </Button>
                   <Button
                     type="submit"
@@ -262,7 +262,7 @@ export function PromoteJobModal({
                     disabled={status === 'loading' || costsState !== 'ready'}
                     className="text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
                   >
-                    {status === 'loading' ? 'Processing...' : t('btnConfirmPromote')}
+                    {status === 'loading' ? t('promoteProcessing') : t('btnConfirmPromote')}
                   </Button>
                 </div>
               </form>

@@ -925,6 +925,12 @@
     "promoteCreditsUnit": "{count} क्रेडिट्स",
     "promoteLoadingCosts": "प्रमोशन मूल्य लोड हो रहे हैं...",
     "promoteCostsError": "प्रमोशन मूल्य लोड करने में असमर्थ। कृपया पुनः प्रयास करें।",
+    "promoteLedgerTitle": "लेज़र-आधारित दोहरी प्रविष्टि",
+    "promoteLedgerDesc": "क्रेडिट आपके वॉलेट लेज़र से सुरक्षित रूप से काटे जाते हैं। अवधि समाप्त होने पर नौकरी सामान्य क्रम में वापस आ जाएगी।",
+    "promoteCancel": "रद्द करें",
+    "promoteClose": "बंद करें",
+    "promoteProcessing": "प्रक्रिया जारी है...",
+    "promoteRechargeCredits": "वॉलेट क्रेडिट रीचार्ज करें",
     "btnConfirmPromote": "पुष्टि करें और क्रेडिट काटें",
     "promoteSuccessToast": "नौकरी रिक्ति सफलतापूर्वक प्रमोट की गई!",
     "insufficientCredits": "वॉलेट में अपर्याप्त क्रेडिट्स। कृपया वॉलेट रीचार्ज करें।"

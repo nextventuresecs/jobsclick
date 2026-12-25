@@ -925,6 +925,12 @@
     "promoteCreditsUnit": "{count} Credits",
     "promoteLoadingCosts": "Loading promotion prices...",
     "promoteCostsError": "Unable to load promotion prices. Please try again.",
+    "promoteLedgerTitle": "Ledger-Backed Double Entry",
+    "promoteLedgerDesc": "Credits are atomically deducted from your credit ledger. Expired listings automatically revert to standard chronological ranking.",
+    "promoteCancel": "Cancel",
+    "promoteClose": "Close",
+    "promoteProcessing": "Processing...",
+    "promoteRechargeCredits": "Recharge Wallet Credits",
     "btnConfirmPromote": "Confirm & Deduct Credits",
     "promoteSuccessToast": "Job vacancy promoted to top of search results!",
     "insufficientCredits": "Insufficient wallet credits. Please recharge your wallet."
