@@ -178,4 +178,22 @@ describe('QA v2 Fixes (TDD)', () => {
       expect(costs).toEqual({ job_application: 1, feature_job: 15 });
     });
   });
+
+  describe('POST /wallet/unlock-contact disabled', () => {
+    it('returns 404 FEATURE_DISABLED with no debit', async () => {
+      const { WalletController } = await import('../src/wallet/wallet.controller.js');
+      const walletService = { unlockCandidateContact: vi.fn() };
+      const controller = new WalletController(walletService as never, {} as never, {} as never);
+      await expect(
+        controller.unlockContact(
+          { id: 'emp-1', role: 'employer' } as never,
+          { seekerId: 's-1' } as never,
+        ),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: expect.objectContaining({ code: 'FEATURE_DISABLED' }),
+      });
+      expect(walletService.unlockCandidateContact).not.toHaveBeenCalled();
+    });
+  });
 });

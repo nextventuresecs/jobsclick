@@ -185,14 +185,18 @@ export class WalletController {
     });
   }
 
-  // Employer unlocks candidate contact details (server-resolved cost from DB)
+  // Employer contact unlock is disabled (Hard Invariant #1: no phone/email disclosure)
   @Roles('employer', 'admin')
   @Post('unlock-contact')
   async unlockContact(
-    @CurrentUser() user: AuthUser,
-    @Body(new ZodValidationPipe(unlockContactSchema)) body: UnlockContactDto,
+    @CurrentUser() _user: AuthUser,
+    @Body(new ZodValidationPipe(unlockContactSchema)) _body: UnlockContactDto,
   ) {
-    return this.walletService.unlockCandidateContact(user.id, body.seekerId);
+    throw new NotFoundException({
+      statusCode: 404,
+      code: 'FEATURE_DISABLED',
+      message: 'Contact unlock is disabled.',
+    });
   }
 
   // Employer features a job posting (server-resolved cost from DB)
