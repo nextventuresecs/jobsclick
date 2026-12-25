@@ -205,4 +205,44 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
     expect(retry.rows[0].res.remaining_balance).toBe(40);
     expect(retry.rows[0].res.entry_id).toBe([...entryIds][0]);
   });
+
+  it('seeds duration-tiered promotion prices (7d=50, 14d=90, 30d=160) in credit_action_costs', async () => {
+    const res = await pool.query(
+      `SELECT action, cost FROM public.credit_action_costs
+       WHERE action IN ('feature_job_7d', 'feature_job_14d', 'feature_job_30d')
+       ORDER BY cost`,
+    );
+    expect(res.rows).toEqual([
+      { action: 'feature_job_7d', cost: 50 },
+      { action: 'feature_job_14d', cost: 90 },
+      { action: 'feature_job_30d', cost: 160 },
+    ]);
+  });
+
+  it('grants EXECUTE on wallet/promotion RPCs to service_role and jobsclick_api, denying anon and authenticated', async () => {
+    const fns = [
+      'public.promote_job_with_ledger(uuid, uuid, integer, integer)',
+      'public.unlock_contact_with_ledger(uuid, uuid, integer)',
+      'public.rpc_deduct_credits(uuid, integer, text, uuid, text)',
+      'public.rpc_charge_application(uuid, uuid)',
+      'public.rpc_submit_paid_application(uuid, uuid, uuid)',
+      'public.rpc_get_balance(uuid)',
+    ];
+    for (const fn of fns) {
+      const privs = await pool.query(
+        `SELECT
+           has_function_privilege('service_role', $1, 'EXECUTE') AS service_role,
+           has_function_privilege('jobsclick_api', $1, 'EXECUTE') AS jobsclick_api,
+           has_function_privilege('anon', $1, 'EXECUTE') AS anon,
+           has_function_privilege('authenticated', $1, 'EXECUTE') AS authenticated`,
+        [fn],
+      );
+      expect(privs.rows[0], fn).toEqual({
+        service_role: true,
+        jobsclick_api: true,
+        anon: false,
+        authenticated: false,
+      });
+    }
+  });
 });

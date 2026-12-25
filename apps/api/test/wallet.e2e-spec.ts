@@ -290,35 +290,37 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     });
     if (jobInsertErr) throw new Error(`Failed to seed test job: ${jobInsertErr.message}`);
 
-    // Grant 50 credits to employer
-    await walletService.grantCredits(employer.id, 50, 'Employer starter pack', admin.id);
+    // Grant 100 credits to employer
+    await walletService.grantCredits(employer.id, 100, 'Employer starter pack', admin.id);
 
     // 1. Unlock candidate contacts (default cost = 5 credits)
     const unlockRes = await walletService.unlockCandidateContact(employer.id, seeker.id);
     expect(unlockRes.success).toBe(true);
     expect(unlockRes.cost).toBe(5);
-    expect(unlockRes.remainingBalance).toBe(45);
+    expect(unlockRes.remainingBalance).toBe(95);
 
-    // 2. Feature job posting (default cost = 10 credits)
+    // 2. Feature job posting (seeded 7d tier cost = 50 credits)
     const featureRes = await walletService.featureJob(employer.id, jobId);
     expect(featureRes.success).toBe(true);
-    expect(featureRes.cost).toBe(10);
-    expect(featureRes.remainingBalance).toBe(35);
+    expect(featureRes.cost).toBe(50);
+    expect(featureRes.remainingBalance).toBe(45);
 
-    // 3. Admin reconfigures action costs (WAL-04)
-    await walletService.setActionCost('UNLOCK_CANDIDATE_CONTACT', 8);
-    expect(await walletService.getActionCost('UNLOCK_CANDIDATE_CONTACT')).toBe(8);
+    // 3. Admin reconfigures action costs (WAL-04) — always restore in finally
+    const previousUnlockCost = await walletService.getActionCost('UNLOCK_CANDIDATE_CONTACT');
+    try {
+      await walletService.setActionCost('UNLOCK_CANDIDATE_CONTACT', 8);
+      expect(await walletService.getActionCost('UNLOCK_CANDIDATE_CONTACT')).toBe(8);
 
-    // New unlock now costs 8 credits
-    const unlockRes2 = await walletService.unlockCandidateContact(
-      employer.id,
-      anotherSeeker.id,
-    );
-    expect(unlockRes2.cost).toBe(8);
-    expect(unlockRes2.remainingBalance).toBe(27);
-
-    // Restore canonical cost after test
-    await walletService.setActionCost('UNLOCK_CANDIDATE_CONTACT', 5);
+      // New unlock now costs 8 credits
+      const unlockRes2 = await walletService.unlockCandidateContact(
+        employer.id,
+        anotherSeeker.id,
+      );
+      expect(unlockRes2.cost).toBe(8);
+      expect(unlockRes2.remainingBalance).toBe(37);
+    } finally {
+      await walletService.setActionCost('UNLOCK_CANDIDATE_CONTACT', previousUnlockCost);
+    }
 
     // 4. Verify wallet controller endpoints: GET /wallet/balance & GET /wallet/transactions
     const balanceHttpRes = await app.inject({
@@ -328,9 +330,9 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     });
     expect(balanceHttpRes.statusCode).toBe(200);
     const balancePayload = JSON.parse(balanceHttpRes.payload);
-    expect(balancePayload.balance).toBe(27);
-    expect(balancePayload.creditsAdded).toBe(50);
-    expect(balancePayload.creditsUsed).toBe(23);
+    expect(balancePayload.balance).toBe(37);
+    expect(balancePayload.creditsAdded).toBe(100);
+    expect(balancePayload.creditsUsed).toBe(63);
 
     const historyHttpRes = await app.inject({
       method: 'GET',

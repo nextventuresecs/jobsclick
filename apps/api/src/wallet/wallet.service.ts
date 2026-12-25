@@ -44,10 +44,41 @@ export class WalletService {
   }
 
   // Append new ledger transaction (Strictly append-only)
+  // Negative amounts (debits) are ALWAYS routed through the atomic per-user locked RPC.
   async recordTransaction(input: WalletTransactionInput): Promise<CreditLedgerRow> {
+    const actorId = input.actorId ?? input.userId;
+
+    if (input.amount < 0) {
+      const deducted = await this.creditLedgerRepository.atomicDeduct(
+        input.userId,
+        Math.abs(input.amount),
+        input.reason,
+        actorId,
+      );
+
+      // Hard Invariant #6: Append to persistent audit logs for all credit changes
+      try {
+        await this.auditLogRepository.append({
+          id: randomUUID(),
+          actor_id: actorId,
+          action: 'CREDIT_WALLET_DEDUCTED',
+          meta: {
+            targetUserId: input.userId,
+            amount: input.amount,
+            reason: input.reason,
+            ledgerEntryId: deducted.row.id,
+          },
+          created_at: deducted.row.created_at,
+        });
+      } catch {
+        // Audit log non-blocking fallback
+      }
+
+      return deducted.row;
+    }
+
     const now = new Date().toISOString();
     const id = randomUUID();
-    const actorId = input.actorId ?? input.userId;
 
     const row: CreditLedgerRow = {
       id,
@@ -65,7 +96,7 @@ export class WalletService {
       await this.auditLogRepository.append({
         id: randomUUID(),
         actor_id: actorId,
-        action: input.amount >= 0 ? 'CREDIT_WALLET_GRANTED' : 'CREDIT_WALLET_DEDUCTED',
+        action: 'CREDIT_WALLET_GRANTED',
         meta: {
           targetUserId: input.userId,
           amount: input.amount,
@@ -143,9 +174,9 @@ export class WalletService {
   async featureJob(
     employerId: string,
     jobId: string,
-    durationDays = 7,
+    durationDays: 7 | 14 | 30 = 7,
   ): Promise<{ success: boolean; cost: number; remainingBalance: number; jobId: string; featuredUntil: string }> {
-    const cost = await this.creditLedgerRepository.getActionCost('feature_job');
+    const cost = await this.creditLedgerRepository.getActionCost(`feature_job_${durationDays}d`);
 
     const result = await this.creditLedgerRepository.featureJobAtomically({
       employerId,
@@ -183,32 +214,24 @@ export class WalletService {
   }
 
   // Deduct credits for featuring a job (Hard Invariant #7 & PRD JOB-05)
+  // Uses atomic per-user locked RPC (never read-check-insert).
   async deductForFeaturedPromotion(
     employerId: string,
     jobId: string,
     durationDays: 7 | 14 | 30,
     cost: number,
   ): Promise<{ success: boolean; cost: number; remainingBalance: number }> {
-    const { balance } = await this.getBalance(employerId);
-    if (balance < cost) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'INSUFFICIENT_CREDITS',
-        message: `Insufficient credits. Featuring this job for ${durationDays} days requires ${cost} credits, but current balance is ${balance}.`,
-      });
-    }
-
-    await this.recordTransaction({
-      userId: employerId,
-      amount: -cost,
-      reason: `Featured job promotion: ${jobId} (${durationDays} days)`,
-      actorId: employerId,
-    });
+    const result = await this.creditLedgerRepository.atomicDeduct(
+      employerId,
+      cost,
+      `Featured job promotion: ${jobId} (${durationDays} days)`,
+      employerId,
+    );
 
     return {
-      success: true,
+      success: result.success,
       cost,
-      remainingBalance: balance - cost,
+      remainingBalance: result.remainingBalance,
     };
   }
 

@@ -106,7 +106,7 @@ describe('QA v2 Fixes (TDD)', () => {
       };
       const svc = new WalletService(ledgerRepo as never, { append: vi.fn() } as never);
       const res = await svc.featureJob('emp1', 'job1');
-      expect(ledgerRepo.getActionCost).toHaveBeenCalledWith('feature_job');
+      expect(ledgerRepo.getActionCost).toHaveBeenCalledWith('feature_job_7d');
       expect(ledgerRepo.featureJobAtomically).toHaveBeenCalledWith({
         employerId: 'emp1',
         jobId: 'job1',
@@ -114,6 +114,38 @@ describe('QA v2 Fixes (TDD)', () => {
         cost: 12,
       });
       expect(res.cost).toBe(12);
+    });
+
+    it('WalletService.deductForFeaturedPromotion and negative recordTransaction use atomicDeduct', async () => {
+      const ledgerRepo = {
+        append: vi.fn(),
+        atomicDeduct: vi.fn().mockResolvedValue({
+          success: true,
+          remainingBalance: 40,
+          row: {
+            id: 'l-1',
+            user_id: 'emp1',
+            amount: -10,
+            reason: 'Featured job promotion: job1 (7 days)',
+            actor_id: 'emp1',
+            created_at: '2026-12-25T00:00:00.000Z',
+          },
+        }),
+      };
+      const svc = new WalletService(ledgerRepo as never, { append: vi.fn() } as never);
+      const promo = await svc.deductForFeaturedPromotion('emp1', 'job1', 7, 10);
+      expect(promo.remainingBalance).toBe(40);
+      expect(ledgerRepo.atomicDeduct).toHaveBeenCalledTimes(1);
+      expect(ledgerRepo.append).not.toHaveBeenCalled();
+
+      await svc.recordTransaction({
+        userId: 'emp1',
+        amount: -10,
+        reason: 'Manual debit',
+        actorId: 'admin1',
+      });
+      expect(ledgerRepo.atomicDeduct).toHaveBeenCalledTimes(2);
+      expect(ledgerRepo.append).not.toHaveBeenCalled();
     });
   });
 
@@ -197,8 +229,8 @@ describe('QA v2 Fixes (TDD)', () => {
     });
   });
 
-  describe('Claim 4: JobsService.promoteJob reads price from credit_action_costs.feature_job', () => {
-    it('charges DB feature_job cost (15) instead of hardcoded 50/90/160', async () => {
+  describe('Claim 4: JobsService.promoteJob reads duration-tiered price from credit_action_costs', () => {
+    it('charges DB feature_job_14d cost (15) instead of flat feature_job or hardcoded value', async () => {
       const { JobsService } = await import('../src/jobs/jobs.service.js');
       const jobRow = {
         id: 'job-1',
@@ -245,7 +277,7 @@ describe('QA v2 Fixes (TDD)', () => {
       );
 
       const res = await svc.promoteJob('emp-1', 'job-1', { durationDays: 14 }, 'employer');
-      expect(walletService.getActionCost).toHaveBeenCalledWith('feature_job');
+      expect(walletService.getActionCost).toHaveBeenCalledWith('feature_job_14d');
       expect(jobRepo.promoteJobAtomically).toHaveBeenCalledWith({
         userId: 'emp-1',
         jobId: 'job-1',

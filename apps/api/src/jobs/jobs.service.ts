@@ -638,7 +638,7 @@ export class JobsService {
     input: PromoteJobInput,
     userRole?: string,
   ): Promise<{ success: boolean; job: JobRecord; cost: number; remainingBalance: number }> {
-    const cost = await this.walletService.getActionCost('feature_job');
+    const cost = await this.walletService.getActionCost(`feature_job_${input.durationDays}d`);
 
     const result = await this.jobRepository.promoteJobAtomically({
       userId,
