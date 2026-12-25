@@ -103,6 +103,9 @@ describe('Ticket T-21: Featured Job Promotions & Search Alerts (JOB-05, JOB-06)'
     employerToken = await jwtService.signAccessToken(employerId, 0, { role: 'employer', status: 'active' });
     otherEmployerToken = await jwtService.signAccessToken(otherEmployerId, 0, { role: 'employer', status: 'active' });
     candidateToken = await jwtService.signAccessToken(candidateId, 0, { role: 'job_seeker', status: 'active' });
+
+    // Configure DB action cost for feature_job so promote reads 50 from credit_action_costs
+    await walletService.setActionCost('feature_job', 50, employerId);
   });
 
   afterAll(async () => {
