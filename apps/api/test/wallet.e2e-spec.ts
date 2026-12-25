@@ -274,6 +274,7 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     const seeker = await createTestUser('job_seeker');
     const anotherSeeker = await createTestUser('job_seeker');
     const jobId = crypto.randomUUID();
+    const supabase = app.get<SupabaseClient<Database>>(SUPABASE_CLIENT);
     const { error: jobInsertErr } = await supabase.from('jobs').insert({
       id: jobId,
       employer_id: employer.id,
