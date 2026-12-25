@@ -1,0 +1,23 @@
+# Vitest Audit & Existing Suite Execution Log (2026-12-07)
+
+## 1. Adversarial Audit Suite (`audit-tests/payments-audit.spec.ts`)
+Command: `pnpm --filter @indian-job-portal/api exec vitest run --root ../.. audit-tests/payments-audit.spec.ts`
+Result: `Test Files 1 passed (1) | Tests 8 passed (8) | Duration 66.71s (tests 172ms)`
+- Test 1: verifyHmacHex & verifyCheckoutSignature 64-hex constant-time HMAC -> PASS
+- Test 2: Sponsorship tier boundaries (2000/2001/10000/10001) & GST integer paise math -> PASS
+- Test 3: Client-supplied `cost` accepted by `unlockContactSchema` & `featureJobSchema` -> REPRODUCED (PAY-02)
+- Test 4: `CreditLedgerRepository.atomicDeduct` TOCTOU race under 20 parallel spends on balance=10 -> REPRODUCED (PAY-01: multiple fulfillments, negative final balance)
+- Test 5: `PaymentService.getInvoiceHtml` unescaped `customerName` XSS -> REPRODUCED (PAY-05)
+- Test 6: `WalletService.actionCosts` unpersisted in-memory Map -> REPRODUCED (PAY-07)
+- Test 7: Worker `expireOrdersProcessor` & `reconcileProcessor` stub gateway -> VERIFIED (PAY-04)
+- Test 8: `CREDIT_PACKS` & `SPONSORSHIP_TIERS` constants -> PASS
+
+## 2. Existing API Payment Suite
+Command: `npx --yes vitest run --root apps/api test/razorpay-signature.spec.ts test/payment.e2e-spec.ts test/payment-verify.e2e-spec.ts test/payment-webhook.e2e-spec.ts test/sponsorship.e2e-spec.ts test/wallet.e2e-spec.ts`
+Result: `Test Files 5 failed | 1 passed (6) | Tests 9 passed | 51 skipped (60)`
+- `test/razorpay-signature.spec.ts`: 9 passed
+- `test/wallet.e2e-spec.ts`: 6 skipped (`beforeAll` hook timed out in 10000ms)
+- `test/sponsorship.e2e-spec.ts`: 11 skipped (`beforeAll` hook timed out in 10000ms)
+- `test/payment.e2e-spec.ts`: 11 skipped (`beforeAll` hook timed out in 10000ms)
+- `test/payment-verify.e2e-spec.ts`: 7 skipped (`beforeAll` hook timed out in 10000ms)
+- `test/payment-webhook.e2e-spec.ts`: 16 skipped (`beforeAll` hook timed out in 10000ms)
