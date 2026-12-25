@@ -291,8 +291,8 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     expect(featureRes.remainingBalance).toBe(35);
 
     // 3. Admin reconfigures action costs (WAL-04)
-    walletService.setActionCost('UNLOCK_CANDIDATE_CONTACT', 8);
-    expect(walletService.getActionCost('UNLOCK_CANDIDATE_CONTACT')).toBe(8);
+    await walletService.setActionCost('UNLOCK_CANDIDATE_CONTACT', 8);
+    expect(await walletService.getActionCost('UNLOCK_CANDIDATE_CONTACT')).toBe(8);
 
     // New unlock now costs 8 credits
     const unlockRes2 = await walletService.unlockCandidateContact(
@@ -301,6 +301,9 @@ describe('Ticket T-15: Credit Wallet Ledger & Dynamic Balance Engine (WAL-01, WA
     );
     expect(unlockRes2.cost).toBe(8);
     expect(unlockRes2.remainingBalance).toBe(27);
+
+    // Restore canonical cost after test
+    await walletService.setActionCost('UNLOCK_CANDIDATE_CONTACT', 5);
 
     // 4. Verify wallet controller endpoints: GET /wallet/balance & GET /wallet/transactions
     const balanceHttpRes = await app.inject({

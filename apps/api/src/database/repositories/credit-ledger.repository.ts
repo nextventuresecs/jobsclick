@@ -261,6 +261,49 @@ export class CreditLedgerRepository {
     return dbCost;
   }
 
+  async setActionCost(action: string, cost: number): Promise<void> {
+    const key = action.trim().toLowerCase();
+    const client = this.supabase as unknown as {
+      from: (table: string) => {
+        upsert: (
+          row: { action: string; cost: number },
+          opts?: { onConflict?: string },
+        ) => Promise<{ error: { message: string } | null }>;
+      };
+    };
+    const { error } = await client
+      .from('credit_action_costs')
+      .upsert({ action: key, cost }, { onConflict: 'action' });
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+  }
+
+  async getAllActionCosts(): Promise<Record<string, number>> {
+    const client = this.supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => Promise<{
+          data: Array<{ action: string; cost: number }> | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+    const { data, error } = await client
+      .from('credit_action_costs')
+      .select('action, cost');
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+
+    const result: Record<string, number> = {};
+    for (const row of data || []) {
+      result[row.action] = Number(row.cost);
+    }
+    return result;
+  }
+
   // Atomic Credit Deduction preventing TOCTOU Overdrafts (Hard Invariant #7)
   // Executes inside a single Postgres transaction guarded by per-user pg_advisory_xact_lock.
   async atomicDeduct(

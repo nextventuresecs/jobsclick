@@ -210,23 +210,30 @@ export class WalletService {
     };
   }
 
-  // WAL-04: Admin-configurable action costs
-  getActionCost(action: string): number {
-    return this.actionCosts.get(action) ?? 1;
+  // WAL-04: Admin-configurable action costs persisted in public.credit_action_costs
+  async getActionCost(action: string): Promise<number> {
+    return this.creditLedgerRepository.getActionCost(action);
   }
 
-  setActionCost(action: string, cost: number): void {
+  async setActionCost(action: string, cost: number, actorId?: string): Promise<void> {
     if (cost < 0) {
       throw new BadRequestException('Cost must be greater than or equal to 0');
     }
-    this.actionCosts.set(action, cost);
+    const key = action.trim().toLowerCase();
+    await this.creditLedgerRepository.setActionCost(key, cost);
+    this.actionCosts.set(key.toUpperCase(), cost);
+
+    // Hard Invariant #6: Append immutable audit log entry for cost changes
+    await this.auditLogRepository.append({
+      id: randomUUID(),
+      actor_id: actorId ?? null,
+      action: 'ADMIN_COST_UPDATED',
+      meta: { action: key, cost },
+      created_at: new Date().toISOString(),
+    });
   }
 
-  getAllActionCosts(): Record<string, number> {
-    const result: Record<string, number> = {};
-    for (const [key, value] of this.actionCosts.entries()) {
-      result[key] = value;
-    }
-    return result;
+  async getAllActionCosts(): Promise<Record<string, number>> {
+    return this.creditLedgerRepository.getAllActionCosts();
   }
 }

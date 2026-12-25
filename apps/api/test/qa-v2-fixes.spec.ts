@@ -133,4 +133,48 @@ describe('QA v2 Fixes (TDD)', () => {
       expect(res.remainingBalance).toBe(0);
     });
   });
+
+  describe('Follow-up: PUT /wallet/costs persists to DB + audit log & missing cost refuses debit', () => {
+    it('setActionCost persists to credit_action_costs and appends ADMIN_COST_UPDATED audit log', async () => {
+      const ledgerRepo = {
+        setActionCost: vi.fn().mockResolvedValue(undefined),
+      };
+      const auditRepo = {
+        append: vi.fn().mockResolvedValue(undefined),
+      };
+      const svc = new WalletService(ledgerRepo as never, auditRepo as never);
+      await svc.setActionCost('feature_job', 15, 'admin-1');
+      expect(ledgerRepo.setActionCost).toHaveBeenCalledWith('feature_job', 15);
+      expect(auditRepo.append).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actor_id: 'admin-1',
+          action: 'ADMIN_COST_UPDATED',
+          meta: expect.objectContaining({ action: 'feature_job', cost: 15 }),
+        }),
+      );
+    });
+
+    it('missing cost row in credit_action_costs refuses debit and never defaults', async () => {
+      const repo = new CreditLedgerRepository({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+            }),
+          }),
+        }),
+      } as never);
+      await expect(repo.getActionCost('feature_job')).rejects.toThrow(/ACTION_COST_NOT_CONFIGURED|not configured/i);
+    });
+
+    it('getAllActionCosts reads from DB repository', async () => {
+      const ledgerRepo = {
+        getAllActionCosts: vi.fn().mockResolvedValue({ job_application: 1, feature_job: 15 }),
+      };
+      const svc = new WalletService(ledgerRepo as never, { append: vi.fn() } as never);
+      const costs = await svc.getAllActionCosts();
+      expect(ledgerRepo.getAllActionCosts).toHaveBeenCalled();
+      expect(costs).toEqual({ job_application: 1, feature_job: 15 });
+    });
+  });
 });

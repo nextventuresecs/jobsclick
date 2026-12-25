@@ -216,12 +216,13 @@ export class WalletController {
   @Roles('admin')
   @Put('costs')
   async configureCost(
+    @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(configureCostSchema)) body: ConfigureCostDto,
   ) {
-    this.walletService.setActionCost(body.action, body.cost);
+    await this.walletService.setActionCost(body.action, body.cost, user.id);
     return {
       success: true,
-      action: body.action,
+      action: body.action.trim().toLowerCase(),
       cost: body.cost,
     };
   }
