@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../../context/AppContext';
 import { Button } from '@indian-job-portal/ui';
 import { Sparkles, CheckCircle, AlertCircle, X, Clock } from 'lucide-react';
 import { RechargeModal } from '../../wallet/RechargeModal';
+
+type PromotionDuration = 7 | 14 | 30;
+type PromotionCosts = Partial<Record<PromotionDuration, number>>;
 
 interface PromoteJobModalProps {
   readonly jobId: string;
@@ -27,9 +30,45 @@ export function PromoteJobModal({
   const { user } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [isRechargeOpen, setIsRechargeOpen] = useState(false);
-  const [durationDays, setDurationDays] = useState<7 | 14 | 30>(7);
+  const [durationDays, setDurationDays] = useState<PromotionDuration>(7);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  const [costs, setCosts] = useState<PromotionCosts>({});
+  const [costsState, setCostsState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setCostsState('loading');
+    fetch('/api/bff/wallet/costs', { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to load costs');
+        const data = (await res.json()) as Record<string, unknown>;
+        const parsed: PromotionCosts = {};
+        for (const days of [7, 14, 30] as const) {
+          const val = Number(data[`feature_job_${days}d`]);
+          if (Number.isInteger(val) && val > 0) {
+            parsed[days] = val;
+          }
+        }
+        if (parsed[7] === undefined || parsed[14] === undefined || parsed[30] === undefined) {
+          throw new Error('Incomplete promotion costs');
+        }
+        if (!cancelled) {
+          setCosts(parsed);
+          setCostsState('ready');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCosts({});
+          setCostsState('error');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   const handlePromote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,7 +142,7 @@ export function PromoteJobModal({
               type="button"
               onClick={() => setIsOpen(false)}
               className="absolute right-3 top-3 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-muted transition-colors duration-150 hover:bg-gray-surface hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
-              aria-label="Close"
+              aria-label={t('promoteClose')}
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -142,7 +181,7 @@ export function PromoteJobModal({
                         onClick={() => setIsRechargeOpen(true)}
                         className="text-xs font-semibold text-amber-800 bg-amber-50 border-amber-300 hover:bg-amber-100"
                       >
-                        Recharge Wallet Credits
+                        {t('promoteRechargeCredits')}
                       </Button>
                     )}
                   </div>
@@ -152,43 +191,58 @@ export function PromoteJobModal({
                   <label className="block text-xs font-semibold text-gray-700 mb-2">
                     {t('promoteDurationLabel')}
                   </label>
-                  <div className="space-y-2">
-                    {[
-                      { days: 7 as const, label: t('promote7Days'), credits: 50 },
-                      { days: 14 as const, label: t('promote14Days'), credits: 90 },
-                      { days: 30 as const, label: t('promote30Days'), credits: 160 },
-                    ].map((pack) => (
-                      <label
-                        key={pack.days}
-                        className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
-                          durationDays === pack.days
-                            ? 'border-amber-500 bg-amber-50/40 ring-1 ring-amber-400'
-                            : 'border-gray-200 hover:bg-gray-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <input
-                            type="radio"
-                            name="duration"
-                            value={pack.days}
-                            checked={durationDays === pack.days}
-                            onChange={() => setDurationDays(pack.days)}
-                            className="text-amber-600 focus:ring-amber-500"
-                          />
-                          <span className="text-xs font-medium text-gray-900">{pack.label}</span>
-                        </div>
-                        <span className="text-xs font-bold text-amber-700">{pack.credits} Credits</span>
-                      </label>
-                    ))}
-                  </div>
+                  {costsState === 'loading' && (
+                    <div className="p-3 bg-gray-50 text-gray-600 rounded-xl border border-gray-200 text-xs">
+                      {t('promoteLoadingCosts')}
+                    </div>
+                  )}
+                  {costsState === 'error' && (
+                    <div className="p-3 bg-red-50 text-red-700 rounded-xl border border-red-200 text-xs flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{t('promoteCostsError')}</span>
+                    </div>
+                  )}
+                  {costsState === 'ready' && (
+                    <div className="space-y-2">
+                      {[
+                        { days: 7 as const, label: t('promote7Days'), credits: costs[7]! },
+                        { days: 14 as const, label: t('promote14Days'), credits: costs[14]! },
+                        { days: 30 as const, label: t('promote30Days'), credits: costs[30]! },
+                      ].map((pack) => (
+                        <label
+                          key={pack.days}
+                          className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
+                            durationDays === pack.days
+                              ? 'border-amber-500 bg-amber-50/40 ring-1 ring-amber-400'
+                              : 'border-gray-200 hover:bg-gray-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="radio"
+                              name="duration"
+                              value={pack.days}
+                              checked={durationDays === pack.days}
+                              onChange={() => setDurationDays(pack.days)}
+                              className="text-amber-600 focus:ring-amber-500"
+                            />
+                            <span className="text-xs font-medium text-gray-900">{pack.label}</span>
+                          </div>
+                          <span className="text-xs font-bold text-amber-700">
+                            {t('promoteCreditsUnit', { count: pack.credits })}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-3 bg-amber-50/50 rounded-xl border border-amber-200/60 text-[11px] text-amber-900 space-y-1">
                   <div className="flex items-center gap-1 font-semibold">
                     <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    Ledger-Backed Double Entry
+                    {t('promoteLedgerTitle')}
                   </div>
-                  <p>Credits are atomically deducted from your credit ledger. Expired listings automatically revert to standard chronological ranking.</p>
+                  <p>{t('promoteLedgerDesc')}</p>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-2">
@@ -199,16 +253,16 @@ export function PromoteJobModal({
                     onClick={() => setIsOpen(false)}
                     className="text-xs"
                   >
-                    Cancel
+                    {t('promoteCancel')}
                   </Button>
                   <Button
                     type="submit"
                     variant="primary"
                     size="sm"
-                    disabled={status === 'loading'}
+                    disabled={status === 'loading' || costsState !== 'ready'}
                     className="text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
                   >
-                    {status === 'loading' ? 'Processing...' : t('btnConfirmPromote')}
+                    {status === 'loading' ? t('promoteProcessing') : t('btnConfirmPromote')}
                   </Button>
                 </div>
               </form>

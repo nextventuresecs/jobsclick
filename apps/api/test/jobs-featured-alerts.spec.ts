@@ -31,6 +31,7 @@ describe('Ticket T-21: Featured Job Promotions & Search Alerts (JOB-05, JOB-06)'
   let organicJobSlug: string;
   let featuredJobId: string;
   let featuredJobSlug: string;
+  let previousFeatureJob7dCost: number | undefined;
 
   beforeAll(async () => {
     process.env['ENABLE_P2_FEATURED_PROMOTIONS'] = 'true';
@@ -103,9 +104,20 @@ describe('Ticket T-21: Featured Job Promotions & Search Alerts (JOB-05, JOB-06)'
     employerToken = await jwtService.signAccessToken(employerId, 0, { role: 'employer', status: 'active' });
     otherEmployerToken = await jwtService.signAccessToken(otherEmployerId, 0, { role: 'employer', status: 'active' });
     candidateToken = await jwtService.signAccessToken(candidateId, 0, { role: 'job_seeker', status: 'active' });
+
+    // Save and configure DB action cost for feature_job_7d (restored in afterAll)
+    try {
+      previousFeatureJob7dCost = await walletService.getActionCost('feature_job_7d');
+    } catch {
+      previousFeatureJob7dCost = undefined;
+    }
+    await walletService.setActionCost('feature_job_7d', 50, employerId);
   });
 
   afterAll(async () => {
+    if (previousFeatureJob7dCost !== undefined) {
+      await walletService.setActionCost('feature_job_7d', previousFeatureJob7dCost, employerId);
+    }
     await app.close();
   });
 

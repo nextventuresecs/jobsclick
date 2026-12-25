@@ -118,12 +118,6 @@ export type UpdateJobInput = z.infer<typeof updateJobSchema>;
 export type JobFilterInput = z.infer<typeof jobFilterSchema>;
 export type UpdateApplicationStatusInput = z.infer<typeof updateApplicationStatusSchema>;
 
-export const FEATURED_PROMOTION_PRICING: Record<7 | 14 | 30, number> = {
-  7: 50,
-  14: 90,
-  30: 160,
-};
-
 export const promoteJobSchema = z.object({
   durationDays: z.union([z.literal(7), z.literal(14), z.literal(30)]),
 });
