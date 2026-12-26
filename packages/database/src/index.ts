@@ -617,7 +617,7 @@ export interface Database {
         Returns: { id: string; token_version: number }[];
       };
       promote_job_with_ledger: {
-        Args: { p_user_id: string; p_job_id: string; p_duration_days: number; p_cost: number };
+        Args: { p_user_id: string; p_job_id: string; p_duration_days: number; p_cost?: number };
         Returns: PromoteJobRpcResult;
       };
       search_jobs: {

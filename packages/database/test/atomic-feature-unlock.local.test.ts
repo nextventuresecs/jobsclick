@@ -48,17 +48,17 @@ describe('atomic feature-job & unlock-contact idempotency + ownership', () => {
   it('rejects non-owner employer with FORBIDDEN_PROMOTION', async () => {
     await expect(
       pool.query(
-        `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 10)`,
+        `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 50)`,
         [otherEmpId, jobId],
       ),
     ).rejects.toThrow(/FORBIDDEN_PROMOTION/);
   });
 
-  it('charges an already-featured job only once across 20 parallel calls (balance 200 -> 190)', async () => {
+  it('charges an already-featured job only once across 20 parallel calls (balance 200 -> 150)', async () => {
     const results = await Promise.allSettled(
       Array.from({ length: 20 }, () =>
         pool.query(
-          `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 10) AS res`,
+          `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 50) AS res`,
           [ownerId, jobId],
         ),
       ),
@@ -71,7 +71,7 @@ describe('atomic feature-job & unlock-contact idempotency + ownership', () => {
       expect(String((f as PromiseRejectedResult).reason)).toContain('JOB_ALREADY_FEATURED');
     }
     const bal = await pool.query(`SELECT private_payments.get_balance($1::uuid)::int AS b`, [ownerId]);
-    expect(bal.rows[0].b).toBe(190);
+    expect(bal.rows[0].b).toBe(150);
     const job = await pool.query(`SELECT is_featured, featured_until FROM public.jobs WHERE id=$1`, [jobId]);
     expect(job.rows[0].is_featured).toBe(true);
     expect(new Date(job.rows[0].featured_until).getTime()).toBeGreaterThan(Date.now());
