@@ -86,13 +86,13 @@ describe('Ticket T-12: Multilingual Hindi Routing & SEO (/hi/...)', () => {
     expect(linkHeader).toContain('https://jobsclick.live/jobs');
   });
 
-  it('redirects unauthenticated requests to /hi/workspace to login gate', async () => {
+  it('redirects unauthenticated requests to /hi/workspace to Hindi login gate', async () => {
     const request = new NextRequest('https://jobsclick.live/hi/workspace');
     const response = await middleware(request);
 
     expect([301, 302, 307, 308]).toContain(response.status);
     const location = response.headers.get('location');
-    expect(location).toBe('https://jobsclick.live/?authRequired=1');
+    expect(location).toBe('https://jobsclick.live/hi?authRequired=1');
   });
 
   it('redirects unauthenticated requests to /workspace to login gate unchanged', async () => {
