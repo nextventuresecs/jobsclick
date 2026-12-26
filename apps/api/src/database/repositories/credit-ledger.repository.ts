@@ -24,14 +24,36 @@ export class CreditLedgerRepository {
       amount: record.amount,
       reason: record.reason,
       actor_id: record.actor_id ?? null,
+      idempotency_key: record.idempotency_key ?? null,
       created_at: record.created_at,
     });
 
     if (error) {
+      if (error.code === '23505') {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'UNIQUE_VIOLATION',
+          message: 'Credit ledger entry already exists',
+        });
+      }
       throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
     }
 
     return record;
+  }
+
+  async findByUserIdempotencyKey(userId: string, idempotencyKey: string): Promise<CreditLedgerRow | null> {
+    const { data, error } = await this.supabase
+      .from('credit_ledgers')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return (data as unknown as CreditLedgerRow) || null;
   }
 
   async findByUserId(userId: string): Promise<CreditLedgerRow[]> {

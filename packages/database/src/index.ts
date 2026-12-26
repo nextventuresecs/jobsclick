@@ -253,6 +253,7 @@ export interface Database {
         ref_id?: string | null;
         expires_at?: string | null;
         source?: string | null;
+        idempotency_key?: string | null;
       }>;
       payments: TableDefinition<{
         id: string;
@@ -271,6 +272,7 @@ export interface Database {
         order_snapshot?: Record<string, unknown> | null;
         billing_state_code?: string | null;
         terms_version?: string | null;
+        idempotency_key?: string | null;
         invoice_number?: string | null;
         status: 'created' | 'authorized' | 'captured' | 'refunded' | 'failed' | 'partially_refunded' | 'expired';
         metadata?: Record<string, unknown> | null;
@@ -438,6 +440,8 @@ export interface Database {
         kind: 'invoice' | 'credit_note';
         number: string;
         fy: string;
+        gst_rate?: number;
+        hsn_code?: string;
         taxable_paise: number;
         cgst_paise: number;
         sgst_paise: number;
@@ -637,6 +641,8 @@ export interface Database {
         Args: Record<PropertyKey, never>;
         Returns: { district: string; onboarded_msmes: number; active_jobs: number; total_hires: number }[];
       };
+      rpc_apply_refund: GeneratedDatabase['public']['Functions']['rpc_apply_refund'];
+      rpc_record_dispute: GeneratedDatabase['public']['Functions']['rpc_record_dispute'];
       rpc_settle_payment: {
         Args: {
           p_gateway_order_id: string;

@@ -2,6 +2,7 @@ import {
   Injectable,
   Inject,
   BadRequestException,
+  ConflictException,
   InternalServerErrorException,
   NotFoundException,
   Logger,
@@ -10,6 +11,7 @@ import crypto from 'node:crypto';
 import type { Database, PaymentRow } from '@indian-job-portal/database';
 import {
   CREDIT_PACKS,
+  computeInvoiceTax,
   type CreatePaymentOrderInput,
   type InvoiceResponse,
 } from '@indian-job-portal/validation';
@@ -66,11 +68,36 @@ export class PaymentService {
     return this.gateway.keyId;
   }
 
+  private formatOrderResult(payment: PaymentRow): RazorpayOrderResult {
+    const snap = (payment.order_snapshot || payment.metadata || {}) as Record<string, unknown>;
+    const pack = payment.pack_id ? CREDIT_PACKS[payment.pack_id] : null;
+    const baseAmountInr = Number(snap['baseAmountInr'] ?? pack?.priceInr ?? 0);
+    const gstAmountInr = Number(snap['gstAmountInr'] ?? pack?.gstAmountInr ?? 0);
+    const totalAmountInr = Number(snap['totalAmountInr'] ?? payment.amount_inr);
+    const totalPaise = payment.amount_paise ?? Math.round(payment.amount_inr * 100);
+    return {
+      orderId: payment.gateway_order_id,
+      amount: totalPaise,
+      currency: payment.currency || 'INR',
+      keyId: this.gateway.keyId,
+      packId: payment.pack_id ?? String(snap['packId'] ?? ''),
+      credits: payment.credits_to_grant || payment.credits_added || pack?.credits || 0,
+      baseAmountInr,
+      gstAmountInr,
+      totalAmountInr,
+    };
+  }
+
   /**
    * Create Razorpay payment order for wallet recharge (WAL-03)
    * Price from CREDIT_PACKS only. Server snapshot sets exact paise and credits.
+   * Honors optional idempotency key to prevent duplicate Razorpay orders on retry.
    */
-  async createOrder(userId: string, input: CreatePaymentOrderInput): Promise<RazorpayOrderResult> {
+  async createOrder(
+    userId: string,
+    input: CreatePaymentOrderInput,
+    idempotencyKey?: string,
+  ): Promise<RazorpayOrderResult> {
     const pack = CREDIT_PACKS[input.packId];
     if (!pack) {
       throw new BadRequestException({
@@ -78,6 +105,21 @@ export class PaymentService {
         code: 'INVALID_PACK',
         message: `Credit pack '${input.packId}' is not valid`,
       });
+    }
+
+    const effectiveKey = (idempotencyKey ?? input.idempotencyKey ?? '').trim() || null;
+    if (effectiveKey) {
+      const existing = await this.paymentRepository.findByUserIdempotencyKey(userId, effectiveKey);
+      if (existing) {
+        if (existing.pack_id !== input.packId) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'IDEMPOTENCY_KEY_CONFLICT',
+            message: 'Idempotency key was already used for a different credit pack',
+          });
+        }
+        return this.formatOrderResult(existing);
+      }
     }
 
     const amountInPaise = Math.round(pack.totalAmountInr * 100);
@@ -122,27 +164,45 @@ export class PaymentService {
       billingGstin: input.billingGstin ?? null,
     };
 
-    await this.paymentRepository.create({
-      id: paymentRecordId,
-      user_id: userId,
-      gateway_order_id: gatewayOrder.id,
-      gateway_payment_id: null,
-      gateway_signature: null,
-      pack_id: pack.id,
-      credits_added: pack.credits,
-      credits_to_grant: pack.credits,
-      amount_paise: amountInPaise,
-      amount_inr: pack.totalAmountInr,
-      currency: 'INR',
-      purpose: 'wallet',
-      billing_state_code: input.billingStateCode ?? null,
-      terms_version: input.termsVersion,
-      status: 'created',
-      order_snapshot: snapshot,
-      metadata: snapshot,
-      created_at: now,
-      updated_at: now,
-    });
+    try {
+      await this.paymentRepository.create({
+        id: paymentRecordId,
+        user_id: userId,
+        gateway_order_id: gatewayOrder.id,
+        gateway_payment_id: null,
+        gateway_signature: null,
+        pack_id: pack.id,
+        credits_added: pack.credits,
+        credits_to_grant: pack.credits,
+        amount_paise: amountInPaise,
+        amount_inr: pack.totalAmountInr,
+        currency: 'INR',
+        purpose: 'wallet',
+        billing_state_code: input.billingStateCode ?? null,
+        terms_version: input.termsVersion,
+        idempotency_key: effectiveKey,
+        status: 'created',
+        order_snapshot: snapshot,
+        metadata: snapshot,
+        created_at: now,
+        updated_at: now,
+      });
+    } catch (err) {
+      if (effectiveKey && err instanceof ConflictException) {
+        const existing = await this.paymentRepository.findByUserIdempotencyKey(userId, effectiveKey);
+        if (existing) {
+          if (existing.pack_id !== input.packId) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'IDEMPOTENCY_KEY_CONFLICT',
+              message: 'Idempotency key was already used for a different credit pack',
+            });
+          }
+          return this.formatOrderResult(existing);
+        }
+      }
+      throw err;
+    }
 
     return {
       orderId: gatewayOrder.id,
@@ -231,68 +291,6 @@ export class PaymentService {
   }
 
   /**
-   * Compatibility method for direct checkout or test suites that process payment success.
-   */
-  async processPaymentSuccess(
-    orderId: string,
-    paymentId: string,
-    _signature?: string,
-    extraMetadata?: Record<string, unknown>,
-  ): Promise<{ payment: PaymentRow; invoice: InvoiceResponse; alreadyProcessed: boolean }> {
-    const existing = await this.paymentRepository.findByGatewayOrderId(orderId);
-    if (!existing) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'PAYMENT_NOT_FOUND',
-        message: `No payment found for order ID ${orderId}`,
-      });
-    }
-
-    if (existing.status === 'captured') {
-      const invoice = this.formatInvoice(existing);
-      return { payment: existing, invoice, alreadyProcessed: true };
-    }
-
-    // Auto-seed FakeGateway in test mode
-    const gw = this.gateway as unknown as {
-      fetchPayment: (id: string) => Promise<unknown>;
-      seedPayment: (p: { id: string; orderId: string; status: string; amountPaise: number }) => void;
-    };
-    if (typeof gw?.seedPayment === 'function') {
-      try {
-        await gw.fetchPayment(paymentId);
-      } catch {
-        gw.seedPayment({
-          id: paymentId,
-          orderId,
-          status: 'captured',
-          amountPaise: existing.amount_paise || Math.round(existing.amount_inr * 100),
-        });
-      }
-    }
-
-    const eventId = `evt_compat_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-    const outcome = await this.settleFromGateway(
-      orderId,
-      paymentId,
-      (extraMetadata?.['source'] as string) || 'compat',
-      eventId,
-    );
-
-    const updated = await this.paymentRepository.findByGatewayOrderId(orderId);
-    if (!updated) {
-      throw new InternalServerErrorException('Payment record missing after settlement');
-    }
-
-    const invoice = this.formatInvoice(updated);
-    return {
-      payment: updated,
-      invoice,
-      alreadyProcessed: outcome.status === 'already_settled' || outcome.status === 'duplicate_event',
-    };
-  }
-
-  /**
    * Webhook Signature Verification (HMAC SHA256)
    */
   verifyWebhookSignature(rawBody: string | Buffer, signature: string): boolean {
@@ -323,12 +321,12 @@ export class PaymentService {
         paymentId: payment.id,
         orderId: payment.gateway_order_id,
         date: invoiceRecord.issued_at || payment.created_at,
-        hsnCode: '998311',
+        hsnCode: invoiceRecord.hsn_code || '998311',
         packId: payment.pack_id ?? undefined,
         packName: (meta['packName'] as string) || pack?.name || 'Credit Pack',
         credits: payment.credits_added ?? 0,
         baseAmountInr: Number(invoiceRecord.taxable_paise) / 100,
-        gstRate: 0.18,
+        gstRate: Number(invoiceRecord.gst_rate ?? 0.18),
         cgstInr: Number(invoiceRecord.cgst_paise) / 100,
         sgstInr: Number(invoiceRecord.sgst_paise) / 100,
         igstInr: Number(invoiceRecord.igst_paise) / 100,
@@ -339,37 +337,45 @@ export class PaymentService {
       };
     }
 
-    const baseAmount = Number(meta['baseAmountInr'] ?? (pack?.priceInr || payment.amount_inr / 1.18));
-    const gstAmount = Number(meta['gstAmountInr'] ?? (pack?.gstAmountInr || payment.amount_inr - baseAmount));
-    const cgst = Math.round((gstAmount / 2) * 100) / 100;
-    const sgst = Math.round((gstAmount / 2) * 100) / 100;
+    // Fallback when invoice row is not yet issued: pure integer-paise arithmetic.
+    const totalPaise =
+      typeof payment.amount_paise === 'number' &&
+      Number.isSafeInteger(payment.amount_paise) &&
+      payment.amount_paise > 0
+        ? payment.amount_paise
+        : Math.round(payment.amount_inr * 100);
+    const buyerStateCode = (payment.billing_state_code || '27').trim();
+    const tax = computeInvoiceTax(totalPaise, buyerStateCode, '27');
 
     return {
       invoiceNumber: payment.invoice_number || `INV-${payment.id.slice(0, 8).toUpperCase()}`,
       paymentId: payment.id,
       orderId: payment.gateway_order_id,
       date: payment.created_at,
-      hsnCode: '998311',
+      hsnCode: (meta['hsnCode'] as string) || '998311',
       packId: payment.pack_id ?? undefined,
       packName: (meta['packName'] as string) || pack?.name || 'Credit Pack',
       credits: payment.credits_added ?? 0,
-      baseAmountInr: Math.round(baseAmount * 100) / 100,
-      gstRate: 0.18,
-      cgstInr: cgst,
-      sgstInr: sgst,
-      igstInr: 0,
-      totalAmountInr: payment.amount_inr,
+      baseAmountInr: tax.taxablePaise / 100,
+      gstRate: Number(meta['gstRate'] ?? 0.18),
+      cgstInr: tax.cgstPaise / 100,
+      sgstInr: tax.sgstPaise / 100,
+      igstInr: tax.igstPaise / 100,
+      totalAmountInr: tax.totalPaise / 100,
       customerName: (meta['billingName'] as string) || 'Customer',
       customerGstin: (meta['billingGstin'] as string) || null,
       status: payment.status,
     };
   }
 
-  async getUserInvoices(userId: string): Promise<InvoiceResponse[]> {
-    const payments = await this.paymentRepository.findByUserId(userId);
-    const settledPayments = payments.filter((p) =>
-      ['captured', 'partially_refunded', 'refunded'].includes(p.status),
-    );
+  async getUserInvoices(
+    userId: string,
+    pagination?: { readonly limit?: number; readonly offset?: number },
+  ): Promise<InvoiceResponse[]> {
+    const settledPayments = await this.paymentRepository.findByUserId(userId, {
+      ...pagination,
+      statuses: ['captured', 'partially_refunded', 'refunded'],
+    });
     if (settledPayments.length === 0) {
       return [];
     }
