@@ -68,7 +68,9 @@ export class RazorpayWebhookController {
       });
     }
 
-    const effectiveEventId = eventId || (req.headers['x-razorpay-event-id'] as string);
+    const headerEventId = req.headers['x-razorpay-event-id'];
+    const effectiveEventId =
+      eventId || (typeof headerEventId === 'string' ? headerEventId : undefined);
     if (!effectiveEventId) {
       this.logger.warn('Razorpay webhook received without x-razorpay-event-id header');
       throw new BadRequestException({
@@ -124,22 +126,6 @@ export class RazorpayWebhookController {
         });
       }
 
-      // Auto-seed FakeGateway in test mode
-      const gw = (this.paymentService as unknown as { gateway?: { fetchPayment?: (id: string) => Promise<unknown>; seedPayment?: (p: { id: string; orderId: string; status: string; amountPaise: number }) => void } }).gateway;
-      if (gw && typeof gw.seedPayment === 'function') {
-        try {
-          if (gw.fetchPayment) await gw.fetchPayment(paymentId);
-        } catch {
-          const amt = Number(paymentEntity['amount']) || 212400;
-          gw.seedPayment({
-            id: paymentId,
-            orderId,
-            status: 'captured',
-            amountPaise: amt,
-          });
-        }
-      }
-
       const outcome = await this.paymentService.settleFromGateway(orderId, paymentId, 'webhook', effectiveEventId);
       if (
         outcome.status === 'unknown_order' ||
@@ -150,13 +136,23 @@ export class RazorpayWebhookController {
         this.logger.warn(
           `Razorpay webhook acknowledged unrecoverable outcome=${outcome.status} order=${orderId} payment=${paymentId} [${effectiveEventId}]`,
         );
-        await this.auditLogRepo.append({
-          id: crypto.randomUUID(),
-          actor_id: null,
-          action: 'RAZORPAY_WEBHOOK_SETTLEMENT_ANOMALY',
-          meta: { event, eventId: effectiveEventId, orderId, paymentId, outcome: outcome.status },
-          created_at: new Date().toISOString(),
-        });
+        captureException(
+          new Error(`Razorpay webhook settlement anomaly: ${outcome.status} (${orderId} / ${paymentId})`),
+        );
+        try {
+          await this.auditLogRepo.append({
+            id: crypto.randomUUID(),
+            actor_id: null,
+            action: 'RAZORPAY_WEBHOOK_SETTLEMENT_ANOMALY',
+            meta: { event, eventId: effectiveEventId, orderId, paymentId, outcome: outcome.status },
+            created_at: new Date().toISOString(),
+          });
+        } catch (auditErr) {
+          this.logger.error(
+            `Failed to append anomaly audit log for ${effectiveEventId}: ${(auditErr as Error).message}`,
+          );
+          captureException(auditErr);
+        }
         return {
           status: 'ok',
           received: true,
@@ -233,16 +229,67 @@ export class RazorpayWebhookController {
       const gatewayRefundId = String(refundEntity['id'] ?? '');
       const refundPaise = Number(refundEntity['amount'] ?? paymentEntity['amount_refunded'] ?? 0);
 
-      if (!gatewayPaymentId || !gatewayRefundId || !refundPaise) {
+      if (!gatewayPaymentId || !gatewayRefundId || !Number.isSafeInteger(refundPaise) || refundPaise <= 0) {
         throw new BadRequestException({
           statusCode: 400,
           code: 'MISSING_REFUND_DETAILS',
-          message: 'Razorpay refund webhook payload missing payment_id, refund_id, or amount',
+          message: 'Razorpay refund webhook payload missing valid payment_id, refund_id, or positive integer amount',
         });
       }
 
-      await this.paymentService.applyRefund(gatewayPaymentId, gatewayRefundId, refundPaise, effectiveEventId);
-      return { status: 'ok', received: true, event, action: 'refund_processed' };
+      const refundOutcome = (await this.paymentService.applyRefund(
+        gatewayPaymentId,
+        gatewayRefundId,
+        refundPaise,
+        effectiveEventId,
+      )) as { status?: string } | null;
+
+      if (refundOutcome?.status === 'unknown_payment') {
+        this.logger.warn(
+          `Razorpay refund webhook acknowledged unknown_payment payment=${gatewayPaymentId} refund=${gatewayRefundId} [${effectiveEventId}]`,
+        );
+        captureException(
+          new Error(`Razorpay refund webhook unknown_payment (${gatewayPaymentId} / ${gatewayRefundId})`),
+        );
+        try {
+          await this.auditLogRepo.append({
+            id: crypto.randomUUID(),
+            actor_id: null,
+            action: 'RAZORPAY_WEBHOOK_REFUND_ANOMALY',
+            meta: {
+              event,
+              eventId: effectiveEventId,
+              gatewayPaymentId,
+              gatewayRefundId,
+              refundPaise,
+              outcome: refundOutcome.status,
+            },
+            created_at: new Date().toISOString(),
+          });
+        } catch (auditErr) {
+          this.logger.error(
+            `Failed to append refund anomaly audit log for ${effectiveEventId}: ${(auditErr as Error).message}`,
+          );
+          captureException(auditErr);
+        }
+        return {
+          status: 'ok',
+          received: true,
+          ignored: true,
+          reason: refundOutcome.status,
+          paymentId: gatewayPaymentId,
+          refundId: gatewayRefundId,
+        };
+      }
+
+      return {
+        status: 'ok',
+        received: true,
+        event,
+        action: 'refund_processed',
+        alreadyProcessed:
+          refundOutcome?.status === 'already_applied' || refundOutcome?.status === 'duplicate_event',
+      };
     }
 
     if (event === 'payment.dispute.created') {
@@ -268,7 +315,7 @@ export class RazorpayWebhookController {
         disputeId,
         amountPaise,
         reason || null,
-        eventId,
+        effectiveEventId,
       );
       return { status: 'ok', received: true };
     }

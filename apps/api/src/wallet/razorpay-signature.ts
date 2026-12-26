@@ -6,6 +6,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * Never throws regardless of malformed inputs.
  */
 export function verifyHmacHex(message: string | Buffer, sigHex: string, secret: string): boolean {
+  if (typeof secret !== 'string' || secret.trim().length === 0) {
+    return false;
+  }
   if (typeof sigHex !== 'string' || !/^[0-9a-f]{64}$/i.test(sigHex)) {
     return false;
   }

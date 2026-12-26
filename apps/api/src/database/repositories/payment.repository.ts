@@ -1,4 +1,4 @@
-import { Injectable, Inject, InternalServerErrorException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Inject, InternalServerErrorException } from '@nestjs/common';
 import { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, PaymentRow } from '@indian-job-portal/database';
 import { SUPABASE_CLIENT } from '../supabase.provider.js';
@@ -111,7 +111,8 @@ export class PaymentRepository {
 
     if (!payment) return null;
     if (!isPlatformAdminContext(verified) && payment.user_id !== verified.actorId) {
-      throw new ForbiddenException('You are not authorized to access this payment resource');
+      // Return null so callers yield 404 (prevents payment ID existence leaks)
+      return null;
     }
     return payment;
   }

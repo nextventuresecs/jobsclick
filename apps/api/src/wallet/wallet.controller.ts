@@ -157,7 +157,7 @@ export class WalletController {
     @CurrentUser() user: AuthUser,
     @Param('paymentId') paymentId: string,
   ) {
-    return this.paymentService.getInvoice(paymentId, user.id, user.role === 'admin');
+    return this.paymentService.getInvoice(paymentId, user.id, user.role === 'admin', user.role);
   }
 
   // Render downloadable HTML GST Tax Invoice
@@ -168,9 +168,16 @@ export class WalletController {
     @Param('paymentId') paymentId: string,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const html = await this.paymentService.getInvoiceHtml(paymentId, user.id, user.role === 'admin');
+    const html = await this.paymentService.getInvoiceHtml(
+      paymentId,
+      user.id,
+      user.role === 'admin',
+      user.role,
+    );
     reply.header('Content-Type', 'text/html; charset=utf-8');
     reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
     return html;
   }
 

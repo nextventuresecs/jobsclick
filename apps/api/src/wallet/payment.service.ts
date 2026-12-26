@@ -386,8 +386,14 @@ export class PaymentService {
     return settledPayments.map((p) => this.formatInvoice(p, invoiceMap.get(p.id)));
   }
 
-  async getInvoice(paymentIdOrOrderId: string, userId: string, isAdmin = false): Promise<InvoiceResponse> {
-    const ctx = createActorAuthorizationContext(userId, isAdmin ? 'admin' : 'job_seeker', {
+  async getInvoice(
+    paymentIdOrOrderId: string,
+    userId: string,
+    isAdmin = false,
+    actorRole?: string,
+  ): Promise<InvoiceResponse> {
+    const resolvedRole = actorRole || (isAdmin ? 'admin' : 'job_seeker');
+    const ctx = createActorAuthorizationContext(userId, resolvedRole, {
       tenant: { type: isAdmin ? 'platform' : 'user', id: userId },
     });
     const payment = await this.paymentRepository.findByIdOrOrderIdScoped(ctx, paymentIdOrOrderId);
@@ -445,8 +451,13 @@ export class PaymentService {
       .replace(/'/g, '&#39;');
   }
 
-  async getInvoiceHtml(paymentId: string, userId: string, isAdmin = false): Promise<string> {
-    const inv = await this.getInvoice(paymentId, userId, isAdmin);
+  async getInvoiceHtml(
+    paymentId: string,
+    userId: string,
+    isAdmin = false,
+    actorRole?: string,
+  ): Promise<string> {
+    const inv = await this.getInvoice(paymentId, userId, isAdmin, actorRole);
     const invoiceNumber = this.escapeHtml(inv.invoiceNumber);
     const customerName = this.escapeHtml(inv.customerName || '');
     const customerGstin = this.escapeHtml(inv.customerGstin || '');
