@@ -84,8 +84,11 @@ export function middleware(req: NextRequest) {
     sessionCookie!.split('.').length === 3;
 
   if (isProtected && !hasValidFormat) {
-    const loginRedirectUrl = new URL('/', req.url);
+    const loginRedirectUrl = new URL(/^\/hi(?:\/|$)/.test(pathname) ? '/hi' : '/', req.url);
     loginRedirectUrl.searchParams.set('authRequired', '1');
+    if (canonicalPathname === '/workspace' && req.nextUrl.searchParams.get('invite') === 'student') {
+      loginRedirectUrl.searchParams.set('invite', 'student');
+    }
     return applySecurityHeaders(NextResponse.redirect(loginRedirectUrl));
   }
 

@@ -1,31 +1,30 @@
 import type { VerifyOtpInput } from '@indian-job-portal/validation';
 
-export type PhoneOtpVerificationPayload = VerifyOtpInput;
+export type PhoneOtpVerificationPayload = Pick<VerifyOtpInput, 'phone' | 'code' | 'consentVersion'>;
 
 export function buildPhoneOtpVerificationPayload(
-  input: VerifyOtpInput,
+  input: PhoneOtpVerificationPayload,
 ): PhoneOtpVerificationPayload {
   return {
     phone: input.phone,
     code: input.code,
-    role: input.role,
     consentVersion: input.consentVersion,
   };
 }
 
-export function getOtpVerificationErrorMessage(status: number): string {
+export function getOtpVerificationErrorKey(status: number) {
   switch (status) {
     case 400:
-      return 'Invalid verification request.';
+      return 'verificationBadRequest';
     case 401:
-      return 'Invalid or expired OTP.';
+      return 'verificationInvalidCode';
     case 403:
-      return 'Access forbidden.';
+      return 'verificationForbidden';
     case 429:
-      return 'Too many attempts.';
+      return 'verificationRateLimited';
     case 503:
-      return 'Authentication temporarily unavailable.';
+      return 'verificationUnavailable';
     default:
-      return 'Unable to verify the OTP.';
+      return 'verificationFailed';
   }
 }

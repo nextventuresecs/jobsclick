@@ -56,9 +56,9 @@ describe('Audit P0-5 & PR #97: Role Lockdown & Indian Phone Normalization (E2E)'
       isAllowed: boolean;
       label: string;
     }> = [
-      // Allowed Self-Signup Roles
+      // Accepted legacy role hints
       { role: 'job_seeker', expectedStatus: 200, isAllowed: true, label: 'valid job_seeker role' },
-      { role: 'employer', expectedStatus: 200, isAllowed: true, label: 'valid employer role' },
+      { role: 'employer', expectedStatus: 200, isAllowed: true, label: 'legacy employer hint' },
 
       // Forbidden Backend Elevated Roles
       { role: 'intermediary', expectedStatus: 400, isAllowed: false, label: 'elevated intermediary role' },
@@ -113,7 +113,7 @@ describe('Audit P0-5 & PR #97: Role Lockdown & Indian Phone Normalization (E2E)'
         if (tc.isAllowed) {
           expect(storedUser).toBeDefined();
           expect(storedUser).not.toBeNull();
-          expect(storedUser?.role).toBe(tc.role);
+          expect(storedUser?.role).toBe('job_seeker');
           expect(await countUsersByPhone(testPhone)).toBe(1);
         } else {
           // Hard Invariant: No user record created for rejected roles
@@ -123,8 +123,9 @@ describe('Audit P0-5 & PR #97: Role Lockdown & Indian Phone Normalization (E2E)'
       });
     }
 
-    it('asserts valid employer self-signup explicitly creates user with persisted role === "employer"', async () => {
+    it('activates a provisioned employer and preserves the stored role', async () => {
       const employerPhone = '981' + Math.floor(1000000 + Math.random() * 8000000);
+      const invited = await userRepo.create({ phone: employerPhone, role: 'employer', status: 'invited' });
       await otpRedisService.resetForTest(employerPhone);
 
       const sendRes = await app.inject({
@@ -148,7 +149,7 @@ describe('Audit P0-5 & PR #97: Role Lockdown & Indian Phone Normalization (E2E)'
       const storedUser = await userRepo.findByPhone(employerPhone);
       expect(storedUser).toBeDefined();
       expect(storedUser).not.toBeNull();
-      expect(storedUser?.role).toBe('employer');
+      expect(storedUser).toMatchObject({ id: invited.id, role: 'employer', status: 'active' });
       expect(await countUsersByPhone(employerPhone)).toBe(1);
     });
 

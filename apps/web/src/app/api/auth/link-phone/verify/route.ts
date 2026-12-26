@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSessionCookieConfig } from '@indian-job-portal/validation';
-import { SESSION_COOKIE_NAME, verifyToken, signSessionToken } from '@/lib/auth-session';
+import { SESSION_COOKIE_NAME, verifyToken } from '@/lib/auth-session';
 
 export async function POST(req: NextRequest) {
   const cookieStore = await cookies();
@@ -31,25 +31,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(data, { status: res.status });
     }
 
+    const { accessToken, ...result } = data;
     const currentSession = verifyToken(token);
-    if (currentSession) {
-      const newToken = signSessionToken({
-        sub: currentSession.sub,
-        role: currentSession.role,
-        status: currentSession.status,
-        requiresPhoneLink: false,
-        jti: currentSession.jti,
-      });
-
-      const response = NextResponse.json(data, { status: res.status });
-      response.cookies.set({
-        ...getSessionCookieConfig(),
-        value: newToken,
-      });
-      return response;
+    const renewed = typeof accessToken === 'string' ? verifyToken(accessToken) : null;
+    if (!currentSession || !renewed || renewed.sub !== currentSession.sub || renewed.requiresPhoneLink) {
+      return NextResponse.json({ code: 'PHONE_LINK_SESSION_UNAVAILABLE' }, { status: 502 });
     }
-
-    return NextResponse.json(data, { status: res.status });
+    const response = NextResponse.json(result, { status: res.status });
+    response.cookies.set({ ...getSessionCookieConfig(), value: accessToken });
+    return response;
   } catch {
     return NextResponse.json({ error: 'Failed to contact authentication service' }, { status: 500 });
   }

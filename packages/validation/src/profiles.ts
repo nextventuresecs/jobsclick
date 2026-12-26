@@ -4,6 +4,20 @@ import { optionalHttpUrlSchema } from './safe-url';
 
 export const seekerTypeSchema = z.enum(['student', 'individual']);
 
+export const institutionStudentMessageSchema = z.object({
+  body: z.string().trim().min(1).max(1000),
+}).strict();
+
+export type InstitutionStudentResume = {
+  name: string | null;
+  qualification: string | null;
+  city: string | null;
+  skills: string[];
+  experienceYears: number | null;
+};
+
+export type InstitutionStudentMessage = { id: string; body: string; createdAt: string };
+
 export const jobSeekerProfileSchema = z
   .object({
     fullName: z.string().min(2, 'Full name is required'),

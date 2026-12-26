@@ -5,9 +5,15 @@ import { AuthModal } from '../src/components/auth/AuthModal';
 import { LinkPhoneModal } from '../src/components/auth/LinkPhoneModal';
 import { NextIntlClientProvider } from 'next-intl';
 import messages from '../messages/en.json';
+import hindi from '../messages/hi.json';
+
+const renderSignIn = () => renderToStaticMarkup(
+  <NextIntlClientProvider locale="en" timeZone="Asia/Kolkata" messages={messages}><AuthModal /></NextIntlClientProvider>,
+);
 
 // Mock next/navigation
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/',
   useRouter: () => ({
     push: vi.fn(),
   }),
@@ -42,11 +48,11 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     (process.env as Record<string, string | undefined>)['NODE_ENV'] = 'production';
     process.env.APP_ENV = 'staging';
 
-    const html = renderToStaticMarkup(<AuthModal />);
+    const html = renderSignIn();
 
     // Must render Turnstile container (default id for Turnstile component is cf-turnstile)
     expect(html).toContain('id="cf-turnstile"');
-    expect(html).not.toContain('Security verification is unavailable (Turnstile site key missing).');
+    expect(html).not.toContain(messages.Auth.securityVerificationUnavailable);
   });
 
   it('renders clear error banner in strict environment when NEXT_PUBLIC_TURNSTILE_SITE_KEY is missing', () => {
@@ -55,9 +61,9 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     delete process.env.APP_ENV;
     delete process.env.NEXT_PUBLIC_APP_ENV;
 
-    const html = renderToStaticMarkup(<AuthModal />);
+    const html = renderSignIn();
 
-    expect(html).toContain('Security verification is unavailable (Turnstile site key missing).');
+    expect(html).toContain(messages.Auth.securityVerificationUnavailable);
     expect(html).not.toContain('id="cf-turnstile"');
   });
 
@@ -67,10 +73,26 @@ describe('AuthModal Turnstile Bot Challenge Integration (Hard Invariant #4)', ()
     delete process.env.APP_ENV;
     delete process.env.NEXT_PUBLIC_APP_ENV;
 
-    const html = renderToStaticMarkup(<AuthModal />);
+    const html = renderSignIn();
 
     expect(html).toContain('data-testid="turnstile-test-placeholder"');
     expect(html).toContain('Bot verification enabled (test mode)');
+  });
+
+  it('renders both auth dialogs in Hindi with localized links and controls', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="hi" timeZone="Asia/Kolkata" messages={hindi}>
+        <AuthModal /><LinkPhoneModal />
+      </NextIntlClientProvider>,
+    );
+    expect(html).toContain(hindi.Auth.signInTitle);
+    expect(html).toContain(hindi.Auth.linkMobileTitle);
+    expect(html).toContain(hindi.Auth.getVerificationCode);
+    expect(html).toContain(hindi.Auth.linkSend);
+    expect(html).toContain('/hi/privacy');
+    expect(html).toContain('/hi/institutions#institutional-onboarding');
+    expect(html).not.toContain(messages.Auth.signInTitle);
+    expect(html).not.toContain(messages.Auth.linkMobileTitle);
   });
 
   it('renders a real Turnstile widget for phone linking with the configured site key', () => {

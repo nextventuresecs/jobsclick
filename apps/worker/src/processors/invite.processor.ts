@@ -4,6 +4,9 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import IORedis from 'ioredis';
 import { isStrictEnv, resolveRedisConfig, formatRedisStartupLog } from '@indian-job-portal/validation';
 import { WorkerSmsService } from '../sms/sms.service.js';
+import { WorkerEmailService } from '../email/email.service.js';
+
+type InviteRecipient = { id: string; address: string; language: 'en' | 'hi' };
 
 export interface InviteWaveJobData {
   waveId: string;
@@ -27,6 +30,7 @@ export class InviteProcessor {
   private supabase: SupabaseClient | null = null;
   private redis: IORedis | null = null;
   private smsService = new WorkerSmsService();
+  private emailService = new WorkerEmailService();
 
   constructor(customRedis?: IORedis | null, customSupabase?: SupabaseClient | null) {
     if (customSupabase) {
@@ -84,14 +88,12 @@ export class InviteProcessor {
   }
 
   async process(job: Job<InviteWaveJobData>): Promise<InviteWaveJobResult> {
-    const { waveId, batchId, waveSize, costPerSmsInr = 0.2, shouldSimulateFailure } = job.data;
+    const { waveId, batchId, waveSize, costPerSmsInr: requestedSmsRate = 0.2, shouldSimulateFailure } = job.data;
 
     // Retry test simulation: fail until attempt 3 if requested
     if (shouldSimulateFailure && job.attemptsMade < 2) {
       throw new Error(`Simulated transient invite dispatch failure for retry check (attempt ${job.attemptsMade + 1})`);
     }
-
-    const totalCostInr = Math.round(waveSize * costPerSmsInr * 100) / 100;
 
     if (!this.supabase) throw new Error('INVITE_DATABASE_UNAVAILABLE');
 
@@ -105,6 +107,10 @@ export class InviteProcessor {
     if (waveError || !currentWave || currentWave.batch_id !== batchId) {
       throw new Error('INVITE_WAVE_BATCH_MISMATCH');
     }
+
+    const emailWave = currentWave.channel === 'email';
+    const costPerSmsInr = emailWave ? 0 : requestedSmsRate;
+    const totalCostInr = Math.round(waveSize * costPerSmsInr * 100) / 100;
 
     if (currentWave.status === 'completed' || currentWave.status === 'failed') {
       return {
@@ -285,6 +291,7 @@ export class InviteProcessor {
     // 2. Atomically claim pending invitations scoped to batchId (FOR UPDATE SKIP LOCKED via RPC)
     // Never fall back to global users or synthetic phone numbers (P0-6 fix)
     const useAtomicClaimRpc = typeof this.supabase.rpc === 'function';
+    if (emailWave && !useAtomicClaimRpc) throw new Error('INVITE_EMAIL_CLAIM_UNAVAILABLE');
 
     // Fetch the batch language hint only when the full Supabase client is available (rpc path).
     // In the non-rpc minimal-mock path the language lookup would add an extra supabase.from()
@@ -304,7 +311,7 @@ export class InviteProcessor {
         // non-fatal; default to 'en'
       }
     }
-    let fallbackRecipients: Array<{ id: string; phone: string; language: 'en' | 'hi' }> = [];
+    let fallbackRecipients: InviteRecipient[] = [];
 
     if (!useAtomicClaimRpc) {
       const { data: invitations, error: invitationError } = await this.supabase
@@ -320,7 +327,7 @@ export class InviteProcessor {
         .filter((inv) => Boolean(inv.phone))
         .map((inv) => ({
           id: inv.id as string,
-          phone: inv.phone as string,
+          address: inv.phone as string,
           language: (inv.language === 'hi' ? 'hi' : inv.language === 'en' ? 'en' : batchFallbackLanguage) as 'en' | 'hi',
         }));
     }
@@ -329,7 +336,7 @@ export class InviteProcessor {
     let failedCount = currentWave.failed_count || 0;
     const maxIterations = useAtomicClaimRpc ? remainingWaveSize : fallbackRecipients.length;
 
-    // 3. Claim-before-send & send SMS 1:1 per recipient with per-recipient status tracking
+    // 3. Claim and deliver one invitation at a time, on the channel stored for the wave.
     for (let i = 0; i < maxIterations && sentCount < waveSize; i++) {
       if (lockLost) {
         console.warn(`[InviteProcessor] Lock lost mid-run for batch ${batchId}, wave ${waveId}. Aborting wave.`);
@@ -425,9 +432,10 @@ export class InviteProcessor {
         }
       }
 
-      let recipient: { id: string; phone: string; language: 'en' | 'hi' };
+      let recipient: InviteRecipient;
       if (useAtomicClaimRpc) {
-        const { data: claimed, error: claimError } = await this.supabase.rpc('claim_pending_invitations', {
+        const claim = emailWave ? 'claim_pending_email_invitations' : 'claim_pending_invitations';
+        const { data: claimed, error: claimError } = await this.supabase.rpc(claim, {
           p_batch_id: batchId,
           p_wave_id: waveId,
           p_limit: 1,
@@ -435,13 +443,13 @@ export class InviteProcessor {
         if (claimError || !Array.isArray(claimed)) {
           throw new Error(`INVITE_RECIPIENT_CLAIM_FAILED: ${claimError?.message ?? 'invalid rpc response'}`);
         }
-        const row = claimed[0] as { id?: string; phone?: string; language?: string | null } | undefined;
-        if (!row || !row.id || !row.phone) {
-          break;
-        }
+        const row = claimed[0] as { id?: string; phone?: string; email?: string; language?: string | null } | undefined;
+        if (!row) break;
+        const address = emailWave ? row.email : row.phone;
+        if (!row.id || !address) throw new Error('INVITE_RECIPIENT_CONTACT_REQUIRED');
         recipient = {
           id: row.id,
-          phone: row.phone,
+          address,
           language: row.language === 'hi' ? 'hi' : row.language === 'en' ? 'en' : batchFallbackLanguage,
         };
       } else {
@@ -461,18 +469,17 @@ export class InviteProcessor {
         };
       }
 
-      const smsResult = await this.smsService.sendInviteSms({
-        phone: recipient.phone,
-        language: recipient.language,
-      });
+      const result = emailWave
+        ? await this.emailService.sendStudentRosterInvite(recipient.address, recipient.id, recipient.language)
+        : await this.smsService.sendInviteSms({ phone: recipient.address, language: recipient.language });
 
-      if (smsResult.success) {
+      if (result.success) {
         if (this.supabase && recipient.id) {
           const writeRes = await this.supabase
             .from('invitations')
             .update({
               status: 'sent',
-              ...(smsResult.messageId ? { provider_message_id: smsResult.messageId } : {}),
+              ...(result.messageId ? { provider_message_id: result.messageId } : {}),
             })
             .eq('id', recipient.id);
           if (writeRes && 'error' in writeRes && writeRes.error) {

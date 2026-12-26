@@ -3,6 +3,7 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
+import { InstitutionStaff } from './institution/InstitutionStaff';
 import {
   InstitutionHeader,
   InstitutionProfileCard,
@@ -31,6 +32,8 @@ import {
 
 export function InstitutionWorkspace() {
   const t = useTranslations('InstitutionWorkspace');
+  const activity = useTranslations('InstitutionStudentActivity');
+  const staff = useTranslations('InstitutionStaff');
   const { user, accessToken, addToast } = useApp();
 
   const {
@@ -39,10 +42,13 @@ export function InstitutionWorkspace() {
     institution,
     isOnboardingComplete,
     isEditingProfile,
+    isUnverified,
     setIsEditingProfile,
     students,
     setStudents,
     filteredStudents,
+    pendingStudents,
+    placementEnabled,
     tieUps,
     setTieUps,
     applications,
@@ -82,6 +88,7 @@ export function InstitutionWorkspace() {
         }}
         onOpenQrCode={() => setActiveTab('qr-code')}
       />
+      {isUnverified && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{activity('institutionUnverified')}</p>}
 
       {/* Navigation Tabs */}
       <nav aria-label="Institution workspace sections" className="flex items-center gap-1 overflow-x-auto border-b border-surface-border">
@@ -91,11 +98,13 @@ export function InstitutionWorkspace() {
           { id: 'inquiries', label: t('tabInquiries'), icon: MessageSquare },
           { id: 'profile', label: t('tabProfile'), icon: Award },
           { id: 'students', label: `${t('tabStudents')} (${students.length})`, icon: Users },
+          { id: 'staff', label: staff('title'), icon: Users },
           { id: 'placements', label: t('tabPlacements'), icon: Briefcase },
           { id: 'bulk-import', label: t('tabBulkImport'), icon: FileSpreadsheet },
           { id: 'invitations', label: t('tabInvitations'), icon: Send },
           { id: 'qr-code', label: t('tabQrCode'), icon: QrCode },
         ] as const).map((tab) => {
+          if (tab.id === 'placements' && !placementEnabled) return null;
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
@@ -157,6 +166,12 @@ export function InstitutionWorkspace() {
       {/* TAB 5: STUDENTS ROSTER */}
       {activeTab === 'students' && (
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-6">
+          {pendingStudents.length > 0 && (
+            <section>
+              <h2 className="font-semibold">{activity('pendingInvites')}</h2>
+              <ul className="mt-2 space-y-1 text-sm">{pendingStudents.map((student) => <li key={student.id}>{student.name}</li>)}</ul>
+            </section>
+          )}
           {isAddingStudent && (
             <QuickAddStudentForm
               formData={quickAddFormData}
@@ -190,8 +205,10 @@ export function InstitutionWorkspace() {
         </div>
       )}
 
+      {activeTab === 'staff' && <InstitutionStaff />}
+
       {/* TAB 6: PLACEMENT & CORPORATE RELATIONS */}
-      {activeTab === 'placements' && (
+      {placementEnabled && activeTab === 'placements' && (
         <PlacementDashboard
           institution={institution}
           students={students}

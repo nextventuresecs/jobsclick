@@ -40,6 +40,20 @@ function maskEmail(email: string | null | undefined): string {
 }
 
 export class WorkerEmailService {
+  async sendStudentRosterInvite(email: string, invitationId: string, language: 'en' | 'hi'): Promise<SendEmailResult> {
+    const web = process.env['WEB_URL'] || process.env['APP_URL'] || 'http://localhost:3000';
+    const workspace = new URL(language === 'hi' ? '/hi/workspace' : '/workspace', web);
+    workspace.searchParams.set('invite', 'student');
+    const subject = language === 'hi' ? 'JobsClick छात्र आमंत्रण' : 'JobsClick student invitation';
+    const instruction = language === 'hi'
+      ? 'आपके संस्थान ने आपको JobsClick पर आमंत्रित किया है। इस ईमेल पते पर आए सत्यापन कोड से साइन इन करें।'
+      : 'Your institution invited you to JobsClick. Sign in with a verification code sent to this email address.';
+    return this.sendEmail({
+      to: email, subject, text: `${instruction}\n\n${workspace.href}`,
+      html: `<p>${instruction}</p><p><a href="${workspace.href}">JobsClick</a></p>`,
+      idempotencyKey: `student-invite/${invitationId}`,
+    });
+  }
   private readonly defaultFrom =
     process.env['EMAIL_FROM'] || 'JobsClick Alerts <alerts@example.com>';
 
@@ -204,7 +218,7 @@ export class WorkerEmailService {
       ? `Welcome to JobsClick - Complete Your Employer Registration (${options.source})`
       : `Welcome to JobsClick - Your Account is Ready (${options.source})`;
 
-    const loginUrl = `${webUrl}/auth?email=${encodeURIComponent(options.email)}`;
+    const loginUrl = new URL('/', webUrl).href;
     const stepsHtml = isEmployer
       ? `<ol style="padding-left: 20px; line-height: 1.8;">
           <li>Click <a href="${loginUrl}" style="color: #2563eb; font-weight: bold;">Log In</a> to access your employer account.</li>

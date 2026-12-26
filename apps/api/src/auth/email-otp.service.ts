@@ -42,11 +42,11 @@ export class EmailOtpService {
     this.redisClient = customRedisClient || (this.otpRedisService?.client as unknown as EmailOtpRedisClient);
   }
 
-  async sendOtp(email: string, language: 'en' | 'hi' = 'en'): Promise<SendEmailOtpResult> {
+  async sendOtp(email: string, language: 'en' | 'hi' = 'en', scope?: string): Promise<SendEmailOtpResult> {
     const normalizedEmail = email.trim().toLowerCase();
     const cooldownKey = `cooldown:email-otp:${normalizedEmail}`;
     const dailyKey = `ratelimit:email-otp:${normalizedEmail}`;
-    const otpKey = `otp:email:${normalizedEmail}`;
+    const otpKey = scope ? `otp:email:${scope}:${normalizedEmail}` : `otp:email:${normalizedEmail}`;
 
     if (this.redisClient) {
       const dailyCount = parseInt((await this.redisClient.get(dailyKey)) || '0', 10);
@@ -125,9 +125,9 @@ export class EmailOtpService {
     };
   }
 
-  async verifyOtp(email: string, code: string): Promise<VerifyEmailOtpResult> {
+  async verifyOtp(email: string, code: string, scope?: string): Promise<VerifyEmailOtpResult> {
     const normalizedEmail = email.trim().toLowerCase();
-    const otpKey = `otp:email:${normalizedEmail}`;
+    const otpKey = scope ? `otp:email:${scope}:${normalizedEmail}` : `otp:email:${normalizedEmail}`;
 
     if (!this.redisClient) {
       throw new BadRequestException('Redis client is unavailable for OTP verification');

@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '../src/app.module.js';
+import { UserRepository } from '../src/database/repositories/user.repository.js';
 
 describe('Admin Data Export & Audit Logging (ADM-04, Hard Invariant #6)', () => {
   let app: NestFastifyApplication;
@@ -46,6 +47,10 @@ describe('Admin Data Export & Audit Logging (ADM-04, Hard Invariant #6)', () => 
   });
 
   it('allows admin role to export users in JSON with phone masking (Hard Invariant #1)', async () => {
+    const repository = app.get(UserRepository);
+    const phone = await repository.create({ phone: '6888801780', role: 'job_seeker', status: 'active' });
+    const email = await repository.create({ email: 'export-178-fixture@example.test', role: 'job_seeker', status: 'active' });
+    const users = vi.spyOn(repository, 'findAll').mockResolvedValueOnce([email, phone]);
     const res = await app.inject({
       method: 'GET',
       url: '/admin/export?entity=users&format=json',
@@ -54,6 +59,7 @@ describe('Admin Data Export & Audit Logging (ADM-04, Hard Invariant #6)', () => 
         'x-user-role': 'admin',
       },
     });
+    users.mockRestore();
 
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
@@ -61,9 +67,13 @@ describe('Admin Data Export & Audit Logging (ADM-04, Hard Invariant #6)', () => 
     expect(body.entity).toBe('users');
     expect(Array.isArray(body.data)).toBe(true);
 
-    if (body.data.length > 0) {
-      const first = body.data[0];
-      expect(first.phoneMasked).toMatch(/\d{2}\*{6}\d{2}/);
+    expect(body.data).toEqual([
+      expect.objectContaining({ id: email.id, phoneMasked: null }),
+      expect.objectContaining({ id: phone.id, phoneMasked: '68******80' }),
+    ]);
+    for (const row of body.data) {
+      expect(row).not.toHaveProperty('email');
+      expect(row).not.toHaveProperty('phone');
     }
   });
 

@@ -1,10 +1,41 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
 import type { StudentRecordData } from '../../../data/sampleWorkspaces';
 import { Search, PlusCircle, Upload, Share2 } from 'lucide-react';
+import { StudentResume } from './StudentResume';
+import { InstitutionMessages } from '../InstitutionMessages';
+
+type StudentApplication = { id: string; jobTitle: string | null; status: string };
+
+function StudentApplications({ studentId }: { studentId: string }) {
+  const t = useTranslations('InstitutionStudentActivity');
+  const [result, setResult] = useState<StudentApplication[] | 'error' | null>(null);
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetch(`/api/bff/profiles/institution/students/${encodeURIComponent(studentId)}/applications`, {
+      signal: request.signal,
+      cache: 'no-store',
+    }).then(async (response) => {
+      if (!response.ok) throw new Error('Student activity unavailable');
+      const data: StudentApplication[] = await response.json();
+      if (!request.signal.aborted) setResult(data);
+    }).catch(() => {
+      if (!request.signal.aborted) setResult('error');
+    });
+    return () => request.abort();
+  }, [studentId]);
+
+  if (result === null) return <p role="status">{t('loading')}</p>;
+  if (result === 'error') return <p role="alert">{t('error')}</p>;
+  if (!result.length) return <p>{t('empty')}</p>;
+  return <ul className="space-y-1">{result.map(({ id, jobTitle, status }) => (
+    <li key={id}>{jobTitle ?? t('unknownJob')} · {t('status', { status })}</li>
+  ))}</ul>;
+}
 
 interface StudentDirectoryTableProps {
   readonly students: readonly StudentRecordData[];
@@ -35,6 +66,9 @@ export function StudentDirectoryTable({
   onOpenBulkImport,
   onShareCandidate,
 }: StudentDirectoryTableProps) {
+  const activity = useTranslations('InstitutionStudentActivity');
+  const workspace = useTranslations('InstitutionStudentWorkspace');
+  const [open, setOpen] = useState<{ id: string; panel: 'applications' | 'resume' | 'messages' } | null>(null);
   const t = useTranslations('InstitutionWorkspace');
 
   return (
@@ -136,9 +170,21 @@ export function StudentDirectoryTable({
                     {st.state === 'invited' ? 'Invited (Pending OTP Claim)' : 'Active Profile'}
                   </span>
                 </p>
+                {st.state === 'active' && open?.id === st.id && <div className="mt-2 text-sm">
+                  {open.panel === 'applications' && <StudentApplications studentId={st.id} />}
+                  {open.panel === 'resume' && <StudentResume studentId={st.id} />}
+                  {open.panel === 'messages' && <InstitutionMessages studentId={st.id} />}
+                </div>}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 shrink-0">
+                {st.state === 'active' && (['applications', 'resume', 'messages'] as const).map((panel) => {
+                  const expanded = open?.id === st.id && open.panel === panel;
+                  return <button key={panel} type="button" className="min-h-11 text-sm underline" aria-expanded={expanded}
+                    onClick={() => setOpen(expanded ? null : { id: st.id, panel })}>
+                    {panel === 'applications' ? activity(panel) : workspace(panel)}
+                  </button>;
+                })}
                 <span
                   className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                     st.profileCompleted

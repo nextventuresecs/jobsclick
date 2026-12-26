@@ -17,6 +17,7 @@ export function useBulkUploadState(
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isSchedulingWave, setIsSchedulingWave] = useState(false);
+  const [isPreviewingWave, setIsPreviewingWave] = useState(false);
   const [invitePreview, setInvitePreview] = useState<InvitePreview | null>(null);
   const [uploadStatusText, setUploadStatusText] = useState('');
   const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
@@ -59,14 +60,6 @@ export function useBulkUploadState(
             clearInterval(pollInterval);
             setBatchStatus('completed');
             setIsUploading(false);
-            const waveSize = Math.min(statusData.validRows || 0, 10_000);
-            if (waveSize) {
-              try {
-                setInvitePreview(await previewInviteWave(newBatchId, waveSize));
-              } catch {
-                addToast({ type: 'error', title: t('waveHeading'), message: t('wavePreviewFailed') });
-              }
-            }
             addToast({ type: 'success', title: t('batchSuccessTitle'), message: t('batchSuccessDesc') });
           } else if (statusData.status === 'failed') {
             clearInterval(pollInterval);
@@ -88,11 +81,27 @@ export function useBulkUploadState(
     }
   };
 
+  const handlePreviewWave = async (channel: 'sms' | 'email') => {
+    if (!activeBatchId || batchStatus !== 'completed' || isPreviewingWave || isSchedulingWave) return;
+    setIsPreviewingWave(true);
+    setInvitePreview(null);
+    try {
+      setInvitePreview(await previewInviteWave(activeBatchId, Math.min(batchMetrics.validRows, 5_000), channel));
+    } catch (error) {
+      const empty = error instanceof Error && error.message === 'NO_PENDING_INVITATIONS_FOR_CHANNEL';
+      addToast({ type: empty ? 'info' : 'error', title: t('waveHeading'),
+        message: t(empty ? 'waveChannelEmpty' : 'wavePreviewFailed') });
+    } finally {
+      setIsPreviewingWave(false);
+    }
+  };
+
   const handleScheduleWave = async () => {
     if (!activeBatchId || !invitePreview || isSchedulingWave || batchStatus !== 'completed') return;
     setIsSchedulingWave(true);
     try {
       await queueInviteWave(activeBatchId, invitePreview);
+      setInvitePreview(null);
       setImportStep(4);
     } catch {
       addToast({ type: 'error', title: t('waveHeading'), message: t('waveQueueFailed') });
@@ -106,8 +115,8 @@ export function useBulkUploadState(
     rawCsvText, setRawCsvText,
     parsedRows, setParsedRows,
     selectedFile, setSelectedFile,
-    isUploading, isSchedulingWave, invitePreview, uploadStatusText,
+    isUploading, isSchedulingWave, isPreviewingWave, invitePreview, uploadStatusText,
     activeBatchId, batchStatus, batchMetrics,
-    handleDirectFileUpload, handleScheduleWave,
+    handleDirectFileUpload, handleScheduleWave, handlePreviewWave,
   };
 }

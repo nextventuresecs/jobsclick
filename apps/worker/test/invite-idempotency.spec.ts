@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Job } from 'bullmq';
 import { InviteProcessor, type InviteWaveJobData } from '../src/processors/invite.processor.js';
+import { WorkerEmailService } from '../src/email/email.service.js';
 
 interface SimInvitationRow {
   id: string;
   batch_id: string;
   phone: string | null;
+  email?: string;
   status: 'pending' | 'sending' | 'sent' | 'failed';
   language?: 'en' | 'hi';
   claimed_at?: string | null;
@@ -19,10 +21,12 @@ function createStatefulInviteSupabase(opts: {
   invitations: SimInvitationRow[];
   batchLanguage?: 'en' | 'hi';
   failSentWriteForId?: string;
+  channel?: 'sms' | 'email';
 }) {
   const wave = {
     id: opts.waveId,
     batch_id: opts.batchId,
+    channel: opts.channel ?? 'sms',
     wave_size: opts.invitations.length,
     cost_per_sms_inr: 0.25,
     total_cost_inr: 0,
@@ -53,18 +57,20 @@ function createStatefulInviteSupabase(opts: {
       return { data: reclaimed, error: null };
     }
 
-    if (fnName === 'claim_pending_invitations') {
+    if (fnName === 'claim_pending_invitations' || fnName === 'claim_pending_email_invitations') {
+      const email = fnName === 'claim_pending_email_invitations';
       const limit = Number(params['p_limit'] ?? 0);
-      const claimed: Array<{ id: string; phone: string; language: 'en' | 'hi' }> = [];
+      const claimed: Array<{ id: string; phone: string | null; email?: string; language: 'en' | 'hi' }> = [];
       for (const row of opts.invitations) {
         if (claimed.length >= limit) break;
-        if (row.batch_id === params['p_batch_id'] && row.status === 'pending' && row.phone) {
+        if (row.batch_id === params['p_batch_id'] && row.status === 'pending' && (email ? !row.phone && row.email : row.phone)) {
           row.status = 'sending';
           row.claimed_at = new Date().toISOString();
           row.claimed_by_wave_id = String(params['p_wave_id']);
           claimed.push({
             id: row.id,
             phone: row.phone,
+            email: row.email,
             language: row.language ?? 'en',
           });
         }
@@ -158,6 +164,37 @@ function createStatefulInviteSupabase(opts: {
 }
 
 describe('#134 Invite wave idempotency, claim-before-send, reaper, and Hindi language routing', () => {
+  it.each([['en', '/workspace'], ['hi', '/hi/workspace']] as const)(
+    'links the %s email invitation to the matching workspace and email sign-in entry point',
+    async (language, path) => {
+      const service = new WorkerEmailService();
+      const send = vi.spyOn(service, 'sendEmail').mockResolvedValue({ success: true });
+      await service.sendStudentRosterInvite('student@example.test', 'fixture-invite', language);
+      expect(send.mock.calls[0]?.[0].text).toContain(`${path}?invite=student`);
+    },
+  );
+  it('delivers the claimed email-only invite once with zero SMS cost', async () => {
+    const batchId = '11111111-1111-4111-8111-111111111111';
+    const waveId = '22222222-2222-4222-8222-222222222222';
+    const invitations: SimInvitationRow[] = [
+      { id: 'email-invite', batch_id: batchId, phone: null, email: 'student@example.test', status: 'pending', language: 'hi' },
+      { id: 'dual-invite', batch_id: batchId, phone: '9876543210', email: 'dual@example.test', status: 'pending' },
+    ];
+    const sim = createStatefulInviteSupabase({ batchId, waveId, invitations, channel: 'email' });
+    const sendInviteSms = vi.fn();
+    const sendStudentRosterInvite = vi.fn().mockResolvedValue({ success: true, messageId: 'email-1' });
+    const processor = new InviteProcessor(null, sim.supabase as never);
+    Object.assign(processor, { smsService: { sendInviteSms }, emailService: { sendStudentRosterInvite } });
+    const job = { id: 'email-job', attemptsMade: 0, updateProgress: vi.fn(),
+      data: { waveId, batchId, waveSize: 1, costPerSmsInr: 0.2 },
+    } as unknown as Job<InviteWaveJobData>;
+    expect(await processor.process(job)).toMatchObject({ sentCount: 1, totalCostInr: 0 });
+    expect(await processor.process(job)).toMatchObject({ sentCount: 1, totalCostInr: 0 });
+    expect(sendStudentRosterInvite).toHaveBeenCalledTimes(1);
+    expect(sendStudentRosterInvite).toHaveBeenCalledWith('student@example.test', 'email-invite', 'hi');
+    expect(sendInviteSms).not.toHaveBeenCalled();
+    expect(invitations[1]?.status).toBe('pending');
+  });
   it('claims pending rows before send so a failed sent-status write does not cause a re-send on retry', async () => {
     const batchId = '11111111-1111-4111-8111-111111111111';
     const waveId = '22222222-2222-4222-8222-222222222222';

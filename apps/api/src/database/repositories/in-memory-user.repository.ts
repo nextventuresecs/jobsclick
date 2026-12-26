@@ -50,6 +50,7 @@ export class InMemoryUserRepository implements IUserRepository {
     role: UserRow['role'];
     status?: UserRow['status'];
     source?: string;
+    createdBy?: string;
   }): Promise<UserRow> {
     if (user.phone && !/^[6-9]\d{9}$/.test(user.phone)) {
       throw new BadRequestException('Invalid Indian phone number format');
@@ -81,7 +82,7 @@ export class InMemoryUserRepository implements IUserRepository {
       status: user.status || 'active',
       source: user.source || 'direct_web',
       token_version: 0,
-      created_by: null,
+      created_by: user.createdBy ?? null,
       updated_by: null,
       created_at: now,
       updated_at: now,
@@ -108,7 +109,7 @@ export class InMemoryUserRepository implements IUserRepository {
       throw new ConflictException('This phone number is already registered to another account');
     }
     const user = await this.findById(id);
-    if (!user) return null;
+    if (!user || user.status !== 'active' || (user.phone && user.phone !== phone)) return null;
     user.phone = phone;
     user.updated_at = new Date().toISOString();
     this.persistentStore.setRow('users', user.id, user);

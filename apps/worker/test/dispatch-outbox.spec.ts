@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   DispatchOutboxService,
   createDispatchOutboxProcessor,
+  cleanOrphanedInstitutionEvidence,
 } from '../src/outbox/dispatch-outbox.processor.js';
 
 describe('DispatchOutboxService (INFRA-13)', () => {
@@ -13,6 +14,22 @@ describe('DispatchOutboxService (INFRA-13)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('removes only claimed institution photo paths and propagates deletion failures for retry', async () => {
+    const claimedPaths = [`${'a'.repeat(64)}/id-card`];
+    const rpc = vi.fn().mockResolvedValue({ data: claimedPaths, error: null });
+    const remove = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: new Error('storage unavailable') })
+      .mockResolvedValueOnce({ data: [{ name: claimedPaths[0] }], error: null });
+    const from = vi.fn().mockReturnValue({ remove });
+    const database = { rpc, storage: { from } } as never;
+
+    await expect(cleanOrphanedInstitutionEvidence(database)).rejects.toThrow('INSTITUTION_EVIDENCE_CLEANUP_DELETE_FAILED');
+    await expect(cleanOrphanedInstitutionEvidence(database)).resolves.toEqual({ deleted: 1 });
+    expect(rpc).toHaveBeenCalledWith('claim_orphaned_institution_evidence');
+    expect(from).toHaveBeenCalledWith('institution-onboarding-evidence');
+    expect(remove.mock.calls).toEqual([[claimedPaths], [claimedPaths]]);
   });
 
   it('claims pending rows, enqueues with deterministic jobId = outbox.id, and marks dispatched', async () => {

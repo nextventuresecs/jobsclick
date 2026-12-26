@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Inject, Optional, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException, Inject, Optional, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { BulkUploadInput, InviteWaveInput, normalizeIndianPhone, isTestEnv, isStrictEnv } from '@indian-job-portal/validation';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { parse as parseCsvSync } from 'csv-parse/sync';
@@ -11,6 +11,8 @@ import { SUPABASE_CLIENT } from '../database/supabase.provider.js';
 import { createActorAuthorizationContext, requirePermission } from '../auth/authorization-context.js';
 import type { TaskStatus } from '@indian-job-portal/database';
 import { xlsxRosterToCsv } from './xlsx-roster.js';
+import type { reviewLegacyStudentInviteRepairSchema, submitLegacyStudentInviteRepairSchema } from '@indian-job-portal/validation';
+import type { z } from 'zod';
 
 if (typeof globalThis.WebSocket === 'undefined') {
   // @ts-expect-error polyfill for Node 20 runtime compatibility with Supabase realtime-js
@@ -48,6 +50,7 @@ export interface InviteWaveRecord {
   batchId: string;
   waveSize: number;
   costPerSmsInr: number;
+  channel?: 'sms' | 'email';
   totalCostInr: number;
   status: TaskStatus;
   sentCount: number;
@@ -82,6 +85,26 @@ function parseCsv(csvText: string): Array<Record<string, string>> {
 
 @Injectable()
 export class BulkService {
+  async submitLegacyInviteRepair(actorId: string, input: z.infer<typeof submitLegacyStudentInviteRepairSchema>) {
+    const { data, error } = await this.supabase.rpc('submit_legacy_student_invite_repair', {
+      p_actor: actorId, p_batch: input.batchId, p_student: input.studentId,
+      p_roster_record: input.rosterRecordId, p_phone: input.phone,
+    });
+    if (error) throw new ServiceUnavailableException({ code: 'LEGACY_INVITE_REPAIR_UNAVAILABLE' });
+    if (!data) throw new NotFoundException({ code: 'LEGACY_INVITE_REPAIR_INELIGIBLE' });
+    return { caseId: data };
+  }
+
+  async reviewLegacyInviteRepair(actorId: string, input: z.infer<typeof reviewLegacyStudentInviteRepairSchema>) {
+    const { data, error } = await this.supabase.rpc('review_legacy_student_invite_repair', {
+      p_reviewer: actorId, p_case: input.caseId, p_approve: input.action === 'approve',
+      p_confirmed_phone: input.action === 'approve' ? input.confirmedPhone : null,
+    });
+    if (error && error.code !== '23505') throw new ServiceUnavailableException({ code: 'LEGACY_INVITE_REPAIR_UNAVAILABLE' });
+    if (!data) throw new ConflictException({ code: 'LEGACY_INVITE_REPAIR_RECONCILIATION_REQUIRED' });
+    return { caseId: input.caseId, result: data };
+  }
+
   private readonly logger = new Logger(BulkService.name);
   private supabase: SupabaseClient;
   private isTestMode = isTestEnv();
@@ -495,7 +518,7 @@ export class BulkService {
       if (!batch) {
         throw new NotFoundException('BULK_NOT_FOUND');
       }
-      this.assertOwner(batch.createdBy, actor);
+      this.assertOwner(batch.createdBy, batch.entityType, actor);
       return batch;
     }
 
@@ -509,7 +532,7 @@ export class BulkService {
       throw new NotFoundException('BULK_NOT_FOUND');
     }
 
-    this.assertOwner(data.created_by, actor);
+    this.assertOwner(data.created_by, data.entity_type, actor);
     return this.toBatchRecord(data);
   }
 
@@ -561,20 +584,25 @@ export class BulkService {
   async previewInviteWave(
     input: InviteWaveInput,
     actor?: AuthenticatedUser,
-  ): Promise<{ waveSize: number; costPerSmsInr: number; totalCostInr: number }> {
-    this.requireInviter(actor);
+  ): Promise<{ waveSize: number; costPerSmsInr: number; totalCostInr: number; channel?: 'email' }> {
+    this.requireImporter(actor);
     const batch = await this.getBatchStatus(input.batchId, actor);
+    if (input.channel === 'email' && batch.entityType !== 'student') {
+      throw new BadRequestException({ code: 'EMAIL_STUDENT_BATCH_REQUIRED' });
+    }
     if (batch.status !== 'completed') {
       throw new BadRequestException({ code: 'BULK_BATCH_NOT_READY' });
     }
     let pendingCount = 0;
     if (!this.isTestMode) {
-      const { count, error } = await this.supabase
+      const pending = this.supabase
         .from('invitations')
         .select('id', { count: 'exact', head: true })
         .eq('batch_id', input.batchId)
-        .eq('status', 'pending')
-        .not('phone', 'is', null);
+        .eq('status', 'pending');
+      const { count, error } = input.channel === 'email'
+        ? await pending.or('and(phone.is.null,email.not.is.null)')
+        : await pending.not('phone', 'is', null);
 
       if (error) {
         throw new BadRequestException('Failed to check available pending invitations');
@@ -584,17 +612,20 @@ export class BulkService {
       pendingCount = batch.validRows || 0;
     }
 
-    if (!this.isTestMode && input.waveSize > pendingCount) {
+    if (!this.isTestMode && input.waveSize > pendingCount && !input.upTo) {
       throw new BadRequestException({
         code: 'WAVE_SIZE_EXCEEDS_AVAILABLE',
         message: `Requested wave size ${input.waveSize} exceeds available pending candidates (${pendingCount})`,
       });
     }
-    const totalCostInr = Number((input.waveSize * input.costPerSmsInr).toFixed(2));
+    const waveSize = input.upTo ? Math.min(input.waveSize, pendingCount) : input.waveSize;
+    if (waveSize === 0) throw new BadRequestException({ code: 'NO_PENDING_INVITATIONS_FOR_CHANNEL' });
+    const costPerSmsInr = input.channel === 'email' ? 0 : input.costPerSmsInr;
     return {
-      waveSize: input.waveSize,
-      costPerSmsInr: input.costPerSmsInr,
-      totalCostInr,
+      waveSize,
+      costPerSmsInr,
+      totalCostInr: Number((waveSize * costPerSmsInr).toFixed(2)),
+      ...(input.channel === 'email' ? { channel: 'email' as const } : {}),
     };
   }
 
@@ -612,17 +643,12 @@ export class BulkService {
       process.env['OUTBOX_DURABLE_DISPATCH'] === 'true' || process.env['OUTBOX_DURABLE_DISPATCH'] === '1';
 
     if (!this.isTestMode && useDurableOutbox) {
-      const { data: outboxId, error: rpcError } = await this.supabase.rpc(
-        'rpc_create_invite_wave_with_outbox',
-        {
-          p_wave_id: waveId,
-          p_created_by: actor!.id,
-          p_batch_id: input.batchId,
-          p_wave_size: input.waveSize,
-          p_cost_per_sms_inr: input.costPerSmsInr,
-          p_total_cost_inr: preview.totalCostInr,
-        },
-      );
+      const waveInput = { p_wave_id: waveId, p_created_by: actor!.id, p_batch_id: input.batchId, p_wave_size: preview.waveSize };
+      const { data: outboxId, error: rpcError } = await (preview.channel === 'email'
+        ? this.supabase.rpc('rpc_create_email_invite_wave_with_outbox', waveInput)
+        : this.supabase.rpc('rpc_create_invite_wave_with_outbox', {
+          ...waveInput, p_cost_per_sms_inr: preview.costPerSmsInr, p_total_cost_inr: preview.totalCostInr,
+        }));
       if (rpcError || !outboxId) {
         throw new BadRequestException(`Failed to create wave record: ${rpcError?.message}`);
       }
@@ -631,8 +657,8 @@ export class BulkService {
         await this.queueService.publishInviteWaveJob({
           waveId,
           batchId: input.batchId,
-          waveSize: input.waveSize,
-          costPerSmsInr: input.costPerSmsInr,
+          waveSize: preview.waveSize,
+          costPerSmsInr: preview.costPerSmsInr,
           jobId: outboxId,
         });
         await this.supabase.rpc('rpc_complete_dispatch_outbox', { p_id: outboxId });
@@ -646,9 +672,7 @@ export class BulkService {
         id: waveId,
         createdBy: actor!.id,
         batchId: input.batchId,
-        waveSize: input.waveSize,
-        costPerSmsInr: input.costPerSmsInr,
-        totalCostInr: preview.totalCostInr,
+        ...preview,
         sentCount: 0,
         failedCount: 0,
         status: 'dispatched',
@@ -663,9 +687,10 @@ export class BulkService {
           id: waveId,
           created_by: actor!.id,
           batch_id: input.batchId,
-          wave_size: input.waveSize,
-          cost_per_sms_inr: input.costPerSmsInr,
+          wave_size: preview.waveSize,
+          cost_per_sms_inr: preview.costPerSmsInr,
           total_cost_inr: preview.totalCostInr,
+          ...(preview.channel ? { channel: preview.channel } : {}),
           status: 'dispatched' as TaskStatus,
         })
         .select()
@@ -683,8 +708,8 @@ export class BulkService {
       await this.queueService.publishInviteWaveJob({
         waveId,
         batchId: input.batchId,
-        waveSize: input.waveSize,
-        costPerSmsInr: input.costPerSmsInr,
+        waveSize: preview.waveSize,
+        costPerSmsInr: preview.costPerSmsInr,
       });
     } catch (queueErr) {
       this.logger.error(`Failed to publish invite wave job for wave ${waveId}`, queueErr);
@@ -707,9 +732,7 @@ export class BulkService {
         id: waveId,
         createdBy: actor!.id,
         batchId: input.batchId,
-        waveSize: input.waveSize,
-        costPerSmsInr: input.costPerSmsInr,
-        totalCostInr: preview.totalCostInr,
+        ...preview,
         status: 'dispatched',
         sentCount: 0,
         failedCount: 0,
@@ -769,7 +792,7 @@ export class BulkService {
       waveId: wave.id,
       batchId: wave.batch_id,
       waveSize: wave.wave_size,
-      costPerSmsInr: Number(wave.cost_per_sms_inr) || 0.2,
+      costPerSmsInr: Number(wave.cost_per_sms_inr ?? 0.2),
     });
 
     return this.toWaveRecord(wave);
@@ -780,7 +803,7 @@ export class BulkService {
     action: 'pause' | 'resume' | 'cancel',
     actor?: AuthenticatedUser,
   ): Promise<InviteWaveRecord> {
-    this.requireInviter(actor);
+    this.requireImporter(actor);
     const waveBatch = this.isTestMode
       ? this.memWaves.get(waveId)?.batchId
       : (await this.supabase.from('invite_waves').select('batch_id').eq('id', waveId).single()).data?.batch_id;
@@ -851,7 +874,7 @@ export class BulkService {
           waveId: updatedWave.id,
           batchId: updatedWave.batch_id,
           waveSize: updatedWave.wave_size,
-          costPerSmsInr: Number(updatedWave.cost_per_sms_inr) || 0.2,
+          costPerSmsInr: Number(updatedWave.cost_per_sms_inr ?? 0.2),
         });
       } catch {
         await this.supabase
@@ -977,17 +1000,10 @@ export class BulkService {
     requirePermission(ctx, 'bulk:write');
   }
 
-  private requireInviter(actor?: AuthenticatedUser): void {
-    if (!actor?.id || !['admin', 'intermediary'].includes(actor.role)) {
-      throw new ForbiddenException('BULK_INVITE_FORBIDDEN');
-    }
-    const ctx = createActorAuthorizationContext(actor.id, actor.role);
-    requirePermission(ctx, 'bulk:write');
-  }
-
-  private assertOwner(createdBy: string | null | undefined, actor?: AuthenticatedUser): void {
+  private assertOwner(createdBy: string | null | undefined, entityType: string | null, actor?: AuthenticatedUser): void {
     this.requireImporter(actor);
-    if (actor!.role !== 'admin' && (!createdBy || createdBy !== actor!.id)) {
+    if ((actor!.role !== 'admin' && createdBy !== actor!.id) ||
+      (actor!.role === 'msme_admin' && entityType !== 'employer')) {
       throw new NotFoundException('BULK_NOT_FOUND');
     }
   }
@@ -1021,6 +1037,7 @@ export class BulkService {
       batchId: row.batch_id,
       waveSize: row.wave_size,
       costPerSmsInr: Number(row.cost_per_sms_inr),
+      ...(row.channel === 'email' ? { channel: 'email' as const } : {}),
       totalCostInr: Number(row.total_cost_inr),
       status: row.status,
       sentCount: row.sent_count || 0,

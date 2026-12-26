@@ -23,7 +23,6 @@ export default function AuthCallbackPage() {
       try {
         const params = new URLSearchParams(window.location.search);
         const code = params.get('code');
-        const role = params.get('role') === 'employer' ? 'employer' : 'job_seeker';
 
         if (!code) {
           setErrorState(t('missingCode'));
@@ -50,7 +49,6 @@ export default function AuthCallbackPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             providerToken,
-            role,
           }),
         });
 

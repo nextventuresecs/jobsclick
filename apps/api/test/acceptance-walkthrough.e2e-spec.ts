@@ -4,6 +4,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from '../src/app.module.js';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { OtpRedisService } from '../src/auth/otp-redis.service.js';
+import { UserRepository } from '../src/database/repositories/user.repository.js';
 import { OtpGenerator } from '../src/auth/otp-generator.service.js';
 import { runLoadTestSimulation } from '../../../scripts/load-test.js';
 import { executeBackupRestoreDrill } from '../../../scripts/backup-restore.js';
@@ -94,6 +95,12 @@ describe('PRD 14.1 Full Acceptance Walkthrough (Epic 6 Launch Readiness)', () =>
 
     // Step 3: Employer creates job posting
     const empPhone = '98' + Math.floor(10000000 + Math.random() * 90000000);
+    const invitedEmployer = await app.get(UserRepository).create({
+      phone: empPhone,
+      role: 'employer',
+      status: 'invited',
+      source: 'test_msme_roster',
+    });
     await app.get(OtpRedisService).resetForTest(empPhone);
     await app.inject({
       method: 'POST',
@@ -103,9 +110,14 @@ describe('PRD 14.1 Full Acceptance Walkthrough (Epic 6 Launch Readiness)', () =>
     const empVerifyRes = await app.inject({
       method: 'POST',
       url: '/auth/verify-otp',
-      payload: { phone: empPhone, code: '123456', role: 'employer' },
+      payload: { phone: empPhone, code: '123456' },
     });
     expect([200, 201]).toContain(empVerifyRes.statusCode);
+    expect(empVerifyRes.json().user).toMatchObject({
+      id: invitedEmployer.id,
+      role: 'employer',
+      status: 'active',
+    });
     const empToken = empVerifyRes.json().accessToken;
 
     const jobRes = await app.inject({

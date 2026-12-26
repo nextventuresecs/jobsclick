@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException, ServiceUnavailableException, Inject, Optional, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ConflictException, ServiceUnavailableException, Inject, Optional, Logger } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID, createHash } from 'node:crypto';
 import {
@@ -8,10 +8,8 @@ import {
   QuickAddStudentInput,
   JobCategory,
   InstitutionType,
+  type InstitutionStudentResume,
   generatePublicSlug,
-  redactCandidateContactsBatch,
-  type ViewerContext,
-  type ContactViewerRole,
 } from '@indian-job-portal/validation';
 import { ProfileRepository } from '../database/repositories/profile.repository.js';
 import { CacheService } from '../cache/cache.service.js';
@@ -19,6 +17,11 @@ import { CacheInvalidationService } from '../cache/cache-invalidation.service.js
 import { buildCacheKey } from '../cache/cache.keys.js';
 
 const COMPANY_PUBLIC_TTL_SECONDS = 300; // 5 min (within 5-15 min policy)
+
+function containsDirectContact(value: string): boolean {
+  const text = value.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  return /@|https?:|\bwww\.|[\p{L}\p{N}-]+\.[\p{L}]{2,}(?:\b|$)|(?:\p{Nd}[\s.()+/-]*){7}/iu.test(text);
+}
 import { UserRepository } from '../database/repositories/user.repository.js';
 import { QueueService } from '../queue/queue.service.js';
 import { AuditLogRepository } from '../database/repositories/audit-log.repository.js';
@@ -46,9 +49,21 @@ export interface SeekerProfileRecord extends JobSeekerProfileInput {
   sponsoredByInstitution: string | null;
 }
 
-export interface QuickAddedStudentRecord extends JobSeekerProfileRow {
-  phone: string | null;
-  email: string | null;
+function institutionStudentSummary(profile: JobSeekerProfileRow) {
+  return {
+    id: profile.id,
+    institution_id: profile.institution_id,
+    institution: profile.institution,
+    full_name: profile.full_name,
+    qualification: profile.qualification,
+    graduation_year: profile.graduation_year,
+    skills: profile.skills,
+    source: profile.source,
+    created_at: profile.created_at,
+  };
+}
+
+export interface QuickAddedStudentRecord extends ReturnType<typeof institutionStudentSummary> {
   rollNumber: string;
   sponsoredSeatsClaimed: number;
   isSponsored: boolean;
@@ -88,6 +103,7 @@ export interface InstitutionProfileRecord extends InstitutionProfileInput {
   id: string;
   slug?: string;
   userId: string;
+  verificationStatus?: 'unverified';
 }
 
 export interface InstitutionPublicRecord {
@@ -339,7 +355,7 @@ export class ProfilesService {
       requireActiveDistrict: locationChanged,
     });
     const now = new Date().toISOString();
-    const id = existing?.id || `seeker_${userId}`;
+    const id = existing?.id || randomUUID();
 
     const row: JobSeekerProfileRow = {
       id,
@@ -574,7 +590,7 @@ export class ProfilesService {
   async getInstitutionStudents(
     userId: string,
     role: string = 'institution',
-  ): Promise<(JobSeekerProfileRow & { phone: string | null; email: string | null; contactVisible: boolean })[]> {
+  ) {
     // 1. Derive institution profile ID on the server from the authenticated user (never from request input)
     const institution = await this.profileRepository.findInstitutionProfileByUserId(userId);
     if (!institution) {
@@ -592,78 +608,74 @@ export class ProfilesService {
       return [];
     }
 
-    // 3. Batched join of users for the caller's OWN students only
-    const studentUserIds = [...new Set(students.map((s) => s.user_id).filter(Boolean))];
-    const userMap = new Map<string, { phone: string | null; email: string | null }>();
-    if (studentUserIds.length > 0) {
-      try {
-        const users = await this.userRepository.findByIds(studentUserIds);
-        for (const u of users) {
-          userMap.set(u.id, { phone: u.phone ?? null, email: u.email ?? null });
-        }
-      } catch (err) {
-        this.logger.warn(`Failed to resolve users for student contact visibility: ${(err as Error).message}`);
-      }
-    }
-
-    const recordsToRedact = students.map((s) => {
-      const u = userMap.get(s.user_id);
-      return {
-        ...s,
-        id: s.id,
-        userId: s.user_id,
-        phone: u?.phone ?? null,
-        email: u?.email ?? null,
-        institutionId: s.institution_id || instId,
-      };
-    });
-
-    // ORDER OF OPERATIONS:
-    // (a) write ONE audit_logs row INSTITUTION_STUDENT_CONTACTS_VIEWED with actor, institution id, count, first 100 student ids, and sha256 of sorted student ids (never phone or email);
-    const allStudentIds = students.map((s) => s.id);
-    const first100StudentIds = allStudentIds.slice(0, 100);
-    const sortedStudentIds = [...allStudentIds].sort();
-    const studentIdsSha256 = createHash('sha256').update(sortedStudentIds.join(',')).digest('hex');
-
-    let auditConfirmed = false;
     if (this.auditLogRepo) {
+      const studentIds = students.map((student) => student.id);
       try {
         await this.auditLogRepo.append({
           id: randomUUID(),
           actor_id: userId,
-          action: 'INSTITUTION_STUDENT_CONTACTS_VIEWED',
+          action: 'INSTITUTION_STUDENT_ROSTER_VIEWED',
           meta: {
             institutionId: instId,
-            count: students.length,
-            studentIds: first100StudentIds,
-            studentIdsSha256,
+            count: studentIds.length,
+            studentIds: studentIds.slice(0, 100),
+            studentIdsSha256: createHash('sha256').update(studentIds.sort().join(',')).digest('hex'),
           },
           created_at: new Date().toISOString(),
         });
-        auditConfirmed = true;
-      } catch (auditErr) {
-        this.logger.error(
-          `Audit log write failed for institution student contacts read by user ${userId}`,
-          auditErr instanceof Error ? auditErr.stack : String(auditErr),
-        );
-        auditConfirmed = false;
+      } catch {
+        this.logger.error('Failed to append institution roster access audit');
       }
     }
 
-    // (b) call the batch redaction with auditConfirmed=true only if the audit write succeeded; if it failed, return the list with contacts redacted and log the error.
-    const viewerContext: ViewerContext = {
-      role: (role as ContactViewerRole) || 'institution',
-      id: userId,
-      institutionId: instId,
-      auditConfirmed,
-    };
+    return students.map(institutionStudentSummary);
+  }
 
-    const batchResult = redactCandidateContactsBatch(viewerContext, recordsToRedact);
-    return batchResult.records as (JobSeekerProfileRow & {
-      phone: string | null;
-      email: string | null;
-      contactVisible: boolean;
-    })[];
+  async getInstitutionStudentApplications(userId: string, profileId: string) {
+    const applications = await this.profileRepository.findInstitutionStudentApplications(userId, profileId);
+    if (!applications) throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    return applications;
+  }
+
+  async getInstitutionStudentResume(userId: string, profileId: string): Promise<InstitutionStudentResume> {
+    const resume = await this.profileRepository.findInstitutionStudentResume(userId, profileId);
+    if (!resume) throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    // Drop unsafe user-supplied values wholesale, including contact details in skills.
+    const display = (value: string | null) => {
+      const text = value?.normalize('NFKC').trim();
+      return text && /^[\p{L}\p{M} .’'&+()-]{1,120}$/u.test(text) && !containsDirectContact(text) ? text : null;
+    };
+    return {
+      name: display(resume.name), qualification: display(resume.qualification), city: display(resume.city),
+      skills: (resume.skills ?? []).slice(0, 30).flatMap((skill) => {
+        const safe = display(skill);
+        return safe ? [safe] : [];
+      }),
+      experienceYears: resume.experience_years !== null && resume.experience_years >= 0 && resume.experience_years <= 80
+        ? resume.experience_years : null,
+    };
+  }
+
+  async getInstitutionStudentMessages(userId: string, profileId?: string) {
+    const messages = await this.profileRepository.findInstitutionStudentMessages(userId, profileId);
+    if (!messages && profileId) throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    return messages ?? [];
+  }
+
+  async sendInstitutionStudentMessage(userId: string, profileId: string, body: string) {
+    if (containsDirectContact(body)) throw new BadRequestException({ code: 'INSTITUTION_MESSAGE_CONTACT_NOT_ALLOWED' });
+    const message = await this.profileRepository.sendInstitutionStudentMessage(userId, profileId, body);
+    if (!message) throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    return message;
+  }
+
+  async getPendingInstitutionRoster(userId: string, role: string) {
+    const institution = await this.profileRepository.findInstitutionProfileByUserId(userId);
+    if (!institution) return [];
+    const scope = createActorAuthorizationContext(userId, role, {
+      tenant: { type: 'institution', id: institution.id },
+    });
+    return this.profileRepository.findPendingInstitutionRoster(scope, institution.id);
   }
 
   /**
@@ -690,12 +702,17 @@ export class ProfilesService {
         role: 'job_seeker',
         status: 'invited',
         source: institution.institution_name,
+        createdBy: userId,
       });
-    } else if (studentUser.role !== 'job_seeker') {
+    }
+    if (studentUser.role !== 'job_seeker') {
       throw new ConflictException({
         code: 'PHONE_BELONGS_TO_OTHER_ROLE',
         message: 'Phone number already belongs to a non-seeker account',
       });
+    }
+    if (studentUser.status !== 'invited') {
+      throw new ConflictException({ code: 'STUDENT_ALREADY_REGISTERED' });
     }
 
     const existingProfile = await this.profileRepository.findSeekerProfileByUserId(studentUser.id);
@@ -708,6 +725,10 @@ export class ProfilesService {
         code: 'STUDENT_ALREADY_ENROLLED',
         message: 'Student is already enrolled with another institution',
       });
+    }
+
+    if (existingProfile?.institution_id !== institution.id && studentUser.created_by !== userId) {
+      throw new ConflictException({ code: 'STUDENT_ROSTER_OWNERSHIP_REQUIRED' });
     }
 
     const now = new Date().toISOString();
@@ -760,9 +781,7 @@ export class ProfilesService {
     const refreshed = (await this.profileRepository.findSeekerProfileById(saved.id)) ?? saved;
 
     return {
-      ...refreshed,
-      phone: studentUser.phone ?? cleanPhone,
-      email: studentUser.email ?? null,
+      ...institutionStudentSummary(refreshed),
       rollNumber: input.rollNumber.trim(),
       sponsoredSeatsClaimed,
       isSponsored: Boolean(refreshed.sponsorship_id) || sponsoredSeatsClaimed > 0,
@@ -779,6 +798,7 @@ export class ProfilesService {
       slug: profile.public_slug,
       userId: profile.user_id,
       institutionName: profile.institution_name,
+      verificationStatus: profile.source === 'institution_self_signup' ? 'unverified' : undefined,
       institutionType: (profile.institution_type || 'iti') as InstitutionType,
       affiliation: profile.affiliation || '',
       address: profile.address || '',
@@ -808,7 +828,7 @@ export class ProfilesService {
     const locationRefs = await this.resolveLocationRefs(input.stateCode, input.districtId, {
       requireActiveDistrict: locationChanged,
     });
-    const id = existing?.id || `inst_${userId}`;
+    const id = existing?.id || randomUUID();
     const now = new Date().toISOString();
 
     const row: InstitutionProfileRow = {
@@ -818,7 +838,7 @@ export class ProfilesService {
       institution_name: input.institutionName,
       institution_type: input.institutionType || 'iti',
       affiliation: input.affiliation ?? null,
-      affiliation_code: null,
+      affiliation_code: existing?.affiliation_code ?? null,
       establishment_year: null,
       principal_name: null,
       contact_person: input.contactPerson ?? null,

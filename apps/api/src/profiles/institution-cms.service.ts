@@ -224,7 +224,7 @@ export class InstitutionCmsService {
     const existing = await this.profileRepository.findInstitutionProfileByUserId(userId);
 
     const now = new Date().toISOString();
-    const id = existing?.id || `inst_${userId}`;
+    const id = existing?.id || randomUUID();
 
     const updatedProfile: InstitutionProfileRow = {
       id,

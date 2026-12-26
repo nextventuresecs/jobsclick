@@ -31,7 +31,7 @@ const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
     'bulk:read',
     'bulk:write',
   ],
-  msme_admin: ['placement:read', 'bulk:read', 'bulk:write', 'reports:read'],
+  msme_admin: ['bulk:read', 'bulk:write', 'reports:read'],
   employer: ['jobs:read', 'jobs:write', 'applications:read', 'applications:write', 'placement:read', 'placement:write'],
   intermediary: ['placement:read', 'placement:write', 'bulk:read', 'bulk:write', 'sponsorship:manage'],
   institution: ['placement:read', 'placement:write', 'bulk:read', 'bulk:write', 'sponsorship:manage'],
@@ -142,7 +142,7 @@ export function requirePermission(ctx: AuthorizationContext, permission: string)
 }
 
 export function isPlatformAdminContext(ctx: AuthorizationContext): boolean {
-  return ctx.actorType === 'user' && (ctx.role === 'admin' || ctx.role === 'msme_admin');
+  return ctx.actorType === 'user' && ctx.role === 'admin';
 }
 
 export function requireTenantScope(

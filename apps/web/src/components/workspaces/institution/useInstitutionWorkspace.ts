@@ -47,6 +47,7 @@ export type InstitutionWorkspaceTab =
   | 'overview'
   | 'profile'
   | 'students'
+  | 'staff'
   | 'placements'
   | 'bulk-import'
   | 'invitations'
@@ -62,10 +63,13 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
     institution.isOnboardingComplete,
   );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [unverifiedOwner, setUnverifiedOwner] = useState<string | null>(null);
 
   const profileForm = useInstitutionProfileState(institution);
   const [students, setStudents] = useState<readonly StudentRecordData[]>([]);
+  const [pendingRoster, setPendingRoster] = useState<{ userId: string; rows: { id: string; name: string }[] } | null>(null);
   const [tieUps, setTieUps] = useState<readonly CorporateTieUpData[]>([]);
+  const [placementOwner, setPlacementOwner] = useState<string | null>(null);
   const [applications, setApplications] = useState<readonly PlacementApplicationRecord[]>([]);
   const [studentSearch, setStudentSearch] = useState('');
   const [streamFilter, setStreamFilter] = useState('all');
@@ -91,6 +95,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!isMounted || !data) return;
+        setUnverifiedOwner(data.verificationStatus === 'unverified' ? user.id ?? null : null);
         setInstitution((prev) => ({
           ...prev,
           id: data.id || prev.id,
@@ -137,10 +142,17 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
           passingYear: s.graduation_year || '2026',
           profileCompleted: Boolean(s.skills && s.skills.length > 0),
           placementStatus: 'Available',
-          state: s.source === 'bulk_upload' ? 'invited' : 'active',
+          state: 'active',
           invitedAt: s.created_at?.split('T')[0] ?? new Date().toISOString().split('T')[0],
         }));
         setStudents(mappedStudents);
+      })
+      .catch(() => {});
+
+    fetch('/api/bff/profiles/institution/roster', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((rows) => {
+        if (isMounted && user.id && Array.isArray(rows)) setPendingRoster({ userId: user.id, rows });
       })
       .catch(() => {});
 
@@ -165,6 +177,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
       .then((data) => {
         if (!isMounted || !Array.isArray(data)) return;
         setApplications(data);
+        setPlacementOwner(user.id ?? null);
       })
       .catch(() => {});
 
@@ -240,7 +253,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
         institutionId: created.institution_id || institution.id,
         studentName: created.full_name || quickStudentName.trim(),
         rollNumber: created.rollNumber || quickRollNumber.trim(),
-        phone: created.phone || `+91 ${cleanPhone}`,
+        phone: '',
         stream: created.qualification || quickStream,
         passingYear: created.graduation_year || quickPassingYear,
         profileCompleted: false,
@@ -248,7 +261,7 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
         state: 'invited',
         invitedAt: created.created_at?.split('T')[0] ?? new Date().toISOString().split('T')[0],
       };
-      setStudents([newStudent, ...students]);
+      if (created.isSponsored) setStudents([newStudent, ...students]);
       setQuickStudentName('');
       setQuickRollNumber('');
       setQuickPhone('');
@@ -381,10 +394,13 @@ export function useInstitutionWorkspace({ user, accessToken: _accessToken, addTo
     institution,
     isOnboardingComplete,
     isEditingProfile,
+    isUnverified: Boolean(user?.id && user.id === unverifiedOwner),
     setIsEditingProfile,
     students,
     setStudents,
     filteredStudents,
+    pendingStudents: pendingRoster && pendingRoster.userId === user?.id ? pendingRoster.rows : [],
+    placementEnabled: Boolean(user?.id && placementOwner === user.id),
     tieUps,
     setTieUps,
     applications,

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '@fastify/multipart';
-import { BadRequestException, Controller, Get, Post, Put, Body, Param, Headers, Req, Res, Inject, UsePipes, UseGuards, UseInterceptors, PayloadTooLargeException } from '@nestjs/common';
+import type { z } from 'zod';
+import { BadRequestException, Controller, ForbiddenException, Get, Post, Put, Body, Param, Headers, Req, Res, Inject, UsePipes, UseGuards, UseInterceptors, PayloadTooLargeException } from '@nestjs/common';
 import { ZodValidationPipe, createZodDto } from 'nestjs-zod';
 import { BulkService } from './bulk.service.js';
 import { QstashSignatureGuard } from '../qstash/qstash-signature.guard.js';
@@ -14,6 +15,8 @@ import {
   bulkRosterMetadataSchema,
   inviteWaveSchema,
   updateWaveStatusSchema,
+  submitLegacyStudentInviteRepairSchema,
+  reviewLegacyStudentInviteRepairSchema,
 } from '@indian-job-portal/validation';
 
 export class BulkUploadDto extends createZodDto(bulkUploadSchema) {}
@@ -93,6 +96,27 @@ export class BulkController {
     return this.bulkService.getBatchStatus(id, user);
   }
 
+  @Roles('intermediary')
+  @Post('bulk/invites/legacy-repairs')
+  async submitLegacyInviteRepair(
+    @Body(new ZodValidationPipe(submitLegacyStudentInviteRepairSchema)) body: z.infer<typeof submitLegacyStudentInviteRepairSchema>,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    // Platform admins have a general RolesGuard override, but cannot submit their own repair cases.
+    if (user.role !== 'intermediary') throw new ForbiddenException({ code: 'LEGACY_INVITE_REPAIR_OWNER_REQUIRED' });
+    return this.bulkService.submitLegacyInviteRepair(user.id, body);
+  }
+
+  @Roles('admin')
+  @Post('admin/bulk/invites/legacy-repairs/review')
+  async reviewLegacyInviteRepair(
+    @Body(new ZodValidationPipe(reviewLegacyStudentInviteRepairSchema)) body: z.infer<typeof reviewLegacyStudentInviteRepairSchema>,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (user.role !== 'admin') throw new ForbiddenException({ code: 'LEGACY_INVITE_REPAIR_REVIEWER_REQUIRED' });
+    return this.bulkService.reviewLegacyInviteRepair(user.id, body);
+  }
+
   @Roles('admin', 'intermediary', 'msme_admin')
   @Get('bulk/batches/:id/error-report')
   async downloadErrorCsv(
@@ -105,19 +129,19 @@ export class BulkController {
     return csv;
   }
 
-  @Roles('admin', 'intermediary')
+  @Roles('admin', 'intermediary', 'msme_admin')
   @Post('bulk/invites/preview')
   async previewInviteWave(@Body(new ZodValidationPipe(inviteWaveSchema)) body: InviteWaveDto, @CurrentUser() user: AuthenticatedUser) {
     return this.bulkService.previewInviteWave(body, user);
   }
 
-  @Roles('admin', 'intermediary')
+  @Roles('admin', 'intermediary', 'msme_admin')
   @Post('bulk/invites/schedule')
   async scheduleInviteWave(@Body(new ZodValidationPipe(inviteWaveSchema)) body: InviteWaveDto, @CurrentUser() user: AuthenticatedUser) {
     return this.bulkService.scheduleInviteWave(body, 0, user);
   }
 
-  @Roles('admin', 'intermediary')
+  @Roles('admin', 'intermediary', 'msme_admin')
   @Put('bulk/invites/waves/:waveId')
   async updateWaveStatus(
     @Param('waveId') waveId: string,

@@ -17,7 +17,6 @@ import {
   VerifyOtpInput,
   AddEmailInput,
   UserRole,
-  SELF_SIGNUP_ROLES,
   SendEmailOtpInput,
   VerifyEmailOtpInput,
   OAuthExchangeInput,
@@ -25,10 +24,21 @@ import {
   OTP_TURNSTILE_ACTIONS,
   VerifyLinkPhoneInput,
   isTestEnv,
+  isUuid,
+  isUserRole,
+  IndianPhoneSchema,
+  EmailAddressSchema,
+  InstitutionSignupMobileSchema,
+  InstitutionSignupEmailSchema,
+  InstitutionSignupCompletionSchema,
+  InstitutionSignupSendEmailSchema,
 } from '@indian-job-portal/validation';
+import { z } from 'zod';
 export interface VerifyEmailInput {
   token: string;
 }
+import { AuditLogRepository } from '../database/repositories/audit-log.repository.js';
+import { ProfileRepository } from '../database/repositories/profile.repository.js';
 import { UserRepository } from '../database/repositories/user.repository.js';
 import { SmsGateway } from './sms.service.js';
 import { TurnstileVerifier } from './turnstile.service.js';
@@ -66,6 +76,14 @@ export interface VerifyOtpResult {
   };
 }
 
+const INSTITUTION_PROOF_TTL = 900;
+const InstitutionProofSchema = z.object({
+  phone: IndianPhoneSchema,
+  institutionName: z.string().min(2).max(255),
+  inviteHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  invitedEmail: EmailAddressSchema.optional(),
+});
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -79,6 +97,8 @@ export class AuthService {
     @Inject(JwtService) private readonly jwtService: JwtService,
     @Inject(OtpGenerator) private readonly otpGenerator: OtpGenerator,
     @Inject(EmailOtpService) private readonly emailOtpService: EmailOtpService,
+    @Inject(AuditLogRepository) private readonly auditLogRepository: AuditLogRepository,
+    @Inject(ProfileRepository) private readonly profileRepository: ProfileRepository,
     @Optional() @Inject(EmailService) private readonly emailService?: EmailService,
     @Optional() @Inject(SUPABASE_CLIENT) private readonly supabaseClient?: SupabaseClient<Database>,
   ) {}
@@ -167,36 +187,27 @@ export class AuthService {
     // 2. Query persistent database by normalized 10-digit phone number
     let userRow = await this.userRepository.findByPhone(input.phone);
 
-    if (userRow) {
-      // Hard Invariant: Disabled accounts must never be reactivated via login
-      if (userRow.status === 'disabled' || (userRow.status as string) === 'suspended') {
-        throw new ForbiddenException('Your account has been disabled. Contact support.');
-      }
-
-      // Transition 'invited' users (from bulk institution/MSME wave import) to 'active' on first login
-      if (userRow.status === 'invited') {
-        await this.userRepository.updateStatus(userRow.id, 'active', 'invited');
-        // Re-read user to guard against disable-vs-login race (Item 7)
-        const fresh = await this.userRepository.findById(userRow.id);
-        if (!fresh || fresh.status !== 'active') {
-          throw new ForbiddenException('Your account has been disabled. Contact support.');
-        }
-        userRow = fresh;
-      }
-    } else {
-      // 3. New User Registration: Database-assigned UUID, idempotent on phone conflict
-      const requestedRole = input.role as string;
-      const safeRole: UserRow['role'] = (SELF_SIGNUP_ROLES as readonly string[]).includes(requestedRole)
-        ? (requestedRole as 'job_seeker' | 'employer')
-        : 'job_seeker';
-
+    if (!userRow) {
       userRow = await this.userRepository.create({
         phone: input.phone,
-        role: safeRole,
+        role: 'job_seeker',
         status: 'active',
         source: 'direct_web',
       });
     }
+
+    // A concurrent import can win the phone insert and return the invited row.
+    if (userRow.status === 'invited') {
+      if (userRow.role === 'job_seeker') {
+        const profile = await this.profileRepository.findSeekerProfileByUserId(userRow.id);
+        if (!profile?.institution_id || profile.seeker_type !== 'student') {
+          throw new ConflictException({ code: 'STUDENT_ROSTER_NOT_READY' });
+        }
+      }
+      await this.userRepository.updateStatus(userRow.id, 'active', 'invited');
+      userRow = await this.userRepository.findById(userRow.id);
+    }
+    this.assertActiveAccount(userRow);
 
     // Touch last login timestamp safely
     if (typeof this.userRepository.touchLastLogin === 'function') {
@@ -218,6 +229,7 @@ export class AuthService {
     };
 
     // 5. Store session in distributed Redis cluster and sync L1 local cache
+    await this.auditAdminLogin(session);
     await this.otpRedisService.setSession(session.id, session);
     const tokenVersion = userRow.token_version ?? 0;
     await this.otpRedisService.setAuthState(session.id, {
@@ -460,6 +472,165 @@ export class AuthService {
     };
   }
 
+  private institutionProofKey(token: string): string {
+    return `institution-signup:${this.hashInstitutionToken(token)}`;
+  }
+
+  private hashInstitutionToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+
+  private async readInstitutionProof(key: string) {
+    const raw = await this.otpRedisService.client.get(key);
+    if (!raw) throw new UnauthorizedException({ code: 'INSTITUTION_MOBILE_PROOF_REQUIRED' });
+    return InstitutionProofSchema.parse(JSON.parse(raw));
+  }
+
+  private institutionDatabase() {
+    if (!this.supabaseClient) throw new ServiceUnavailableException({ code: 'INSTITUTION_SIGNUP_UNAVAILABLE' });
+    return this.supabaseClient;
+  }
+
+  async issueInstitutionStaffInvite(actorId: string, email: string) {
+    if (!isUuid(actorId)) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_ADMIN_REQUIRED' });
+    const token = crypto.randomBytes(32).toString('hex');
+    const { data, error } = await this.institutionDatabase().rpc('issue_institution_staff_invite', {
+      p_actor: actorId, p_email: email, p_token_hash: this.hashInstitutionToken(token),
+    });
+    if (error) throw new ServiceUnavailableException({ code: 'INSTITUTION_STAFF_INVITE_UNAVAILABLE' });
+    const issued = data?.[0];
+    if (!issued) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_ADMIN_REQUIRED' });
+    return { id: issued.id, expiresAt: issued.expires_at, token };
+  }
+
+  async listInstitutionStaffInvites(actorId: string) {
+    if (!isUuid(actorId)) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_ADMIN_REQUIRED' });
+    const { data, error } = await this.institutionDatabase().rpc('list_institution_staff_invites', { p_actor: actorId });
+    if (error) throw new ServiceUnavailableException({ code: 'INSTITUTION_STAFF_INVITE_UNAVAILABLE' });
+    return data ?? [];
+  }
+
+  async revokeInstitutionStaffInvite(actorId: string, inviteId: string) {
+    if (!isUuid(actorId)) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_ADMIN_REQUIRED' });
+    const { data, error } = await this.institutionDatabase().rpc('revoke_institution_staff_invite', {
+      p_actor: actorId, p_invite: inviteId,
+    });
+    if (error) throw new ServiceUnavailableException({ code: 'INSTITUTION_STAFF_INVITE_UNAVAILABLE' });
+    if (!data) throw new NotFoundException({ code: 'INSTITUTION_STAFF_INVITE_NOT_FOUND' });
+    return { revoked: true };
+  }
+
+  async readInstitutionMemberRosters(actorId: string) {
+    if (!isUuid(actorId)) return [];
+    const { data, error } = await this.institutionDatabase().rpc('read_institution_member_rosters', { p_actor: actorId });
+    if (error) throw new ServiceUnavailableException({ code: 'INSTITUTION_ROSTER_UNAVAILABLE' });
+    return data ?? [];
+  }
+
+  async verifyInstitutionMobile(input: z.infer<typeof InstitutionSignupMobileSchema>, clientIp?: string) {
+    await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    const result = await this.otpRedisService.verifyOtp(input.phone, input.code);
+    if (result.status !== 'SUCCESS') {
+      throw new UnauthorizedException({ code: 'INSTITUTION_MOBILE_PROOF_REQUIRED' });
+    }
+
+    let proof: z.infer<typeof InstitutionProofSchema>;
+    if (input.inviteToken) {
+      const inviteHash = this.hashInstitutionToken(input.inviteToken);
+      const { data, error } = await this.institutionDatabase().rpc('resolve_institution_staff_invite', { p_token_hash: inviteHash });
+      if (error) throw new ServiceUnavailableException({ code: 'INSTITUTION_STAFF_INVITE_UNAVAILABLE' });
+      const invite = data?.[0];
+      if (!invite) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_INVITE_INVALID' });
+      proof = { phone: input.phone, institutionName: invite.institution_name, invitedEmail: invite.invited_email, inviteHash };
+    } else {
+      proof = InstitutionProofSchema.parse(input);
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    await this.otpRedisService.client.set(this.institutionProofKey(token), JSON.stringify(proof), 'EX', INSTITUTION_PROOF_TTL);
+    return { token, institutionName: proof.institutionName };
+  }
+
+  async sendInstitutionEmail(input: z.infer<typeof InstitutionSignupSendEmailSchema>, clientIp?: string) {
+    const key = this.institutionProofKey(input.token);
+    const proof = await this.readInstitutionProof(key);
+    if (proof.invitedEmail && proof.invitedEmail !== input.email) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_INVITE_INVALID' });
+    await this.requireOtpChallenge(input.turnstileToken, OTP_TURNSTILE_ACTIONS.emailOtp, clientIp);
+    const { ttlSeconds, codeForTest } = await this.emailOtpService.sendOtp(input.email, input.language, key);
+    return { expiresInSeconds: ttlSeconds, cooldownSeconds: 60, codeForTest };
+  }
+
+  async verifyInstitutionEmail(input: z.infer<typeof InstitutionSignupEmailSchema>, clientIp?: string) {
+    await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
+    const key = this.institutionProofKey(input.token);
+    const proof = await this.readInstitutionProof(key);
+    if (proof.invitedEmail && proof.invitedEmail !== input.email) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_INVITE_INVALID' });
+    await this.emailOtpService.verifyOtp(input.email, input.code, key);
+    await this.otpRedisService.client.set(`${key}:email`, input.email, 'EX', INSTITUTION_PROOF_TTL, 'NX');
+    if (await this.otpRedisService.client.get(`${key}:email`) !== input.email) {
+      throw new ConflictException({ code: 'INSTITUTION_SIGNUP_RESTART_REQUIRED' });
+    }
+    return { verified: true };
+  }
+
+  async completeInstitutionSignup(input: z.infer<typeof InstitutionSignupCompletionSchema>, photo: Buffer) {
+    const key = this.institutionProofKey(input.token);
+    const [proof, email] = await Promise.all([
+      this.readInstitutionProof(key),
+      this.otpRedisService.client.get(`${key}:email`),
+    ]);
+    if (!email || (proof.invitedEmail && proof.invitedEmail !== email)) {
+      throw new UnauthorizedException({ code: 'INSTITUTION_CONTACT_PROOFS_REQUIRED' });
+    }
+
+    const jpeg = photo.length > 4 && photo.subarray(0, 3).equals(Buffer.from([255, 216, 255])) &&
+      photo.subarray(-2).equals(Buffer.from([255, 217]));
+    const png = photo.length > 24 && photo.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    if (!jpeg && !png) throw new BadRequestException({ code: 'INSTITUTION_ID_PHOTO_INVALID' });
+    const database = this.institutionDatabase();
+
+    const attempt = key.slice('institution-signup:'.length);
+    const path = `${attempt}/id-card`;
+    const bucket = database.storage.from('institution-onboarding-evidence');
+    const { error: uploadError } = await bucket.upload(path, photo, {
+      contentType: jpeg ? 'image/jpeg' : 'image/png', upsert: false,
+    });
+    const duplicate = uploadError && (
+      ('statusCode' in uploadError && String(uploadError.statusCode) === '409') ||
+      ('status' in uploadError && String(uploadError.status) === '409')
+    );
+    if (uploadError && !duplicate) throw new ServiceUnavailableException({ code: 'INSTITUTION_ID_PHOTO_UNAVAILABLE' });
+
+    if (proof.inviteHash) {
+      const { data, error } = await database.rpc('accept_institution_staff_invite', {
+        p_token_hash: proof.inviteHash, p_phone: proof.phone, p_email: email,
+        p_institution_code: input.institutionCode, p_attempt: attempt, p_evidence_path: path,
+      });
+      if (error?.code === '23505') throw new ConflictException({ code: 'INSTITUTION_SIGNUP_CONFLICT' });
+      if (error) throw new ServiceUnavailableException({ code: 'INSTITUTION_SIGNUP_UNAVAILABLE' });
+      const member = data?.[0];
+      if (!member || !isUserRole(member.role)) throw new ForbiddenException({ code: 'INSTITUTION_STAFF_INVITE_INVALID' });
+      await this.auditAdminLogin({
+        id: member.user_id, phone: proof.phone, email, emailVerified: true, role: member.role, status: 'active',
+      });
+      const accessToken = await this.issueJwt(member.user_id, member.role, 'active', member.token_version);
+      return { accessToken, institutionId: member.institution_id, kind: 'member' };
+    }
+
+    const { data, error } = await database.rpc('complete_institution_signup', {
+      p_phone: proof.phone, p_email: email, p_institution_name: proof.institutionName,
+      p_institution_code: input.institutionCode, p_attempt: attempt, p_evidence_path: path,
+    });
+    const result = data?.[0];
+    if (error || !result) {
+      if (error?.code === '23505') {
+        throw new ConflictException({ code: 'INSTITUTION_SIGNUP_CONFLICT' });
+      }
+      throw new ServiceUnavailableException({ code: 'INSTITUTION_SIGNUP_UNAVAILABLE' });
+    }
+    const accessToken = await this.issueJwt(result.user_id, 'intermediary', 'active');
+    return { accessToken, institutionId: result.institution_id, kind: 'admin' };
+  }
+
   /**
    * Verifies the email OTP, activates/creates user, issues JWT session.
    */
@@ -469,37 +640,32 @@ export class AuthService {
     await this.emailOtpService.verifyOtp(input.email, input.code);
 
     const normalizedEmail = input.email.trim().toLowerCase();
-    let userRow = await this.userRepository.findByEmail(normalizedEmail);
-
-    if (userRow) {
-      this.assertVerifiedEmailAccount(userRow, normalizedEmail);
-      if (userRow.status === 'disabled' || (userRow.status as string) === 'suspended') {
-        throw new ForbiddenException('Your account has been disabled. Contact support.');
-      }
-
-      if (userRow.status === 'invited') {
-        await this.userRepository.updateStatus(userRow.id, 'active', 'invited');
-        const fresh = await this.userRepository.findById(userRow.id);
-        if (!fresh || fresh.status !== 'active') {
-          throw new ForbiddenException('Your account has been disabled. Contact support.');
-        }
-        userRow = fresh;
-      }
-    } else {
-      const requestedRole = input.role as string;
-      const safeRole: UserRow['role'] = (SELF_SIGNUP_ROLES as readonly string[]).includes(requestedRole)
-        ? (requestedRole as 'job_seeker' | 'employer')
-        : 'job_seeker';
-
-      userRow = await this.userRepository.create({
+    let userRow = (await this.userRepository.findByEmail(normalizedEmail)) ??
+      (await this.userRepository.create({
         email: normalizedEmail,
-        role: safeRole,
+        role: 'job_seeker',
         status: 'active',
         source: 'direct_web_email',
-      });
-    }
+      }));
 
     this.assertVerifiedEmailAccount(userRow, normalizedEmail);
+    // A student with a roster phone remains on the phone activation path.
+    const emailOnlyStudent = userRow.status === 'invited' && userRow.role === 'job_seeker' && !userRow.phone;
+    if (emailOnlyStudent) {
+      const { error } = await this.institutionDatabase().rpc('activate_email_only_roster_student', {
+        p_student: userRow.id, p_email: normalizedEmail,
+      });
+      if (error) throw new ServiceUnavailableException({ code: 'STUDENT_ACTIVATION_UNAVAILABLE' });
+    }
+    const invitedEmployer = userRow.status === 'invited' && userRow.role === 'employer';
+    if (invitedEmployer || emailOnlyStudent) {
+      if (invitedEmployer) await this.userRepository.updateStatus(userRow.id, 'active', 'invited');
+      const activeUser = await this.userRepository.findById(userRow.id);
+      this.assertActiveAccount(activeUser);
+      this.assertVerifiedEmailAccount(activeUser, normalizedEmail);
+      userRow = activeUser;
+    }
+    this.assertActiveAccount(userRow);
     if (typeof this.userRepository.touchLastLogin === 'function') {
       const res = this.userRepository.touchLastLogin(userRow.id);
       if (res && typeof res.catch === 'function') {
@@ -517,6 +683,7 @@ export class AuthService {
       status: userRow.status,
     };
 
+    await this.auditAdminLogin(session);
     await this.otpRedisService.setSession(session.id, session);
     const tokenVersion = userRow.token_version ?? 0;
     await this.otpRedisService.setAuthState(session.id, {
@@ -546,6 +713,30 @@ export class AuthService {
     };
   }
 
+  private async auditAdminLogin(session: UserSession): Promise<void> {
+    if (session.role !== 'admin' && session.role !== 'msme_admin') return;
+    try {
+      await this.auditLogRepository.append({
+        id: crypto.randomUUID(),
+        actor_id: session.id,
+        action: 'ADMIN_LOGIN',
+        meta: {},
+        created_at: new Date().toISOString(),
+      });
+    } catch {
+      throw new ServiceUnavailableException({ code: 'AUDIT_LOG_UNAVAILABLE' });
+    }
+  }
+
+  private assertActiveAccount(user: UserRow | null): asserts user is UserRow {
+    if (user?.status === 'invited') {
+      throw new ForbiddenException({ code: 'PHONE_OTP_REQUIRED' });
+    }
+    if (user?.status !== 'active') {
+      throw new ForbiddenException('Your account has been disabled. Contact support.');
+    }
+  }
+
   private assertVerifiedEmailAccount(user: UserRow, verifiedEmail: string): void {
     if (user.email?.trim().toLowerCase() !== verifiedEmail) {
       throw new UnauthorizedException('Verified email does not match the account');
@@ -572,36 +763,15 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or unverified OAuth provider token');
     }
 
-    let userRow = await this.userRepository.findByEmail(email);
-
-    if (userRow) {
-      this.assertVerifiedEmailAccount(userRow, email);
-      if (userRow.status === 'disabled' || (userRow.status as string) === 'suspended') {
-        throw new ForbiddenException('Your account has been disabled. Contact support.');
-      }
-
-      if (userRow.status === 'invited') {
-        await this.userRepository.updateStatus(userRow.id, 'active', 'invited');
-        const fresh = await this.userRepository.findById(userRow.id);
-        if (!fresh || fresh.status !== 'active') {
-          throw new ForbiddenException('Your account has been disabled. Contact support.');
-        }
-        userRow = fresh;
-      }
-    } else {
-      const requestedRole = input.role as string;
-      const safeRole: UserRow['role'] = (SELF_SIGNUP_ROLES as readonly string[]).includes(requestedRole)
-        ? (requestedRole as 'job_seeker' | 'employer')
-        : 'job_seeker';
-
-      userRow = await this.userRepository.create({
-        email,
-        role: safeRole,
+    const userRow = (await this.userRepository.findByEmail(email)) ??
+      (await this.userRepository.create({
+        email: email,
+        role: 'job_seeker',
         status: 'active',
         source: 'oauth_google',
-      });
-    }
+      }));
 
+    this.assertActiveAccount(userRow);
     this.assertVerifiedEmailAccount(userRow, email);
     if (typeof this.userRepository.touchLastLogin === 'function') {
       const res = this.userRepository.touchLastLogin(userRow.id);
@@ -619,6 +789,7 @@ export class AuthService {
       status: userRow.status,
     };
 
+    await this.auditAdminLogin(session);
     await this.otpRedisService.setSession(session.id, session);
     const tokenVersion = userRow.token_version ?? 0;
     await this.otpRedisService.setAuthState(session.id, {
@@ -667,7 +838,8 @@ export class AuthService {
     const uniqueMember = limitResult.uniqueMember;
 
     const otpCode = this.otpGenerator.generate();
-    await this.otpRedisService.storeOtp(`link:${input.phone}`, otpCode, 300);
+    const otpKey = `link:${userId}:${input.phone}`;
+    await this.otpRedisService.storeOtp(otpKey, otpCode, 300);
 
     let smsResult: { success: boolean; message: string; messageId?: string };
     try {
@@ -678,13 +850,13 @@ export class AuthService {
       });
     } catch {
       await this.otpRedisService.releaseOtpLimits(input.phone, clientIp || '127.0.0.1', uniqueMember);
-      await this.otpRedisService.deleteOtp(`link:${input.phone}`);
+      await this.otpRedisService.deleteOtp(otpKey);
       throw new ServiceUnavailableException('Failed to deliver SMS. Please try again later.');
     }
 
     if (!smsResult.success) {
       await this.otpRedisService.releaseOtpLimits(input.phone, clientIp || '127.0.0.1', uniqueMember);
-      await this.otpRedisService.deleteOtp(`link:${input.phone}`);
+      await this.otpRedisService.deleteOtp(otpKey);
       throw new ServiceUnavailableException('Failed to deliver SMS. Please try again later.');
     }
 
@@ -711,10 +883,10 @@ export class AuthService {
     userId: string,
     input: VerifyLinkPhoneInput,
     clientIp?: string,
-  ): Promise<{ success: boolean; message: string; user: { id: string; phone: string; requiresPhoneLink: boolean } }> {
+  ): Promise<{ success: boolean; accessToken: string; message: string; user: { id: string; phone: string; requiresPhoneLink: boolean } }> {
     await this.rateLimitService.checkVerifyIpRateLimit(clientIp);
 
-    const verifyResult = await this.otpRedisService.verifyOtp(`link:${input.phone}`, input.code);
+    const verifyResult = await this.otpRedisService.verifyOtp(`link:${userId}:${input.phone}`, input.code);
     if (verifyResult.status === 'LOCKED_OUT') {
       const waitMinutes = Math.max(1, Math.ceil(verifyResult.remainingSeconds / 60));
       throw new UnauthorizedException(
@@ -737,7 +909,7 @@ export class AuthService {
 
     const updatedUser = await this.userRepository.updatePhone(userId, input.phone);
     if (!updatedUser) {
-      throw new NotFoundException('User not found');
+      throw new ConflictException({ code: 'PHONE_LINK_CONFLICT' });
     }
 
     const currentSession = await this.otpRedisService.getSession(userId);
@@ -748,6 +920,11 @@ export class AuthService {
 
     return {
       success: true,
+      accessToken: await this.jwtService.signAccessToken(updatedUser.id, updatedUser.token_version ?? 0, {
+        role: updatedUser.role,
+        status: updatedUser.status,
+        requiresPhoneLink: false,
+      }),
       message: 'Mobile number linked successfully',
       user: {
         id: updatedUser.id,

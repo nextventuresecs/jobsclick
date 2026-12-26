@@ -1,7 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '../src/app.module.js';
+import type { InstitutionSponsorshipRow } from '@indian-job-portal/database';
+import { ProfileRepository } from '../src/database/repositories/profile.repository.js';
+import { PersistentDatabaseStore } from '../src/database/supabase.provider.js';
 import { PlacementService } from '../src/placement/placement.service.js';
 
 describe('Ticket T-19: PlacementController (e2e) - INT-04', () => {
@@ -29,6 +32,19 @@ describe('Ticket T-19: PlacementController (e2e) - INT-04', () => {
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
     placementService = app.get(PlacementService);
+    const store = PersistentDatabaseStore.getInstance();
+    store.setRow('institution_profiles', 'inst-01', { id: 'inst-01', user_id: 'inst-01' });
+    for (const id of ['stu-01', 'stu-batch-1', 'stu-batch-2']) {
+      store.setRow('users', id, { id, role: 'job_seeker', status: 'active' });
+      store.setRow('job_seeker_profiles', id, {
+        id,
+        user_id: id,
+        institution_id: 'inst-01',
+        sponsorship_id: 'current-grant',
+      });
+    }
+    vi.spyOn(app.get(ProfileRepository), 'findActiveSponsorshipByInstitutionId')
+      .mockResolvedValue({ id: 'current-grant' } as InstitutionSponsorshipRow);
   });
 
   beforeEach(() => {
@@ -86,7 +102,7 @@ describe('Ticket T-19: PlacementController (e2e) - INT-04', () => {
     expect(res.statusCode).toBe(200);
     const pipeline = JSON.parse(res.payload);
     expect(Array.isArray(pipeline)).toBe(true);
-    expect(pipeline.length).toBeGreaterThan(0);
+    expect(pipeline.map((entry: { studentId: string }) => entry.studentId)).toEqual(['stu-01']);
   });
 
   it('POST /placement/batch-share - dispatches candidate batch to partnered employer (Hard Invariant #1)', async () => {

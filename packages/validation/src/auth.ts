@@ -46,9 +46,8 @@ export const IndianPhoneSchema = z
   });
 
 /**
- * Self-signup is strictly limited to job seekers and employers (Audit P0-5).
- * Elevated roles (admin, msme_admin, intermediary) can ONLY be provisioned
- * server-side by an existing platform_admin or database migration.
+ * Legacy public-auth role hints. Auth handlers assign first-time public
+ * account roles on the server and ignore these hints.
  */
 export const SelfSignupRoleSchema = z.enum(['job_seeker', 'employer']);
 export type SelfSignupRole = z.infer<typeof SelfSignupRoleSchema>;
@@ -235,6 +234,23 @@ export const VerifyEmailOtpSchema = z
     consentVersion: z.string().max(32).optional(),
   })
   .strict();
+
+const InstitutionSignupTokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const InstitutionStaffInviteSchema = z.object({ email: EmailAddressSchema }).strict();
+export const InstitutionSignupSendEmailSchema = SendEmailOtpSchema.omit({ role: true }).extend({
+  token: InstitutionSignupTokenSchema,
+}).strict();
+export const InstitutionSignupMobileSchema = VerifyOtpSchema.pick({ phone: true, code: true }).extend({
+  institutionName: z.string().trim().min(2).max(255).optional(),
+  inviteToken: InstitutionSignupTokenSchema.optional(),
+}).refine((input) => Boolean(input.institutionName) !== Boolean(input.inviteToken));
+export const InstitutionSignupEmailSchema = VerifyEmailOtpSchema.pick({ email: true, code: true }).extend({
+  token: InstitutionSignupTokenSchema,
+});
+export const InstitutionSignupCompletionSchema = z.object({
+  token: InstitutionSignupTokenSchema,
+  institutionCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9 ./_-]{0,99}$/),
+}).strict();
 
 export const OAuthExchangeSchema = z
   .object({

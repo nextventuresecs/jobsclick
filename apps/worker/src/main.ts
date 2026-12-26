@@ -330,7 +330,7 @@ export function startWorkerCluster(
     inviteWaveQueue: inviteQueue,
     privacyErasureQueue: erasureQueue,
   });
-  const dispatchOutboxWorker = new Worker<{ batchLimit?: number }, DispatchOutboxJobResult>(
+  const dispatchOutboxWorker = new Worker<{ batchLimit?: number }, DispatchOutboxJobResult | { deleted: number }>(
     QUEUE_NAMES.DISPATCH_OUTBOX,
     wrapBullMQProcessor(QUEUE_NAMES.DISPATCH_OUTBOX, async (job) => dispatchOutboxProcessor(job)),
     getWorkerOptions(QUEUE_NAMES.DISPATCH_OUTBOX, envRecord, baseWorkerOpts),

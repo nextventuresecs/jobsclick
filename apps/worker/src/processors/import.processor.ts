@@ -285,15 +285,16 @@ export class ImportProcessor {
           }
 
           if (upsertedUsers && upsertedUsers.length > 0) {
+            const byPhone = new Map(deduplicatedChunk.map((row) => [row.phone, row]));
+            const byEmail = new Map(deduplicatedChunk.map((row) => [row.email, row]));
+
             // Map created user to metadata
             const usersList = upsertedUsers as Array<{ id: string; phone?: string | null; email?: string | null }>;
 
             // 1. Insert job_seeker_profiles
             const newSeekerProfiles = usersList
-              .map((user, idx) => {
-                const meta = deduplicatedChunk[idx] || deduplicatedChunk.find(
-                  (c) => (c.phone && c.phone === user.phone) || (c.email && c.email === user.email),
-                );
+              .map((user) => {
+                const meta = user.phone ? byPhone.get(user.phone) : byEmail.get(user.email ?? null);
                 if (!meta || meta.role !== 'job_seeker') return null;
 
                 return {
@@ -341,10 +342,8 @@ export class ImportProcessor {
 
             // 2. Insert business_profiles
             const newBizProfiles = usersList
-              .map((user, idx) => {
-                const meta = deduplicatedChunk[idx] || deduplicatedChunk.find(
-                  (c) => (c.phone && c.phone === user.phone) || (c.email && c.email === user.email),
-                );
+              .map((user) => {
+                const meta = user.phone ? byPhone.get(user.phone) : byEmail.get(user.email ?? null);
                 if (!meta || meta.role !== 'employer') return null;
 
                 return {
@@ -387,9 +386,9 @@ export class ImportProcessor {
               }
             }
 
-            // 4. Send Welcome Onboarding Email to all email recipients
+            // Student invitations are sent in a separate wave.
             for (const item of deduplicatedChunk) {
-              if (item.email) {
+              if (item.role === 'employer' && item.email) {
                 try {
                   await this.emailService.sendBulkOnboardingWelcomeEmail({
                     email: item.email,
@@ -440,7 +439,7 @@ export class ImportProcessor {
       const rawName = getField(record, 'name', 'full_name', 'Student Name', 'student_name', 'candidate_name', 'Name', 'FullName');
       const rawCompanyName = getField(record, 'company_name', 'Company Name', 'companyName', 'enterprise_name', 'Enterprise Name', 'company');
 
-      // Contact Validation: Either email or phone is required
+      // Student activation requires the roster phone.
       const phone = rawPhone ? normalizeIndianPhone(rawPhone) : null;
       const email = rawEmail ? normalizeEmail(rawEmail) : null;
 

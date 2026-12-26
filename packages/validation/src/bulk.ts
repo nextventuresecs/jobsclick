@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IndianPhoneSchema } from './auth.js';
 
 export const entityTypeSchema = z.enum(['student', 'employer']);
 
@@ -17,6 +18,8 @@ export const inviteWaveSchema = z.object({
   batchId: z.string().min(1, 'Batch ID is required'),
   waveSize: z.coerce.number().int().positive().max(10000, 'Max wave size is 10,000'),
   costPerSmsInr: z.coerce.number().positive().default(0.2),
+  channel: z.enum(['sms', 'email']).optional(),
+  upTo: z.boolean().optional(),
 });
 
 export const updateWaveStatusSchema = z.object({
@@ -40,3 +43,14 @@ export type InviteWaveInput = z.infer<typeof inviteWaveSchema>;
 export type UpdateWaveStatusInput = z.infer<typeof updateWaveStatusSchema>;
 export type BulkContactRowInput = z.infer<typeof bulkContactRowSchema>;
 
+export const submitLegacyStudentInviteRepairSchema = z.object({
+  batchId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  rosterRecordId: z.string().uuid(),
+  phone: IndianPhoneSchema,
+}).strict();
+
+export const reviewLegacyStudentInviteRepairSchema = z.discriminatedUnion('action', [
+  z.object({ caseId: z.string().uuid(), action: z.literal('approve'), confirmedPhone: IndianPhoneSchema }).strict(),
+  z.object({ caseId: z.string().uuid(), action: z.literal('reject') }).strict(),
+]);

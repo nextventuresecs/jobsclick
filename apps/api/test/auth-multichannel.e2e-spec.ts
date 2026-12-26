@@ -8,6 +8,7 @@ import type { Database } from '@indian-job-portal/database';
 import { SUPABASE_CLIENT } from '../src/database/supabase.provider.js';
 import { UserRepository } from '../src/database/repositories/user.repository.js';
 import { EmailOtpService } from '../src/auth/email-otp.service.js';
+import { OtpRedisService } from '../src/auth/otp-redis.service.js';
 import { JwtService } from '../src/auth/jwt.service.js';
 import { SmsGateway } from '../src/auth/sms.service.js';
 import { TurnstileVerifier } from '../src/auth/turnstile.service.js';
@@ -41,6 +42,27 @@ describe('Auth Multichannel Endpoints (E2E)', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it('lets a returning member use their ordinary mobile login and keeps admin permissions separate', async () => {
+    const phone = '6888017821';
+    const account = await app.get(UserRepository).create({ phone, role: 'job_seeker', status: 'active' });
+    vi.spyOn(app.get(OtpRedisService), 'verifyOtp').mockResolvedValueOnce({ status: 'SUCCESS' });
+    const login = await app.inject({ method: 'POST', url: '/auth/otp/verify', payload: { phone, code: '123456' } });
+    expect(login.statusCode).toBe(200);
+    expect(login.json().user).toMatchObject({ id: account.id, role: 'job_seeker' });
+    const headers = { authorization: `Bearer ${login.json().accessToken}` };
+    const rosters = [{ institution_id: 'fixture', institution_name: 'Fixture Institution', students: [{ id: 's1', name: 'Fixture Student', status: 'invited' }] }];
+    const read = vi.spyOn(app.get<SupabaseClient<Database>>(SUPABASE_CLIENT), 'rpc').mockResolvedValueOnce({
+      data: rosters, error: null, status: 200, statusText: 'OK', count: null,
+    });
+
+    const portal = await app.inject({ method: 'GET', url: '/auth/institution/member-rosters', headers });
+    expect(portal.statusCode).toBe(200);
+    expect(portal.json()).toEqual(rosters);
+    expect(read).toHaveBeenCalledWith('read_institution_member_rosters', { p_actor: account.id });
+    const admin = await app.inject({ method: 'GET', url: '/profiles/institution/students', headers });
+    expect(admin.statusCode).toBe(403);
+  });
+
   it.each([undefined, '', '   ', 'x'.repeat(2049), 'invalid-token'])(
     'rejects an unusable email OTP challenge before dispatch',
     async (turnstileToken) => {
@@ -59,13 +81,13 @@ describe('Auth Multichannel Endpoints (E2E)', () => {
     async (stage) => {
       const email = 'verified-address@example.test';
       const repo = app.get(UserRepository);
-      const user = await repo.create({ email: 'different-address@example.test', role: 'job_seeker' });
+      const user = await repo.create({ email: 'different-address@example.test', role: 'employer' });
       const verify = vi.spyOn(app.get(EmailOtpService), 'verifyOtp').mockResolvedValue({ verified: true });
       const lookup = vi.spyOn(repo, 'findByEmail').mockResolvedValue(stage === 'create' ? null : user);
       const activation = vi.spyOn(repo, 'updateStatus');
       if (stage === 'create') vi.spyOn(repo, 'create').mockResolvedValue(user);
       if (stage === 'activation reload') {
-        lookup.mockResolvedValue({ ...user, email, status: 'invited' });
+        lookup.mockResolvedValue({ ...user, email, role: 'employer', status: 'invited' });
         activation.mockResolvedValue({ ...user, email, status: 'active' });
         vi.spyOn(repo, 'findById').mockResolvedValue(user);
       }
@@ -153,7 +175,7 @@ describe('Auth Multichannel Endpoints (E2E)', () => {
     const body = JSON.parse(res.payload);
     expect(body.success).toBe(true);
     expect(body).toHaveProperty('accessToken');
-    expect(body.user.role).toBe('employer');
+    expect(body.user.role).toBe('job_seeker');
     expect(body.user.email).toBe(testGoogleEmail);
     expect(body.user.requiresPhoneLink).toBe(true);
     expect(getUser).toHaveBeenCalledWith(providerToken);
@@ -283,5 +305,8 @@ describe('Auth Multichannel Endpoints (E2E)', () => {
     expect(linkVerifyBody.success).toBe(true);
     expect(linkVerifyBody.user.phone).toBe(validPhone);
     expect(linkVerifyBody.user.requiresPhoneLink).toBe(false);
+    const claims = await app.get(JwtService).verifyAccessToken(linkVerifyBody.accessToken);
+    expect(claims.sub).toBe(linkVerifyBody.user.id);
+    expect(claims['requiresPhoneLink']).toBe(false);
   });
 });

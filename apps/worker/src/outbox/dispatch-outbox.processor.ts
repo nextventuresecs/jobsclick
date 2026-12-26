@@ -3,6 +3,7 @@ import type { Job, Queue } from 'bullmq';
 import type { Database } from '@indian-job-portal/database';
 import { DEFAULT_BULLMQ_RETRY_OPTIONS, isStrictEnv } from '@indian-job-portal/validation';
 import { captureException, captureMessage } from '../config/sentry.js';
+import { INSTITUTION_EVIDENCE_CLEANUP_JOB } from '../config/scheduler-matrix.js';
 
 export interface DispatchOutboxEntry {
   id: string;
@@ -26,6 +27,17 @@ export interface DispatchOutboxJobResult {
   failed: number;
   dead: number;
   oldestPendingAgeSeconds: number;
+}
+
+export async function cleanOrphanedInstitutionEvidence(
+  supabase: SupabaseClient<Database>,
+): Promise<{ deleted: number }> {
+  const { data: paths, error: claimError } = await supabase.rpc('claim_orphaned_institution_evidence');
+  if (claimError || !paths) throw new Error('INSTITUTION_EVIDENCE_CLEANUP_CLAIM_FAILED');
+  if (paths.length === 0) return { deleted: 0 };
+  const { data: deleted, error } = await supabase.storage.from('institution-onboarding-evidence').remove(paths);
+  if (error || !deleted) throw new Error('INSTITUTION_EVIDENCE_CLEANUP_DELETE_FAILED');
+  return { deleted: deleted.length };
 }
 
 export interface DispatchTargetQueues {
@@ -148,6 +160,7 @@ export function createDispatchOutboxProcessor(
   customSupabase?: SupabaseClient<Database>,
 ) {
   let cachedService: DispatchOutboxService | null = null;
+  let supabase = customSupabase;
 
   const getService = (): DispatchOutboxService => {
     if (cachedService) return cachedService;
@@ -168,14 +181,18 @@ export function createDispatchOutboxProcessor(
 
     const supabaseUrl = rawUrl || 'http://127.0.0.1:54321';
     const supabaseKey = rawKey || '';
-    const supabase = createClient<Database>(supabaseUrl, supabaseKey);
+    supabase = createClient<Database>(supabaseUrl, supabaseKey);
     cachedService = new DispatchOutboxService(supabase, queues);
     return cachedService;
   };
 
   return async function dispatchOutboxProcessor(
     job: Job<{ batchLimit?: number }>,
-  ): Promise<DispatchOutboxJobResult> {
-    return getService().processBatch(job.data?.batchLimit ?? 20);
+  ): Promise<DispatchOutboxJobResult | { deleted: number }> {
+    const service = getService();
+    if (job.name === INSTITUTION_EVIDENCE_CLEANUP_JOB && supabase) {
+      return cleanOrphanedInstitutionEvidence(supabase);
+    }
+    return service.processBatch(job.data?.batchLimit ?? 20);
   };
 }

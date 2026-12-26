@@ -17,18 +17,22 @@ export async function pollBatchStatus(batchId: string) {
 }
 
 export interface InvitePreview {
+  channel?: 'email';
   waveSize: number;
   costPerSmsInr: number;
   totalCostInr: number;
 }
 
-export async function previewInviteWave(batchId: string, waveSize: number): Promise<InvitePreview> {
+export async function previewInviteWave(batchId: string, waveSize: number, channel: 'sms' | 'email'): Promise<InvitePreview> {
   const response = await fetch('/api/bulk/invites/preview', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ batchId, waveSize }),
+    body: JSON.stringify({ batchId, waveSize, channel, upTo: true }),
   });
-  if (!response.ok) throw new Error('INVITE_PREVIEW_UNAVAILABLE');
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null);
+    throw new Error(problem?.code === 'NO_PENDING_INVITATIONS_FOR_CHANNEL' ? problem.code : 'INVITE_PREVIEW_UNAVAILABLE');
+  }
   return response.json() as Promise<InvitePreview>;
 }
 
@@ -36,7 +40,8 @@ export async function queueInviteWave(batchId: string, preview: InvitePreview): 
   const response = await fetch('/api/bulk/invites/schedule', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ batchId, waveSize: preview.waveSize, costPerSmsInr: preview.costPerSmsInr }),
+    body: JSON.stringify({ batchId, waveSize: preview.waveSize, channel: preview.channel,
+      ...(preview.channel === 'email' ? {} : { costPerSmsInr: preview.costPerSmsInr }) }),
   });
   if (!response.ok) throw new Error('INVITE_QUEUE_UNAVAILABLE');
 }

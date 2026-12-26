@@ -148,8 +148,16 @@ export function BulkUploadModal({
             invalid: s.batchMetrics.errorRows,
           })}</p>}
 
+          {s.batchStatus === 'completed' && s.batchMetrics.validRows > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={s.isPreviewingWave || s.isSchedulingWave}
+                onClick={() => void s.handlePreviewWave('sms')}>{t('previewSmsWave')}</Button>
+              <Button type="button" variant="outline" size="sm" disabled={s.isPreviewingWave || s.isSchedulingWave}
+                onClick={() => void s.handlePreviewWave('email')}>{t('previewEmailWave')}</Button>
+            </div>
+          )}
           {s.invitePreview && <div className="bg-white p-4 rounded-xl border border-teal-200 text-xs space-y-2">
-            <h4 className="font-bold text-gray-900">{t('waveHeading')}</h4>
+            <h4 className="font-bold text-gray-900">{t(s.invitePreview.channel === 'email' ? 'previewEmailWave' : 'previewSmsWave')}</h4>
             <p>{t('maximumWaveRecipients', { count: s.invitePreview.waveSize })}</p>
             <p>{t('maximumWaveCost', { cost: s.invitePreview.totalCostInr.toFixed(2) })}</p>
           </div>}
@@ -170,7 +178,10 @@ export function BulkUploadModal({
           <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
           <h3 className="text-base font-bold text-emerald-950">{t('waveScheduleSuccess')}</h3>
           <p className="text-xs text-emerald-800 max-w-md mx-auto">{t('waveSubheading')}</p>
-          <div className="pt-3">
+          <div className="flex justify-center gap-2 pt-3">
+            <Button type="button" variant="outline" size="sm" onClick={() => s.setImportStep(3)}>
+              {t('previewAnotherWave')}
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={onViewStudents}>
               {t('tabStudents')}
             </Button>

@@ -61,6 +61,17 @@ async function deleteResumePdfs(db: SupabaseClient, userId: string): Promise<num
   return deleted;
 }
 
+async function deleteInstitutionEvidence(db: SupabaseClient, requestId: string, userId: string): Promise<void> {
+  const { data: paths, error } = await db.rpc('prepare_institution_evidence_erasure', {
+    p_request: requestId, p_user: userId,
+  });
+  if (error || !paths) throw new Error('INSTITUTION_EVIDENCE_ERASURE_LOOKUP_FAILED');
+  if (!paths.length) return;
+
+  const { error: storageError } = await db.storage.from('institution-onboarding-evidence').remove(paths);
+  if (storageError) throw new Error('INSTITUTION_EVIDENCE_ERASURE_DELETE_FAILED');
+}
+
 export async function privacyErasureProcessor(
   job: Job<PrivacyErasureJobData>,
   db: SupabaseClient | null = createServiceClient(),
@@ -83,6 +94,7 @@ export async function privacyErasureProcessor(
     const { error: rpcError } = await db.rpc('anonymise_user', { p_user_id: userId });
     if (rpcError) throw new Error('ANONYMISE_FAILED');
     const resumePdfsDeleted = await deleteResumePdfs(db, userId);
+    await deleteInstitutionEvidence(db, requestId, userId);
     // The free-text reason can itself contain PII, so it is erased with the account.
     await setStatus(db, requestId, {
       status: 'done',

@@ -4,7 +4,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useAppContext } from '@/context/AppContext';
 import { IndianPhoneSchema, OTP_TURNSTILE_ACTIONS } from '@indian-job-portal/validation';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
+import { getOtpVerificationErrorKey } from '@/lib/otp-verification';
 import { AlertCircle, ArrowLeft, Loader2, ShieldAlert, Smartphone } from 'lucide-react';
 
 export function LinkPhoneModal() {
@@ -15,6 +17,8 @@ export function LinkPhoneModal() {
 function PhoneLinkForm() {
   const { refreshSession, addToast } = useAppContext();
   const t = useTranslations('Auth');
+  const router = useRouter();
+  const language = useLocale() === 'hi' ? 'hi' : 'en';
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phoneInput, setPhoneInput] = useState<string>('');
@@ -59,7 +63,7 @@ function PhoneLinkForm() {
 
     const parsedPhone = IndianPhoneSchema.safeParse(phoneInput);
     if (!parsedPhone.success) {
-      setErrorMessage(parsedPhone.error.issues[0]?.message ?? 'Enter a valid 10-digit mobile number.');
+      setErrorMessage(t('invalidPhone'));
       return;
     }
     if (!siteKey || !turnstileToken) {
@@ -82,7 +86,7 @@ function PhoneLinkForm() {
       if (!res.ok) {
         setErrorMessage(body?.code === 'OTP_CHALLENGE_FAILED'
           ? t('securityVerificationRequired')
-          : body?.message || 'Unable to send OTP. Please check the number and try again.');
+          : t('sendFailed'));
         return;
       }
 
@@ -90,7 +94,7 @@ function PhoneLinkForm() {
       setStep('otp');
       setResendCooldown(typeof body?.cooldownSeconds === 'number' ? body.cooldownSeconds : 60);
     } catch {
-      setErrorMessage('Network error while requesting verification code.');
+      setErrorMessage(t('authNetworkError'));
     } finally {
       resetTurnstile();
       setIsSubmitting(false);
@@ -106,7 +110,7 @@ function PhoneLinkForm() {
       onError={() => setTurnstileToken('')}
       onExpire={resetTurnstile}
       onTimeout={resetTurnstile}
-      options={{ action: OTP_TURNSTILE_ACTIONS.linkPhone, theme: 'light' }}
+      options={{ action: OTP_TURNSTILE_ACTIONS.linkPhone, theme: 'light', language }}
     />
   ) : (
     <p role="alert" className="text-sm text-red-800">{t('securityVerificationUnavailable')}</p>
@@ -158,7 +162,7 @@ function PhoneLinkForm() {
 
     const code = otpDigits.join('');
     if (code.length !== 6) {
-      setErrorMessage('Please enter all 6 digits of the OTP code.');
+      setErrorMessage(t('otpIncomplete'));
       return;
     }
 
@@ -173,20 +177,24 @@ function PhoneLinkForm() {
         }),
       });
 
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMessage(data?.message || 'Invalid or expired OTP code.');
+        setErrorMessage(t(getOtpVerificationErrorKey(res.status)));
         return;
       }
 
-      await refreshSession();
+      const refreshedUser = await refreshSession();
+      if (!refreshedUser || refreshedUser.requiresPhoneLink) {
+        setErrorMessage(t('sessionFailed'));
+        return;
+      }
       addToast({
         type: 'success',
-        title: 'Mobile number linked successfully',
-        description: 'Your account is fully verified.',
+        title: t('linkSuccess'),
+        description: t('linkSuccessDescription'),
       });
+      router.replace(language === 'hi' ? '/hi/workspace' : '/workspace');
     } catch {
-      setErrorMessage('Network error during verification. Please try again.');
+      setErrorMessage(t('verificationNetworkError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -211,21 +219,21 @@ function PhoneLinkForm() {
           <div className="min-w-0 flex-1">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
               <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-              Mandatory Step
+              {t('linkRequired')}
             </span>
             <h2
               id="jc-link-phone-title"
               className="mt-2.5 text-xl font-semibold tracking-tight text-charcoal-dark"
             >
-              {step === 'phone' ? 'Link your Mobile Number' : 'Enter Verification Code'}
+              {t(step === 'phone' ? 'linkMobileTitle' : 'linkOtpTitle')}
             </h2>
             <p
               id="jc-link-phone-desc"
               className="mt-1 text-sm leading-relaxed text-gray-muted"
             >
               {step === 'phone'
-                ? 'To protect all job seekers and employers on JobsClick, every account must have a verified Indian mobile number before accessing workspace features.'
-                : `Enter the 6-digit code sent to +91 ${normalizedPhone.slice(0, 2)}•••••${normalizedPhone.slice(-3)}`}
+                ? t('linkDescription')
+                : t('codeSent', { destination: `+91 ${normalizedPhone.slice(0, 2)}•••••${normalizedPhone.slice(-3)}` })}
             </p>
           </div>
         </div>
@@ -247,7 +255,7 @@ function PhoneLinkForm() {
                 htmlFor="jc-link-phone-input"
                 className="block text-sm font-medium text-charcoal-dark"
               >
-                Mobile Number
+                {t('mobileNumber')}
               </label>
               <div className="mt-1.5 flex min-h-12 rounded-xl border border-gray-300 bg-white transition-colors focus-within:border-brand-orange focus-within:ring-2 focus-within:ring-brand-orange/20">
                 <span className="inline-flex select-none items-center rounded-l-xl border-r border-gray-200 bg-gray-surface px-3.5 text-sm font-semibold text-gray-text">
@@ -260,7 +268,7 @@ function PhoneLinkForm() {
                   type="tel"
                   inputMode="numeric"
                   autoComplete="tel-national"
-                  placeholder="Enter 10-digit mobile number"
+                  placeholder={t('phonePlaceholder')}
                   maxLength={10}
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ''))}
@@ -279,7 +287,7 @@ function PhoneLinkForm() {
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
-              <span>{isSubmitting ? 'Sending verification code…' : 'Send Verification OTP'}</span>
+              <span>{t(isSubmitting ? 'sendingCode' : 'linkSend')}</span>
             </button>
           </form>
         ) : (
@@ -289,7 +297,7 @@ function PhoneLinkForm() {
                 htmlFor="jc-link-otp-digit-0"
                 className="block text-sm font-medium text-charcoal-dark"
               >
-                6-Digit Verification Code
+                {t('otpLabel')}
               </label>
               <div className="mt-2 grid grid-cols-6 gap-2 sm:gap-3">
                 {otpDigits.map((digit, idx) => (
@@ -302,7 +310,7 @@ function PhoneLinkForm() {
                     type="text"
                     inputMode="numeric"
                     autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                    aria-label={`Digit ${idx + 1} of 6`}
+                    aria-label={t('otpDigit', { index: idx + 1 })}
                     maxLength={6}
                     value={digit}
                     onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
@@ -327,7 +335,7 @@ function PhoneLinkForm() {
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-gray-text transition-colors hover:text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Change mobile number</span>
+                <span>{t('changeMobile')}</span>
               </button>
 
               <button
@@ -336,7 +344,7 @@ function PhoneLinkForm() {
                 onClick={() => void handleSendOtp()}
                 className="inline-flex min-h-11 items-center rounded-lg px-1.5 font-semibold text-brand-orange transition-colors hover:text-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:cursor-not-allowed disabled:text-gray-400"
               >
-                {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+                {resendCooldown > 0 ? t('resendCountdown', { seconds: resendCooldown }) : t('resendCode')}
               </button>
             </div>
 
@@ -346,7 +354,7 @@ function PhoneLinkForm() {
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-brand-orange-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
             >
               {isSubmitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
-              <span>{isSubmitting ? 'Verifying…' : 'Verify & Link Mobile'}</span>
+              <span>{t(isSubmitting ? 'verifying' : 'linkVerify')}</span>
             </button>
           </form>
         )}

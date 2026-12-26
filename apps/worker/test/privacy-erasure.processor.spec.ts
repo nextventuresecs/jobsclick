@@ -29,7 +29,10 @@ function fakeDb(request: { id: string; user_id: string; status: string }, opts: 
     from: builder,
     rpc: async (fn: string, args: unknown) => {
       rpcCalls.push([fn, args]);
-      return { error: opts.rpcError ? { message: 'boom' } : null };
+      return {
+        data: fn === 'prepare_institution_evidence_erasure' ? ['fixture/id-card'] : null,
+        error: opts.rpcError ? { message: 'boom' } : null,
+      };
     },
     storage: { from: () => ({ remove: async (paths: string[]) => { removed.push(paths); return { error: null }; } }) },
   } as unknown as SupabaseClient;
@@ -45,8 +48,11 @@ describe('T1 privacy erasure processor', () => {
     const result = await privacyErasureProcessor(job({ requestId: 'r1', userId: 'u1' }), db);
 
     expect(result).toEqual({ requestId: 'r1', status: 'done', resumePdfsDeleted: 1 });
-    expect(rpcCalls).toEqual([['anonymise_user', { p_user_id: 'u1' }]]);
-    expect(removed).toEqual([['resumes/seeker-1.pdf']]);
+    expect(rpcCalls).toEqual([
+      ['anonymise_user', { p_user_id: 'u1' }],
+      ['prepare_institution_evidence_erasure', { p_request: 'r1', p_user: 'u1' }],
+    ]);
+    expect(removed).toEqual([['resumes/seeker-1.pdf'], ['fixture/id-card']]);
     expect(calls.some((c) => c.op === 'delete')).toBe(false);
     expect(calls.some((c) => c.table === 'payments')).toBe(false);
     const statuses = calls

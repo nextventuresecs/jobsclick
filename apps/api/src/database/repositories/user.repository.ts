@@ -24,6 +24,7 @@ export interface IUserRepository {
     role: UserRow['role'];
     status?: UserRow['status'];
     source?: string;
+    createdBy?: string;
   }): Promise<UserRow>;
   updatePhone(id: string, phone: string): Promise<UserRow | null>;
   setPendingEmail(id: string, pendingEmail: string): Promise<UserRow | null>;
@@ -184,6 +185,7 @@ export class UserRepository implements IUserRepository {
     role: UserRow['role'];
     status?: UserRow['status'];
     source?: string;
+    createdBy?: string;
   }): Promise<UserRow> {
     if (user.phone && !/^[6-9]\d{9}$/.test(user.phone)) {
       throw new BadRequestException('Invalid Indian phone number format');
@@ -197,6 +199,7 @@ export class UserRepository implements IUserRepository {
       status: user.status || 'active',
       source: user.source || 'direct_web',
       token_version: 0,
+      created_by: user.createdBy ?? null,
     };
     if (user.phone) payload['phone'] = user.phone;
     if (user.email) {
@@ -241,8 +244,10 @@ export class UserRepository implements IUserRepository {
       .from('users')
       .update({ phone, updated_at: new Date().toISOString() })
       .eq('id', id)
+      .eq('status', 'active')
+      .or(`phone.is.null,phone.eq.${phone}`)
       .select('*')
-      .single();
+      .maybeSingle();
 
     if (error) {
       if (error.code === '23505') {

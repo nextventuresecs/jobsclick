@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '../src/app.module.js';
+import type { InstitutionSponsorshipRow } from '@indian-job-portal/database';
+import { ProfileRepository } from '../src/database/repositories/profile.repository.js';
 import { PlacementService } from '../src/placement/placement.service.js';
 import { PersistentDatabaseStore } from '../src/database/supabase.provider.js';
 
@@ -11,6 +13,18 @@ describe('T-19 Persistence Across Restarts Test: Corporate Tie-Ups & Application
   let createdTieUpId: string;
   let candidateApplicationId: string;
   const testInstitutionId = `inst_reboot_${Date.now()}`;
+
+  const studentId = 'stu_' + testInstitutionId;
+  const grantId = 'grant_' + testInstitutionId;
+
+  function setupRoster(app: NestFastifyApplication) {
+    const store = PersistentDatabaseStore.getInstance();
+    store.setRow('institution_profiles', testInstitutionId, { id: testInstitutionId, user_id: testInstitutionId });
+    store.setRow('users', studentId, { id: studentId, role: 'job_seeker', status: 'active' });
+    store.setRow('job_seeker_profiles', studentId, { id: studentId, user_id: studentId, institution_id: testInstitutionId, sponsorship_id: grantId });
+    vi.spyOn(app.get(ProfileRepository), 'findActiveSponsorshipByInstitutionId')
+      .mockResolvedValue({ id: grantId } as InstitutionSponsorshipRow);
+  }
 
   beforeAll(async () => {
     // Phase 1: Boot API Instance 1
@@ -22,6 +36,7 @@ describe('T-19 Persistence Across Restarts Test: Corporate Tie-Ups & Application
     await app1.init();
     await app1.getHttpAdapter().getInstance().ready();
 
+    setupRoster(app1);
     placementService1 = app1.get(PlacementService);
   });
 
@@ -51,7 +66,7 @@ describe('T-19 Persistence Across Restarts Test: Corporate Tie-Ups & Application
       testInstitutionId,
       {
         partnerId: createdTieUpId,
-        studentIds: [`stu_persistent_${Date.now()}`],
+        studentIds: [studentId],
         driveSubject: 'Graduate Engineer Trainee 2026',
       },
       'institution',
@@ -97,6 +112,7 @@ describe('T-19 Persistence Across Restarts Test: Corporate Tie-Ups & Application
     await app2.init();
     await app2.getHttpAdapter().getInstance().ready();
 
+    setupRoster(app2);
     const placementService2 = app2.get(PlacementService);
 
     try {

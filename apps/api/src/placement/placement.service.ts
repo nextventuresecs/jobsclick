@@ -26,6 +26,7 @@ import type { CorporateTieUpRow, PlacementApplicationRow } from '@indian-job-por
 import { CorporateTieUpRepository } from '../database/repositories/corporate-tie-up.repository.js';
 import { PlacementPipelineRepository } from '../database/repositories/placement-pipeline.repository.js';
 import { PersistentDatabaseStore } from '../database/supabase.provider.js';
+import { ProfileRepository } from '../database/repositories/profile.repository.js';
 import { createActorAuthorizationContext, isPlatformAdminContext } from '../auth/authorization-context.js';
 
 const SEED_TIE_UPS: CorporateTieUp[] = [
@@ -224,6 +225,7 @@ export class PlacementService {
   constructor(
     @Inject(CorporateTieUpRepository) private readonly tieUpRepo: CorporateTieUpRepository,
     @Inject(PlacementPipelineRepository) private readonly pipelineRepo: PlacementPipelineRepository,
+    @Inject(ProfileRepository) private readonly profileRepository: ProfileRepository,
   ) {
     this.seedInitialDataIfEmpty();
   }
@@ -323,8 +325,11 @@ export class PlacementService {
     }
 
     let scopedRows: CorporateTieUpRow[] = [];
-    if (role === 'institution' || role === 'intermediary') {
-      scopedRows = await this.tieUpRepo.findByInstitutionId(ctx.tenant.id);
+    const institutionActor = role === 'institution' || role === 'intermediary';
+    const institution = institutionActor ? await this.profileRepository.findInstitutionProfileByUserId(userId) : null;
+    if (institutionActor) {
+      if (!institution) return [];
+      scopedRows = await this.tieUpRepo.findByInstitutionId(institution.id);
     } else if (role === 'employer') {
       scopedRows = await this.tieUpRepo.findByEmployerId(ctx.tenant.id);
     } else {
@@ -339,7 +344,7 @@ export class PlacementService {
     const merged = new Map<string, CorporateTieUp>();
     for (const s of Object.values(storeTable)) {
       const matchesTenant =
-        role === 'employer' ? s.employerId === ctx.tenant.id : s.institutionId === ctx.tenant.id;
+        role === 'employer' ? s.employerId === ctx.tenant.id : s.institutionId === institution?.id;
       if (matchesTenant) merged.set(s.id, s);
     }
     for (const r of scopedRows) {
@@ -353,7 +358,7 @@ export class PlacementService {
    * Empanel a corporate MSME partner for an institution
    */
   async createTieUp(
-    institutionId: string,
+    userId: string,
     input: CreateCorporateTieUpInput,
     role: string,
   ): Promise<CorporateTieUp> {
@@ -361,9 +366,14 @@ export class PlacementService {
       throw new ForbiddenException('Only institutions and administrators can empanel corporate partners');
     }
 
+    const institution = await this.profileRepository.findInstitutionProfileByUserId(userId);
+    if (!institution && role !== 'admin') {
+      throw new ForbiddenException({ code: 'INSTITUTION_PROFILE_REQUIRED' });
+    }
+
     const newTieUp: CorporateTieUp = {
       id: randomUUID(),
-      institutionId,
+      institutionId: institution?.id ?? userId,
       employerId: randomUUID(),
       companyName: input.companyName,
       sector: input.sector,
@@ -385,9 +395,16 @@ export class PlacementService {
     return newTieUp;
   }
 
-  /**
-   * Scoped pipeline retrieval with tenant isolation
-   */
+  private async sponsoredPlacementStudents(userId: string, role: string) {
+    const institution = await this.profileRepository.findInstitutionProfileByUserId(userId);
+    if (!institution) return null;
+    const ctx = createActorAuthorizationContext(userId, role, {
+      tenant: { type: 'institution', id: institution.id },
+    });
+    const students = await this.profileRepository.findStudentsByInstitutionScoped(ctx, institution.id);
+    return { institutionId: institution.id, ids: new Set(students.map(({ id }) => id)) };
+  }
+
   async getPipeline(userId: string, role: string): Promise<PlacementApplication[]> {
     const ctx = createActorAuthorizationContext(userId, role);
     if (isPlatformAdminContext(ctx)) {
@@ -395,8 +412,12 @@ export class PlacementService {
     }
 
     let scopedRows: PlacementApplicationRow[] = [];
-    if (role === 'institution' || role === 'intermediary') {
-      scopedRows = await this.pipelineRepo.findByInstitutionId(ctx.tenant.id);
+    const institutionActor = role === 'institution' || role === 'intermediary';
+    const sponsored = institutionActor ? await this.sponsoredPlacementStudents(userId, role) : null;
+    if (institutionActor) {
+      if (!sponsored?.ids.size) return [];
+      const rows = await this.pipelineRepo.findByInstitutionId(sponsored.institutionId);
+      scopedRows = rows.filter((row) => sponsored.ids.has(row.student_id));
     } else if (role === 'job_seeker') {
       scopedRows = await this.pipelineRepo.findByStudentId(ctx.actorId);
     } else if (role === 'employer') {
@@ -419,7 +440,7 @@ export class PlacementService {
           ? s.studentId === ctx.actorId
           : role === 'employer'
             ? s.employerId === ctx.tenant.id
-            : s.institutionId === ctx.tenant.id;
+            : sponsored !== null && s.institutionId === sponsored.institutionId && sponsored.ids.has(s.studentId);
       if (matchesTenant) merged.set(s.id, s);
     }
     for (const r of scopedRows) {
@@ -445,7 +466,7 @@ export class PlacementService {
    * Enforces zero PII exposure over wire and verifies partner ownership.
    */
   async shareCandidateBatch(
-    institutionId: string,
+    userId: string,
     input: ShareCandidateBatchInput,
     role: string,
   ): Promise<PlacementApplication[]> {
@@ -455,9 +476,14 @@ export class PlacementService {
       throw new NotFoundException(`Corporate partner with ID ${input.partnerId} not found`);
     }
 
-    // Tenant Isolation check: caller must own this tie-up unless admin
-    if (role !== 'admin' && partner.institutionId !== institutionId) {
-      throw new ForbiddenException('You do not own this corporate partnership');
+    if (role !== 'admin') {
+      if (role !== 'institution' && role !== 'intermediary') {
+        throw new ForbiddenException({ code: 'PLACEMENT_INSTITUTION_ROLE_REQUIRED' });
+      }
+      const sponsored = await this.sponsoredPlacementStudents(userId, role);
+      if (sponsored?.institutionId !== partner.institutionId || !input.studentIds.every((id) => sponsored.ids.has(id))) {
+        throw new ForbiddenException({ code: 'PLACEMENT_STUDENT_OUTSIDE_SPONSORED_ROSTER' });
+      }
     }
 
     // Double-check duplicates: ensure students are not already submitted to this drive
@@ -478,7 +504,7 @@ export class PlacementService {
     const nowStr = new Date().toISOString().split('T')[0] ?? '2026-10-23';
     const newBatch: PlacementApplication[] = input.studentIds.map((studentId) => ({
       id: randomUUID(),
-      institutionId,
+      institutionId: partner.institutionId,
       employerId: partner.employerId,
       studentId,
       studentName: `Candidate ${studentId}`,
@@ -523,9 +549,12 @@ export class PlacementService {
       }
 
       // 1. Multi-Tenant Authorization check (BOLA/IDOR prevention)
-      const isPlatformAdmin = user.role === 'admin' || user.role === 'msme_admin';
-      const isOwnerInstitution =
-        (user.role === 'institution' || user.role === 'intermediary') && current.institutionId === user.id;
+      const isPlatformAdmin = user.role === 'admin';
+      const sponsored = user.role === 'institution' || user.role === 'intermediary'
+        ? await this.sponsoredPlacementStudents(user.id, user.role)
+        : null;
+      const isOwnerInstitution = sponsored !== null &&
+        sponsored.institutionId === current.institutionId && sponsored.ids.has(current.studentId);
       const isOwnerEmployer = user.role === 'employer' && current.employerId === user.id;
       const isOwnerCandidate = user.role === 'job_seeker' && current.studentId === user.id;
 

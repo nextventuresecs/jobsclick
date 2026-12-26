@@ -3,6 +3,7 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 import { Briefcase, Clock, User, FileText } from 'lucide-react';
+import { InstitutionMessages } from './InstitutionMessages';
 import {
   SeekerHeader,
   SeekerProfileCard,
@@ -76,6 +77,7 @@ export function SeekerWorkspace() {
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
+        <>
         <SeekerOverviewTab
           myApplications={myApplications}
           recommendedJobs={recommendedJobs}
@@ -84,6 +86,8 @@ export function SeekerWorkspace() {
           sponsoredByInstitution={profile.sponsoredByInstitution ?? profile.enrolledViaInstitution ?? null}
           sponsorshipExpiresAt={profile.sponsorshipExpiresAt ?? null}
         />
+        {profile.isSponsored && <InstitutionMessages />}
+        </>
       )}
 
       {/* TAB 2: APPLICATIONS */}

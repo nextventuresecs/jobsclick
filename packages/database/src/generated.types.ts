@@ -1050,6 +1050,7 @@ export type Database = {
           language: string
           phone: string | null
           provider_message_id: string | null
+          sms_eligible_at: string | null
           status: string
         }
         ComputedFields: never
@@ -1063,6 +1064,7 @@ export type Database = {
           language?: string
           phone?: string | null
           provider_message_id?: string | null
+          sms_eligible_at?: string | null
           status?: string
         }
         Update: {
@@ -1075,6 +1077,7 @@ export type Database = {
           language?: string
           phone?: string | null
           provider_message_id?: string | null
+          sms_eligible_at?: string | null
           status?: string
         }
         Relationships: [
@@ -1095,6 +1098,7 @@ export type Database = {
       invite_waves: {
         Row: {
           batch_id: string
+          channel: string
           completed_at: string | null
           cost_per_sms_inr: number
           created_at: string
@@ -1112,6 +1116,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           batch_id: string
+          channel?: string
           completed_at?: string | null
           cost_per_sms_inr: number
           created_at?: string
@@ -1128,6 +1133,7 @@ export type Database = {
         }
         Update: {
           batch_id?: string
+          channel?: string
           completed_at?: string | null
           cost_per_sms_inr?: number
           created_at?: string
@@ -2150,6 +2156,96 @@ export type Database = {
       }
     }
     Functions: {
+      rpc_create_email_invite_wave_with_outbox: {
+        Args: { p_wave_id: string; p_created_by: string; p_batch_id: string; p_wave_size: number }
+        Returns: string
+      }
+      activate_email_only_roster_student: {
+        Args: { p_email: string; p_student: string }
+        Returns: boolean
+      }
+      claim_orphaned_institution_evidence: {
+        Args: never
+        Returns: string[]
+      }
+      review_legacy_student_invite_repair: {
+        Args: {
+          p_approve: boolean
+          p_case: string
+          p_confirmed_phone: string | null
+          p_reviewer: string
+        }
+        Returns: string | null
+      }
+      prepare_institution_evidence_erasure: {
+        Args: { p_request: string; p_user: string }
+        Returns: string[]
+      }
+      submit_legacy_student_invite_repair: {
+        Args: {
+          p_actor: string
+          p_batch: string
+          p_phone: string
+          p_roster_record: string
+          p_student: string
+        }
+        Returns: string | null
+      }
+      claim_pending_email_invitations: {
+        Args: { p_batch_id: string; p_wave_id: string; p_limit: number }
+        Returns: { id: string; email: string; language: string }[]
+      }
+      issue_institution_staff_invite: {
+        Args: { p_actor: string; p_email: string; p_token_hash: string }
+        Returns: { id: string; expires_at: string }[]
+      }
+      list_institution_staff_invites: {
+        Args: { p_actor: string }
+        Returns: { id: string; email: string; status: string; expires_at: string }[]
+      }
+      revoke_institution_staff_invite: { Args: { p_actor: string; p_invite: string }; Returns: boolean }
+      resolve_institution_staff_invite: {
+        Args: { p_token_hash: string }
+        Returns: { institution_name: string; invited_email: string }[]
+      }
+      accept_institution_staff_invite: {
+        Args: {
+          p_token_hash: string; p_attempt: string; p_phone: string; p_email: string;
+          p_institution_code: string; p_evidence_path: string;
+        }
+        Returns: { user_id: string; institution_id: string; role: string; token_version: number }[]
+      }
+      read_institution_member_rosters: {
+        Args: { p_actor: string }
+        Returns: { institution_id: string; institution_name: string; students: Json }[]
+      }
+      read_institution_student_applications: {
+        Args: { p_actor_id: string; p_profile_id: string }
+        Returns: { applications: Json }[]
+      }
+      read_institution_student_resume: {
+        Args: { p_actor_id: string; p_profile_id: string }
+        Returns: { name: string; qualification: string | null; city: string | null; skills: string[]; experience_years: number | null }[]
+      }
+      read_institution_student_messages: {
+        Args: { p_actor_id: string; p_profile_id?: string }
+        Returns: { messages: Json }[]
+      }
+      send_institution_student_message: {
+        Args: { p_actor_id: string; p_profile_id: string; p_body: string }
+        Returns: { id: string; body: string; createdAt: string }[]
+      }
+      complete_institution_signup: {
+        Args: {
+          p_attempt: string
+          p_email: string
+          p_evidence_path: string
+          p_institution_code: string
+          p_institution_name: string
+          p_phone: string
+        }
+        Returns: { created: boolean; institution_id: string; user_id: string }[]
+      }
       anonymise_user: { Args: { p_user_id: string }; Returns: Json }
       claim_pending_invitations: {
         Args: { p_batch_id: string; p_limit: number; p_wave_id: string }

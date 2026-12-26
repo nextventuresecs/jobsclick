@@ -1,5 +1,6 @@
 export * from './rls-helper.js';
 export * from './generated.types.js';
+import type { Database as GeneratedDatabase } from './generated.types.js';
 export const STARTER_CREDIT_AMOUNT = 10;
 
 export type TableDefinition<T> = {
@@ -219,6 +220,7 @@ export interface Database {
       }>;
       invite_waves: TableDefinition<{
         id: string;
+        channel?: 'sms' | 'email';
         batch_id: string;
         wave_size: number;
         cost_per_sms_inr: number;
@@ -394,7 +396,8 @@ export interface Database {
       invitations: TableDefinition<{
         id: string;
         batch_id?: string | null;
-        phone: string;
+        phone: string | null;
+        email: string | null;
         status: string;
         created_at: string;
       }>;
@@ -547,6 +550,65 @@ export interface Database {
       }>;
     };
     Functions: {
+      activate_email_only_roster_student: GeneratedDatabase['public']['Functions']['activate_email_only_roster_student'];
+      claim_orphaned_institution_evidence: GeneratedDatabase['public']['Functions']['claim_orphaned_institution_evidence'];
+      submit_legacy_student_invite_repair: GeneratedDatabase['public']['Functions']['submit_legacy_student_invite_repair'];
+      review_legacy_student_invite_repair: GeneratedDatabase['public']['Functions']['review_legacy_student_invite_repair'];
+      rpc_create_email_invite_wave_with_outbox: {
+        Args: { p_wave_id: string; p_created_by: string; p_batch_id: string; p_wave_size: number };
+        Returns: string;
+      };
+      claim_pending_email_invitations: {
+        Args: { p_batch_id: string; p_wave_id: string; p_limit: number };
+        Returns: { id: string; email: string; language: string }[];
+      };
+      issue_institution_staff_invite: {
+        Args: { p_actor: string; p_email: string; p_token_hash: string };
+        Returns: { id: string; expires_at: string }[];
+      };
+      list_institution_staff_invites: {
+        Args: { p_actor: string };
+        Returns: { id: string; email: string; status: string; expires_at: string }[];
+      };
+      revoke_institution_staff_invite: { Args: { p_actor: string; p_invite: string }; Returns: boolean };
+      resolve_institution_staff_invite: {
+        Args: { p_token_hash: string };
+        Returns: { institution_name: string; invited_email: string }[];
+      };
+      accept_institution_staff_invite: {
+        Args: {
+          p_token_hash: string; p_attempt: string; p_phone: string; p_email: string;
+          p_institution_code: string; p_evidence_path: string;
+        };
+        Returns: { user_id: string; institution_id: string; role: string; token_version: number }[];
+      };
+      read_institution_member_rosters: {
+        Args: { p_actor: string };
+        Returns: { institution_id: string; institution_name: string; students: { id: string; name: string; status: string }[] }[];
+      };
+      read_institution_student_applications: {
+        Args: { p_actor_id: string; p_profile_id: string };
+        Returns: { applications: { id: string; jobTitle: string | null; status: string }[] }[];
+      };
+      read_institution_student_resume: {
+        Args: { p_actor_id: string; p_profile_id: string };
+        Returns: { name: string; qualification: string | null; city: string | null; skills: string[]; experience_years: number | null }[];
+      };
+      read_institution_student_messages: {
+        Args: { p_actor_id: string; p_profile_id?: string };
+        Returns: { messages: { id: string; body: string; createdAt: string }[] }[];
+      };
+      send_institution_student_message: {
+        Args: { p_actor_id: string; p_profile_id: string; p_body: string };
+        Returns: { id: string; body: string; createdAt: string }[];
+      };
+      complete_institution_signup: {
+        Args: {
+          p_attempt: string; p_email: string; p_evidence_path: string;
+          p_institution_code: string; p_institution_name: string; p_phone: string;
+        };
+        Returns: { created: boolean; institution_id: string; user_id: string }[];
+      };
       anonymise_user: {
         Args: { p_user_id: string };
         Returns: Record<string, unknown>;

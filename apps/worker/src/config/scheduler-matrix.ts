@@ -1,5 +1,7 @@
 import { QUEUE_NAMES, type QueueName } from '@indian-job-portal/validation';
 
+export const INSTITUTION_EVIDENCE_CLEANUP_JOB = 'institution-evidence-cleanup';
+
 export interface CanonicalScheduleSpec {
   id: string;
   queueName: QueueName;
@@ -35,6 +37,12 @@ export const CANONICAL_SCHEDULERS: readonly CanonicalScheduleSpec[] = [
     queueName: QUEUE_NAMES.DISPATCH_OUTBOX,
     everyMs: 60_000,
     data: { batchLimit: 20 },
+  },
+  {
+    id: INSTITUTION_EVIDENCE_CLEANUP_JOB,
+    queueName: QUEUE_NAMES.DISPATCH_OUTBOX,
+    everyMs: 15 * 60_000,
+    data: {},
   },
   {
     id: 'broadcast-watchdog',

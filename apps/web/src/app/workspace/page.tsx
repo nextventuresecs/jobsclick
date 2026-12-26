@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useLocale } from 'next-intl';
 import { useAppContext } from '@/context/AppContext';
 import { SeekerWorkspace } from '../../components/workspaces/SeekerWorkspace';
 import { EmployerWorkspace } from '../../components/workspaces/EmployerWorkspace';
@@ -37,14 +38,15 @@ function WorkspaceSkeleton() {
 
 export default function WorkspacePage() {
   const router = useRouter();
+  const locale = useLocale();
   const { user, isAuthenticated, isLoadingSession, openAuthModal } = useAppContext();
 
   useEffect(() => {
     if (!isLoadingSession && !isAuthenticated) {
       openAuthModal('job_seeker');
-      router.replace('/');
+      router.replace(locale === 'hi' ? '/hi' : '/');
     }
-  }, [isLoadingSession, isAuthenticated, openAuthModal, router]);
+  }, [isLoadingSession, isAuthenticated, locale, openAuthModal, router]);
 
   if (isLoadingSession || !isAuthenticated || !user) {
     return <WorkspaceSkeleton />;

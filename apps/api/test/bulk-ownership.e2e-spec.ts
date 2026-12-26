@@ -67,6 +67,41 @@ describe('BULK-01–03 Tenant Isolation & Single BullMQ Queue', () => {
     waveId = res.json().id;
   });
 
+  it('routes legacy invite repairs through distinct owner and Operations roles without enqueueing', async () => {
+    const caseId = randomUUID();
+    const rosterRecordId = randomUUID();
+    const studentId = randomUUID();
+    const phone = '9881784512';
+    const submit = '/bulk/invites/legacy-repairs';
+    const review = '/admin/bulk/invites/legacy-repairs/review';
+    const payload = { batchId, rosterRecordId, studentId, phone: `+91 ${phone}` };
+    const decision = { caseId, action: 'approve', confirmedPhone: phone };
+    const service = app.get(BulkService);
+    const submitRepair = vi.spyOn(service, 'submitLegacyInviteRepair').mockResolvedValue({ caseId });
+    const reviewRepair = vi.spyOn(service, 'reviewLegacyInviteRepair').mockResolvedValue({ caseId, result: 'applied' });
+    try {
+      expect((await app.inject({ method: 'POST', url: submit, headers: admin, payload })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'POST', url: review, headers: owner, payload: decision })).statusCode).toBe(403);
+      expect(submitRepair).not.toHaveBeenCalled();
+      expect(reviewRepair).not.toHaveBeenCalled();
+
+      const submitted = await app.inject({ method: 'POST', url: submit, headers: owner, payload });
+      expect(submitted.statusCode).toBe(201);
+      expect(submitted.json()).toEqual({ caseId });
+      expect(submitRepair).toHaveBeenCalledTimes(1);
+      expect(submitRepair).toHaveBeenCalledWith(owner['x-user-id'], { ...payload, phone });
+
+      const approved = await app.inject({ method: 'POST', url: review, headers: admin, payload: decision });
+      expect(approved.statusCode).toBe(201);
+      expect(approved.json()).toEqual({ caseId, result: 'applied' });
+      expect(reviewRepair).toHaveBeenCalledTimes(1);
+      expect(reviewRepair).toHaveBeenCalledWith(admin['x-user-id'], decision);
+    } finally {
+      submitRepair.mockRestore();
+      reviewRepair.mockRestore();
+    }
+  });
+
   it('denies cross-owner wave changes and allows the owner', async () => {
     for (const action of ['pause', 'resume', 'cancel']) {
       expect((await app.inject({
@@ -84,6 +119,24 @@ describe('BULK-01–03 Tenant Isolation & Single BullMQ Queue', () => {
     })).statusCode).toBe(200);
   });
 
+  it('previews email-only student waves with zero SMS cost and retains batch ownership checks', async () => {
+    const imported = await app.inject({
+      method: 'POST', url: '/bulk/batches', headers: owner,
+      payload: { source: 'College A', entityType: 'student', csvContent: 'email,phone\nemailonly@example.test,' },
+    });
+    expect(imported.statusCode).toBe(201);
+    const payload = { batchId: imported.json().id, waveSize: 1, channel: 'email' };
+    const denied = await app.inject({ method: 'POST', url: '/bulk/invites/preview', headers: other, payload });
+    expect(denied.statusCode).toBe(404);
+    const preview = await app.inject({ method: 'POST', url: '/bulk/invites/preview', headers: owner, payload });
+    expect(preview.statusCode).toBe(201);
+    expect(preview.json()).toMatchObject({ channel: 'email', waveSize: 1, totalCostInr: 0 });
+    expect((await app.inject({ method: 'POST', url: '/bulk/invites/schedule', headers: other, payload })).statusCode).toBe(404);
+    const scheduled = await app.inject({ method: 'POST', url: '/bulk/invites/schedule', headers: owner, payload });
+    expect(scheduled.statusCode).toBe(201);
+    expect(scheduled.json()).toMatchObject({ channel: 'email', waveSize: 1, totalCostInr: 0, status: 'dispatched' });
+  });
+
   it('denies employer import for institutions and restricts msme_admin to employers', async () => {
     const payload = { source: 'Untrusted', entityType: 'employer', csvContent: 'email,phone\na@test.in,9876543210' };
     for (const headers of [owner, { 'x-user-id': 'employer-a', 'x-user-role': 'employer' }]) {
@@ -97,7 +150,20 @@ describe('BULK-01–03 Tenant Isolation & Single BullMQ Queue', () => {
       url: '/bulk/invites/preview',
       headers: msme,
       payload: { batchId: res.json().id, waveSize: 1 },
-    })).statusCode).toBe(403);
+    })).statusCode).toBe(201);
+    const scheduled = await app.inject({
+      method: 'POST',
+      url: '/bulk/invites/schedule',
+      headers: msme,
+      payload: { batchId: res.json().id, waveSize: 1 },
+    });
+    expect(scheduled.statusCode).toBe(201);
+    expect((await app.inject({
+      method: 'PUT',
+      url: '/bulk/invites/waves/' + scheduled.json().id,
+      headers: msme,
+      payload: { action: 'pause' },
+    })).statusCode).toBe(200);
   });
 
   it('checks persisted ownership before storage access, including ownerless legacy batches', async () => {
