@@ -128,7 +128,11 @@
     "creative_servicesExamples": "यूआई/यूएक्स डिज़ाइनर, मोशन डिज़ाइनर, वीडियो एडिटर, कॉपीराइटर",
     "healthcare_services": "स्वास्थ्य सेवा और सेवाएं",
     "healthcare_servicesDesc": "अस्पताल प्रशासन, नर्सिंग सहायता, प्रयोगशाला तकनीशियन, फार्मा बिक्री और सामुदायिक स्वास्थ्य सेवाएं।",
-    "healthcare_servicesExamples": "लैब तकनीशियन, मेडिकल प्रतिनिधि, केयर कोऑर्डिनेटर, फार्मा"
+    "healthcare_servicesExamples": "लैब तकनीशियन, मेडिकल प्रतिनिधि, केयर कोऑर्डिनेटर, फार्मा",
+    "blue": "ब्लू कॉलर",
+    "white": "व्हाइट कॉलर",
+    "grey": "ग्रे कॉलर",
+    "open": "सभी के लिए खुला"
   },
   "HomePage": {
     "seoTitle": "जॉब्सक्लिक | भारत भर में नौकरियां खोजें",
@@ -472,6 +476,12 @@
     "verificationStep": "चरण {step, number} / 2",
     "securityVerificationRequired": "कोड का अनुरोध करने से पहले सुरक्षा जाँच पूरी करें।",
     "securityVerificationUnavailable": "सुरक्षा जाँच अभी उपलब्ध नहीं है।",
+    "securityCheckLoading": "सुरक्षा जाँच लोड हो रही है…",
+    "securityCheckFailed": "सुरक्षा जाँच लोड नहीं हो सकी। अपना इंटरनेट कनेक्शन जाँचें और पुनः प्रयास करें।",
+    "securityCheckTimeout": "धीमे कनेक्शन के कारण सुरक्षा जाँच का समय समाप्त हो गया।",
+    "securityCheckExpired": "सुरक्षा जाँच की समय-सीमा समाप्त हो गई। कृपया पुनः प्रयास करें।",
+    "securityCheckRetry": "पुनः प्रयास करें",
+    "modalLoading": "लोड हो रहा है…",
     "sendOtp": "ओटीपी भेजें",
     "verifyOtp": "ओटीपी सत्यापित करें",
     "mobileNumber": "मोबाइल नंबर",
@@ -590,7 +600,7 @@
     "statCryptoLock": "क्रिप्टोग्राफिक सुरक्षा लॉक",
     "headingDistrictClusters": "स्थान के अनुसार सक्रिय नौकरियां",
     "districtClusterActiveJobs": "{count} सक्रिय नौकरियां",
-    "districtClustersEmpty": "अभी कोई सक्रिय नौकरी स्थान उपलब्ध नहीं है।",
+    "districtClustersEmpty": "अभी तक किसी स्थान की सक्रिय नौकरियां उपलब्ध नहीं हैं।",
     "jobsModerationTitle": "नौकरी समीक्षा और सत्यापन",
     "jobsModerationDesc": "राष्ट्रीय न्यूनतम मजदूरी और डीपीडीपी अनुपालन के लिए सार्वजनिक नौकरियों की जांच करें।",
     "badgeCompliant": "अनुपालन",
@@ -599,9 +609,22 @@
     "msmeDirectoryDesc": "सरकारी उद्यम पंजीकरण प्रमाण पत्र वाले सत्यापित उद्यम।",
     "noBusinessesFound": "पोर्टल पर अभी तक कोई सत्यापित व्यवसाय पंजीकृत नहीं है।",
     "noJobsFound": "पोर्टल पर अभी तक कोई सक्रिय रिक्ति पंजीकृत नहीं है।",
+    "noAuditEvents": "कोई ऑडिट ट्रेल इवेंट नहीं मिला।",
     "badgeUdyamVerified": "उद्यम सत्यापित",
+    "badgeMsmePending": "एमएसएमई (सत्यापन लंबित)",
     "udyamLabel": "उद्यम:",
     "enterprise": "उद्यम",
+    "sizeMicro": "सूक्ष्म",
+    "sizeSmall": "लघु",
+    "sizeMedium": "मध्यम",
+    "sizeLarge": "बड़ा",
+    "ownershipProprietorship": "एकल स्वामित्व",
+    "ownershipPartnership": "साझेदारी",
+    "ownershipPrivateLimited": "प्राइवेट लिमिटेड",
+    "ownershipLlp": "एलएलपी",
+    "ownershipPublicLimited": "पब्लिक लिमिटेड",
+    "ownershipCooperative": "सहकारी संस्था",
+    "ownershipTrust": "ट्रस्ट",
     "auditTrailTitle": "अपरिवर्तनीय ऑडिट ट्रेल",
     "auditBadge": "केवल-जोड़ें और गैर-संपादन योग्य",
     "auditTrailDesc": "व्यवस्थापक लॉगिन, सीएसवी आयात, उद्यम सत्यापन और अनुमति अपडेट स्थायी रूप से दर्ज किए जाते हैं।",
@@ -1673,7 +1696,9 @@
     "confirmButton": "स्वीकृत करें एवं भेजें",
     "cancelButton": "रद्द करें",
     "dispatchSuccess": "प्रसारण अभियान सफलतापूर्वक कतारबद्ध किया गया।",
-    "dispatchError": "प्रसारण अभियान प्रेषित करने में विफल।"
+    "dispatchError": "प्रसारण अभियान प्रेषित करने में विफल।",
+    "channelEmail": "ईमेल (अनुशंसित • ₹0)",
+    "channelSms": "एसएमएस (DLT आवश्यक)"
   },
   "DistrictReports": {
     "title": "ज़िला रोज़गार एवं एमएसएमई डैशबोर्ड",
@@ -1824,6 +1849,7 @@
     "publishingJob": "रिक्ति प्रकाशित हो रही है...",
     "filterStatusAll": "सभी",
     "filterStatusActive": "सक्रिय",
+    "filterStatusExpired": "समाप्त",
     "filterStatusClosed": "बंद",
     "markUnderReview": "समीक्षाधीन चिह्नित करें",
     "markSelected": "चयनित चिह्नित करें",
@@ -2177,5 +2203,13 @@
     "loadErrorTitle": "अभी कंपनियां लोड नहीं हो सकीं",
     "loadErrorDesc": "कंपनी निर्देशिका लोड करने में अस्थायी समस्या आई है। कृपया कुछ क्षण बाद पुनः प्रयास करें।",
     "retry": "पुनः प्रयास करें"
+  },
+  "CompanyDetail": {
+    "verifiedMsmeEnterprise": "सत्यापित एमएसएमई उद्यम",
+    "msmePendingBadge": "एमएसएमई (सत्यापन लंबित)",
+    "registeredEmployer": "पंजीकृत नियोक्ता",
+    "verifiedShort": "सत्यापित",
+    "pendingVerification": "सत्यापन लंबित",
+    "notProvided": "उपलब्ध नहीं"
   }
 }

@@ -83,6 +83,7 @@ export interface PublicJobRecord {
   isFeatured: boolean;
   featuredUntil: string | null;
   isPromoted: boolean;
+  expiryDate?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -111,7 +112,7 @@ export interface ApplicationRecord {
   };
 }
 
-function mapJobRowToRecord(row: JobRow): JobRecord {
+export function mapJobRowToRecord(row: JobRow): JobRecord {
   const isPromoted = Boolean(
     row.is_featured &&
     row.featured_until &&
@@ -138,6 +139,7 @@ function mapJobRowToRecord(row: JobRow): JobRecord {
     isFeatured: row.is_featured ?? false,
     featuredUntil: row.featured_until ?? null,
     isPromoted,
+    expiryDate: row.expiry_date ?? undefined,
     isActive: row.is_active,
     source: row.source,
     createdAt: row.created_at,
@@ -174,6 +176,7 @@ export function mapJobRowToPublicRecord(
     isFeatured: row.is_featured ?? false,
     featuredUntil: row.featured_until ?? null,
     isPromoted,
+    expiryDate: row.expiry_date ?? null,
     isActive: row.is_active,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

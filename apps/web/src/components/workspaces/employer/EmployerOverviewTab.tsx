@@ -40,7 +40,7 @@ export function EmployerOverviewTab({
   const t = useTranslations('EmployerWorkspace');
   const tPolish = useTranslations('employerPolish');
 
-  const activeJobsCount = companyJobs.filter((j) => j.status !== 'closed').length;
+  const activeJobsCount = companyJobs.filter((j) => j.status === 'active').length;
   const pendingReviewCount = applicants.filter(
     (a) => a.status === 'applied' || a.status === 'under_review',
   ).length;
@@ -135,7 +135,7 @@ export function EmployerOverviewTab({
               <button
                 type="button"
                 onClick={onManageJobs}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-orange transition-colors hover:bg-brand-orange-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
+                className="inline-flex min-h-12 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-orange transition-colors hover:bg-brand-orange-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
               >
                 <span>{t('manageAll')}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

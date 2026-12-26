@@ -128,7 +128,11 @@
     "creative_servicesExamples": "UI/UX Designer, Motion Designer, Video Editor, Copywriter",
     "healthcare_services": "Healthcare & Services",
     "healthcare_servicesDesc": "Hospital administration, nursing support, laboratory technicians, pharma sales, and community health services.",
-    "healthcare_servicesExamples": "Lab Technician, Medical Representative, Care Coordinator, Pharma"
+    "healthcare_servicesExamples": "Lab Technician, Medical Representative, Care Coordinator, Pharma",
+    "blue": "Blue Collar",
+    "white": "White Collar",
+    "grey": "Grey Collar",
+    "open": "Open to All"
   },
   "HomePage": {
     "seoTitle": "JobsClick | Find jobs across India",
@@ -472,6 +476,12 @@
     "verificationStep": "Step {step, number} of 2",
     "securityVerificationRequired": "Complete the security check before requesting a code.",
     "securityVerificationUnavailable": "The security check is temporarily unavailable.",
+    "securityCheckLoading": "Loading security check…",
+    "securityCheckFailed": "Security check could not load. Check your connection and try again.",
+    "securityCheckTimeout": "Security check timed out on a slow connection.",
+    "securityCheckExpired": "Security check expired. Please try again.",
+    "securityCheckRetry": "Retry check",
+    "modalLoading": "Loading…",
     "sendOtp": "Send OTP",
     "verifyOtp": "Verify OTP",
     "mobileNumber": "Mobile Number",
@@ -599,9 +609,22 @@
     "msmeDirectoryDesc": "Verified enterprises with Government Udyam registration certificates.",
     "noBusinessesFound": "No verified businesses registered on the portal yet.",
     "noJobsFound": "No live vacancies registered on the portal yet.",
+    "noAuditEvents": "No audit trail events found.",
     "badgeUdyamVerified": "Udyam Verified",
+    "badgeMsmePending": "MSME (Pending Verification)",
     "udyamLabel": "Udyam:",
     "enterprise": "Enterprise",
+    "sizeMicro": "Micro",
+    "sizeSmall": "Small",
+    "sizeMedium": "Medium",
+    "sizeLarge": "Large",
+    "ownershipProprietorship": "Proprietorship",
+    "ownershipPartnership": "Partnership",
+    "ownershipPrivateLimited": "Private Limited",
+    "ownershipLlp": "LLP",
+    "ownershipPublicLimited": "Public Limited",
+    "ownershipCooperative": "Cooperative",
+    "ownershipTrust": "Trust",
     "auditTrailTitle": "Immutable Audit Trail",
     "auditBadge": "Append-Only & Non-Editable",
     "auditTrailDesc": "Admin logins, CSV imports, enterprise verifications, and permission updates are permanently recorded.",
@@ -1673,7 +1696,9 @@
     "confirmButton": "Authorize & Dispatch",
     "cancelButton": "Cancel",
     "dispatchSuccess": "Broadcast campaign queued for processing successfully.",
-    "dispatchError": "Failed to dispatch broadcast campaign."
+    "dispatchError": "Failed to dispatch broadcast campaign.",
+    "channelEmail": "Email (Recommended • ₹0)",
+    "channelSms": "SMS (DLT Required)"
   },
   "DistrictReports": {
     "title": "District Employment & MSME Dashboard",
@@ -1824,6 +1849,7 @@
     "publishingJob": "Publishing vacancy...",
     "filterStatusAll": "All",
     "filterStatusActive": "Active",
+    "filterStatusExpired": "Expired",
     "filterStatusClosed": "Closed",
     "markUnderReview": "Mark Under Review",
     "markSelected": "Mark Selected",
@@ -2177,5 +2203,13 @@
     "loadErrorTitle": "Unable to load companies right now",
     "loadErrorDesc": "We hit a temporary problem loading the company directory. Please try again in a moment.",
     "retry": "Try again"
+  },
+  "CompanyDetail": {
+    "verifiedMsmeEnterprise": "Verified MSME Enterprise",
+    "msmePendingBadge": "MSME (Verification Pending)",
+    "registeredEmployer": "Registered Employer",
+    "verifiedShort": "Verified",
+    "pendingVerification": "Pending Verification",
+    "notProvided": "Not Provided"
   }
 }

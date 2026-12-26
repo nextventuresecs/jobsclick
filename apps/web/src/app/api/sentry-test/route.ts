@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 /**
  * Dedicated test-only verification endpoint for Sentry observability
  * Automatically restricted from running in production environments.
- * Allowed in staging behind admin secret or platform_admin session.
+ * Allowed in staging behind admin secret or admin session.
  */
 export async function GET(request: Request) {
   // Disabled only in production (allowed in staging behind an existing auth/secret check)
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     );
   }
 
-  // In staging, restrict behind admin secret or platform_admin session so it is not publicly callable
+  // In staging, restrict behind admin secret or admin session so it is not publicly callable
   if (isStaging()) {
     const secretHeader =
       request.headers.get('x-sentry-test-secret') || request.headers.get('x-admin-secret');
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
       process.env['SENTRY_TEST_SECRET'] || process.env['ADMIN_DASHBOARD_SECRET'];
 
     const session = await getServerSession().catch(() => null);
-    const isAdmin = session?.role === 'platform_admin';
+    const isAdmin = session?.role === 'admin';
 
     const isSecretValid = Boolean(
       configuredSecret && secretHeader && secretHeader === configuredSecret,

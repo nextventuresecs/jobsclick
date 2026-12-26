@@ -32,7 +32,7 @@ interface InlineJobsFiltersProps {
 }
 
 const pillSelectClass =
-  'h-9 cursor-pointer appearance-none rounded-full border border-[#E8C8AB] bg-white/95 pl-3.5 pr-8 text-xs font-semibold text-[#5C3A21] shadow-xs transition-colors hover:border-[#D7A981] hover:bg-white focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20';
+  'min-h-12 h-12 cursor-pointer appearance-none rounded-full border border-[#E8C8AB] bg-white/95 pl-3.5 pr-8 text-xs font-semibold text-[#5C3A21] shadow-xs transition-colors hover:border-[#D7A981] hover:bg-white focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20';
 
 export function InlineJobsFilters({
   jobsPath,
@@ -68,7 +68,7 @@ export function InlineJobsFilters({
             e.preventDefault();
             setOpen(true);
           }}
-          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[#E8C8AB] bg-white/90 px-3.5 text-xs font-semibold text-[#5C3A21] shadow-xs transition-colors hover:bg-white focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
+          className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[#E8C8AB] bg-white/90 px-3.5 text-xs font-semibold text-[#5C3A21] shadow-xs transition-colors hover:bg-white focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
         >
           <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 text-[#C2410C]" />
           <span>{filterLabel}</span>
@@ -83,7 +83,7 @@ export function InlineJobsFilters({
         <button
           key="filters-apply"
           type="submit"
-          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#C2410C] px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#9A3412] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/30 focus:ring-offset-1"
+          className="inline-flex min-h-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#C2410C] px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#9A3412] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/30 focus:ring-offset-1"
         >
           {applyFiltersLabel}
         </button>
@@ -165,7 +165,7 @@ export function InlineJobsFilters({
         {hasActiveFilters && (
           <Link
             href={jobsPath}
-            className="inline-flex min-h-9 shrink-0 items-center px-2 text-xs font-semibold text-[#5C3A21] transition-colors hover:text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/25 rounded-full"
+            className="inline-flex min-h-12 shrink-0 items-center px-2 text-xs font-semibold text-[#5C3A21] transition-colors hover:text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/25 rounded-full"
           >
             {resetFiltersLabel}
           </Link>
@@ -181,7 +181,7 @@ export function InlineJobsFilters({
             e.preventDefault();
             setOpen(false);
           }}
-          className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#5C3A21] transition-colors hover:bg-white/80 hover:text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/25"
+          className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#5C3A21] transition-colors hover:bg-white/80 hover:text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/25"
         >
           <X aria-hidden="true" className="h-4 w-4" />
         </button>

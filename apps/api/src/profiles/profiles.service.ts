@@ -121,6 +121,8 @@ export interface BusinessPublicRecord {
   state?: string;
   logoUrl?: string;
   website?: string;
+  isMsme: boolean;
+  verified: boolean;
 }
 
 export interface InstitutionProfileRecord extends InstitutionProfileInput {
@@ -706,6 +708,9 @@ export class ProfilesService {
         state: profile.state || undefined,
         logoUrl: profile.logo_url || undefined,
         website: profile.website || undefined,
+        isMsme: Boolean(profile.is_msme),
+        // No Udyam registry verification column exists yet; never infer verified from is_msme alone.
+        verified: false,
       };
     };
 

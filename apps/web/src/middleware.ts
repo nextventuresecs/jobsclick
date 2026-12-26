@@ -19,6 +19,50 @@ function configuredOrigin(value: string | undefined): string | undefined {
   return undefined;
 }
 
+const LOOPBACK_HOST_PATTERN = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/i;
+
+export function buildSafeRedirectUrl(
+  req: NextRequest,
+  targetPath: string,
+  search = '',
+): URL {
+  const normalizedPath = `/${targetPath.replace(/^\/+/, '')}`;
+  const safeSearch = search && search.startsWith('?') ? search : '';
+
+  const fallbackOrigin = req.nextUrl.origin;
+  const configuredOrigins = [
+    configuredOrigin(process.env['NEXT_PUBLIC_APP_URL']),
+    configuredOrigin(process.env['WEB_URL']),
+    configuredOrigin(process.env['APP_URL']),
+  ].filter((v): v is string => Boolean(v));
+
+  let origin = fallbackOrigin;
+  const rawHost = req.headers.get('host')?.trim();
+  const rawForwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const candidateHost = rawForwardedHost || rawHost;
+  const rawProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const proto = rawProto === 'https' ? 'https' : rawProto === 'http' ? 'http' : req.nextUrl.protocol === 'https:' ? 'https' : 'http';
+
+  if (candidateHost) {
+    if (!isStrictEnv() && LOOPBACK_HOST_PATTERN.test(candidateHost)) {
+      origin = `${proto}://${candidateHost}`;
+    } else if (configuredOrigins.includes(`${proto}://${candidateHost}`)) {
+      origin = `${proto}://${candidateHost}`;
+    } else if (configuredOrigins.length > 0 && configuredOrigins[0]) {
+      origin = configuredOrigins[0];
+    }
+  } else if (configuredOrigins.length > 0 && configuredOrigins[0]) {
+    origin = configuredOrigins[0];
+  }
+
+  const url = new URL(normalizedPath, origin);
+  if (url.origin !== origin) {
+    throw new Error('Redirect origin mismatch');
+  }
+  url.search = safeSearch;
+  return url;
+}
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const siteUrl = process.env['NEXT_PUBLIC_APP_URL'] || 'https://jobsclick.live';
@@ -96,9 +140,8 @@ export function middleware(req: NextRequest) {
     && req.nextUrl.searchParams.get('signIn') === 'institution';
   if (isProtected && !hasValidFormat && !isInstitutionSignIn) {
     const redirectBase = pathname === '/hi' || pathname.startsWith('/hi/') ? '/hi' : '/';
-    const loginRedirectUrl = new URL(redirectBase, req.url);
-    loginRedirectUrl.searchParams.set('authRequired', '1');
-    return applySecurityHeaders(NextResponse.redirect(loginRedirectUrl));
+    const loginRedirectUrl = buildSafeRedirectUrl(req, redirectBase, '?authRequired=1');
+    return applySecurityHeaders(NextResponse.redirect(loginRedirectUrl, 307));
   }
 
   // Bypass multilingual header generation for internal API and Next.js asset routes
@@ -150,10 +193,9 @@ export function middleware(req: NextRequest) {
   // 4. /en or /en/... canonicalization redirect to non-prefixed English URLs
   const enMatch = pathname.match(/^\/en(?:\/(.*))?$/);
   if (enMatch) {
-    const rawSubPath = (enMatch[1] || '').replace(/\/+$/, '');
+    const rawSubPath = (enMatch[1] || '').replace(/^\/+/, '').replace(/\/+$/, '');
     const cleanPath = rawSubPath ? `/${rawSubPath}` : '/';
-    const redirectUrl = new URL(cleanPath, req.url);
-    redirectUrl.search = req.nextUrl.search;
+    const redirectUrl = buildSafeRedirectUrl(req, cleanPath, req.nextUrl.search);
     const response = NextResponse.redirect(redirectUrl, 308);
     response.cookies.set('NEXT_LOCALE', 'en', { path: '/', maxAge: 31536000, sameSite: 'lax' });
     return applySecurityHeaders(response);

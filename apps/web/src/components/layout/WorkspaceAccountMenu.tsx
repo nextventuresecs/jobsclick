@@ -33,8 +33,23 @@ export function WorkspaceAccountMenu({ avatar, roleLabel, onProfile, profileHref
       }
     }
 
+    function dismissOnEscape(event: KeyboardEvent) {
+      const menu = disclosure.current;
+      if (!menu?.open || event.key !== 'Escape') return;
+      event.preventDefault();
+      const active = document.activeElement;
+      const shouldRestoreFocus =
+        active !== null && (menu.contains(active) || active === document.body);
+      menu.open = false;
+      if (shouldRestoreFocus) trigger.current?.focus();
+    }
+
     document.addEventListener('pointerdown', dismissOutsidePointer, true);
-    return () => document.removeEventListener('pointerdown', dismissOutsidePointer, true);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutsidePointer, true);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
   }, []);
 
   const close = () => {
@@ -49,12 +64,6 @@ export function WorkspaceAccountMenu({ avatar, roleLabel, onProfile, profileHref
         // Safari may leave focus unset when an action inside the menu is clicked.
         const next = event.relatedTarget;
         if (next && !event.currentTarget.contains(next)) close();
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !event.currentTarget.open) return;
-        event.stopPropagation();
-        close();
-        trigger.current?.focus();
       }}
     >
       <summary

@@ -7,6 +7,7 @@ import {
   fetchJobApplications,
 } from './employerApi';
 import { isCompanyOnboardingComplete } from './employerOnboarding';
+import { deriveEmployerJobStatus } from './employerJobStatus';
 
 function getIsoDate(dateStr?: string): string {
   if (dateStr) {
@@ -158,6 +159,7 @@ export function loadEmployerWorkspaceData({
       description?: string;
       createdAt?: string;
       isActive?: boolean;
+      expiryDate?: string | null;
       isPromoted?: boolean;
       featuredUntil?: string;
     }>;
@@ -184,8 +186,8 @@ export function loadEmployerWorkspaceData({
         description: j.description || '',
         requirements: [],
         postedDate: getIsoDate(j.createdAt),
-        expiryDate: '',
-        status: j.isActive === false ? 'closed' : 'active',
+        expiryDate: j.expiryDate ? getIsoDate(j.expiryDate) : '',
+        status: deriveEmployerJobStatus(j.isActive, j.expiryDate),
         applicantCount: 0,
         isUrgent: false,
         isPromoted: j.isPromoted,

@@ -9,7 +9,7 @@ import { isStrictEnv, isTestEnv } from '@/lib/client-env';
 import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
 import { buildVerifyPayload, getOtpVerifyError } from '@/lib/otp-verify';
 import { getOtpSendCooldown } from '@/lib/otp-send';
-import { Turnstile } from '@marsidev/react-turnstile';
+import { TurnstileSlot } from './TurnstileSlot';
 import {
   AlertCircle,
   ArrowLeft,
@@ -789,35 +789,15 @@ export function AuthModal({ adminSignIn = false }: { readonly adminSignIn?: bool
               key={turnstileGeneration}
               className="my-3 flex min-h-[72px] flex-col items-center justify-center rounded-xl border border-gray-light/80 bg-gray-surface/50 px-2 py-2"
             >
-              {isStrictEnv() && !siteKey ? (
-                <div
-                  role="alert"
-                  className="w-full rounded-lg border border-red-200 bg-red-50 p-2.5 text-center text-xs font-medium text-red-700"
-                >
-                  {t('securityVerificationUnavailable')}
-                </div>
-              ) : siteKey ? (
-                <Turnstile
-                  siteKey={siteKey}
-                  onSuccess={(token) => setTurnstileToken(token)}
-                  onError={() => resetTurnstile()}
-                  onExpire={() => resetTurnstile()}
-                  options={{
-                    action: turnstileAction,
-                    theme: 'light',
-                    size: compactChallenge ? 'compact' : 'flexible',
-                  }}
-                />
-              ) : isTestEnv() ? (
-                <div data-testid="turnstile-test-placeholder" />
-              ) : (
-                <div
-                  role="alert"
-                  className="w-full rounded-lg border border-red-200 bg-red-50 p-2.5 text-center text-xs font-medium text-red-700"
-                >
-                  {t('securityVerificationUnavailable')}
-                </div>
-              )}
+              <TurnstileSlot
+                siteKey={isStrictEnv() && !siteKey ? undefined : siteKey}
+                action={turnstileAction}
+                generation={turnstileGeneration}
+                compact={compactChallenge}
+                allowTestPlaceholder={!isStrictEnv() && isTestEnv()}
+                onToken={setTurnstileToken}
+                onRetry={resetTurnstile}
+              />
             </div>
 
             <button
@@ -869,28 +849,15 @@ export function AuthModal({ adminSignIn = false }: { readonly adminSignIn?: bool
               key={`resend-${turnstileGeneration}`}
               className="my-2 flex min-h-[72px] flex-col items-center justify-center rounded-xl border border-gray-light/80 bg-gray-surface/50 px-2 py-2"
             >
-              {isStrictEnv() && !siteKey ? (
-                <div
-                  role="alert"
-                  className="w-full rounded-lg border border-red-200 bg-red-50 p-2.5 text-center text-xs font-medium text-red-700"
-                >
-                  {t('securityVerificationUnavailable')}
-                </div>
-              ) : siteKey ? (
-                <Turnstile
-                  siteKey={siteKey}
-                  onSuccess={(token) => setTurnstileToken(token)}
-                  onError={() => resetTurnstile()}
-                  onExpire={() => resetTurnstile()}
-                  options={{
-                    action: turnstileAction,
-                    theme: 'light',
-                    size: compactChallenge ? 'compact' : 'flexible',
-                  }}
-                />
-              ) : isTestEnv() ? (
-                <div data-testid="turnstile-test-placeholder" />
-              ) : null}
+              <TurnstileSlot
+                siteKey={isStrictEnv() && !siteKey ? undefined : siteKey}
+                action={turnstileAction}
+                generation={turnstileGeneration}
+                compact={compactChallenge}
+                allowTestPlaceholder={!isStrictEnv() && isTestEnv()}
+                onToken={setTurnstileToken}
+                onRetry={resetTurnstile}
+              />
             </div>
 
             <div className="flex items-center justify-between text-xs font-medium">

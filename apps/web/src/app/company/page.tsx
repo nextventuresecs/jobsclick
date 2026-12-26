@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
 import type { CompanyItem } from '../../data/sampleCompanies';
+import { formatLocationPair } from '../../lib/format-location';
 import { Button } from '@indian-job-portal/ui';
 import {
   MapPin,
@@ -23,13 +24,6 @@ function formatOwnershipLabel(value: string): string {
     .join(' ');
 }
 
-function formatLocationPair(city: string, district: string): string {
-  const parts = [city, district]
-    .map((v) => v.trim())
-    .filter((v) => v.length > 0 && v.toLowerCase() !== 'national');
-  return [...new Set(parts)].join(', ');
-}
-
 interface CompanyPageProps {
   readonly searchParams?: Promise<{
     readonly query?: string;
@@ -46,6 +40,11 @@ export default async function CompaniesDirectoryPage({ searchParams }: CompanyPa
   const prefix = locale === 'hi' ? '/hi' : '';
   const query = resolvedSearchParams?.query?.trim() || '';
   const sector = resolvedSearchParams?.sector?.trim() || '';
+  const retryParams = new URLSearchParams();
+  if (query) retryParams.set('query', query);
+  if (sector) retryParams.set('sector', sector);
+  const retryQuery = retryParams.toString();
+  const retryHref = retryQuery ? `${prefix}/company?${retryQuery}` : `${prefix}/company`;
   const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
 
   let companies: CompanyItem[] = [];
@@ -101,7 +100,7 @@ interface RawBusinessRecord {
               b.servicesBrief ||
               'Registered MSME employer.',
             udyamNumber: b.udyamNumber || '',
-            verified: Boolean(b.verified ?? b.isMsme),
+            verified: Boolean(b.verified),
             activeJobsCount: b.activeJobsCount || 0,
           }));
       }
@@ -228,7 +227,7 @@ interface RawBusinessRecord {
             </p>
             <div className="mt-5 flex justify-center">
               <Link
-                href={`${prefix}/company`}
+                href={retryHref}
                 className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-red-200 bg-white px-5 text-sm font-semibold text-red-700 shadow-xs hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
               >
                 <RotateCcw aria-hidden="true" className="h-4 w-4" />

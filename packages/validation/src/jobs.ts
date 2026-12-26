@@ -118,9 +118,11 @@ export type UpdateJobInput = z.infer<typeof updateJobSchema>;
 export type JobFilterInput = z.infer<typeof jobFilterSchema>;
 export type UpdateApplicationStatusInput = z.infer<typeof updateApplicationStatusSchema>;
 
-export const promoteJobSchema = z.object({
-  durationDays: z.union([z.literal(7), z.literal(14), z.literal(30)]),
-});
+export const promoteJobSchema = z
+  .object({
+    durationDays: z.union([z.literal(7), z.literal(14), z.literal(30)]),
+  })
+  .strict();
 export type PromoteJobInput = z.infer<typeof promoteJobSchema>;
 
 export const createJobAlertSchema = z.object({
