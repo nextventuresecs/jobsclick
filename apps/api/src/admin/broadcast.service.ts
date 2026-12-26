@@ -116,6 +116,7 @@ export class BroadcastService {
    */
   async calculateCostPreview(dto: CostPreviewRequest): Promise<CostPreviewResponse> {
     const { filters, templateId, variables } = dto;
+    const channel = dto.channel ?? 'sms';
 
     // 1. Resolve targeted enterprises
     const matchingProfiles = await this.profileRepo.findBusinessProfilesByFilters({
@@ -127,6 +128,24 @@ export class BroadcastService {
     const recipientCount = matchingProfiles.length;
     const enterpriseIds = matchingProfiles.map((p) => p.id);
     const audienceDigest = this.generateAudienceDigest(enterpriseIds);
+
+    // Email-first channel: no DLT template validation or SMS segment fee
+    if (channel === 'email') {
+      const resolvedText =
+        variables['message']?.trim() ||
+        'Important advisory from JobsClick for registered MSMEs.';
+      return {
+        recipientCount,
+        encoding: 'GSM-7',
+        segmentCount: 1,
+        graphemeCount: Array.from(resolvedText).length,
+        costPerSmsPaise: 0,
+        totalCostPaise: 0,
+        totalCostInr: 0,
+        previewText: resolvedText,
+        audienceDigest,
+      };
+    }
 
     // 2. Validate template variable boundaries
     const matchedTemplate = DLT_BROADCAST_TEMPLATES[templateId] || (this.isTestMode ? TEST_BROADCAST_TEMPLATES[templateId] : undefined);
@@ -193,8 +212,13 @@ export class BroadcastService {
       throw new ForbiddenException('Forbidden: Insufficient permissions for MSME Department broadcast');
     }
 
-    // Broadcast SMS sends must return 503 until real DLT templates exist (DLT placeholder removed)
-    if (!this.isTestMode || dto.templateId === 'UNAPPROVED' || dto.templateId === 'NO_TEMPLATE') {
+    const channel = dto.channel ?? 'sms';
+
+    // Broadcast SMS sends must return 503 until real DLT templates exist (email channel requires no DLT)
+    if (
+      channel === 'sms' &&
+      (!this.isTestMode || dto.templateId === 'UNAPPROVED' || dto.templateId === 'NO_TEMPLATE')
+    ) {
       throw new ServiceUnavailableException('no approved DLT template');
     }
 
@@ -230,6 +254,8 @@ export class BroadcastService {
 
       const costPreview = await this.calculateCostPreview({
         filters: dto.filters,
+        channel,
+        subject: dto.subject,
         templateId: dto.templateId,
         variables: dto.variables,
       });
@@ -285,16 +311,31 @@ export class BroadcastService {
 
       // 7. Batch recipients into chunks of 500 for async BullMQ queue fan-out
       const CHUNK_SIZE = 500;
-      const recipientList: Array<{ businessProfileId: string; phone: string; idempotencyKey: string }> = [];
+      const recipientList: Array<{ businessProfileId: string; phone: string; email?: string; idempotencyKey: string }> = [];
       for (const biz of targetBusinesses) {
         let phone: string | null = null;
+        let email: string | null = null;
         if (biz.user_id) {
           const user = await this.userRepo.findById(biz.user_id);
           if (user?.phone && user.phone.trim().length >= 10) {
             phone = user.phone.trim();
           }
+          if (user?.email && user.email.includes('@')) {
+            email = user.email.trim();
+          }
         }
-        if (phone) {
+        if (channel === 'email') {
+          if (email) {
+            recipientList.push({
+              businessProfileId: biz.id,
+              phone: phone || '',
+              email,
+              idempotencyKey: `broadcast_${campaignId}_${biz.id}`,
+            });
+          } else {
+            this.logger.warn(`Skipping email broadcast recipient biz:${biz.id}: missing valid email`);
+          }
+        } else if (phone) {
           recipientList.push({
             businessProfileId: biz.id,
             phone,
@@ -314,6 +355,8 @@ export class BroadcastService {
           campaignId,
           batchIndex: i,
           totalBatches,
+          channel,
+          subject: dto.subject,
           recipients: chunk,
           templateId: dto.templateId,
           variables: dto.variables,

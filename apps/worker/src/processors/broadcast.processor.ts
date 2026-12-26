@@ -3,10 +3,12 @@ import { Job } from 'bullmq';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import IORedis from 'ioredis';
 import { isStaging, isStrictEnv, isTestEnv, resolveRedisConfig, formatRedisStartupLog } from '@indian-job-portal/validation';
+import { WorkerEmailService } from '../email/email.service.js';
 
 export interface BroadcastRecipient {
   businessProfileId: string;
   phone: string;
+  email?: string;
   idempotencyKey: string;
 }
 
@@ -15,6 +17,8 @@ export interface BroadcastBatchJobData {
   campaignId: string;
   batchIndex: number;
   totalBatches: number;
+  channel?: 'email' | 'sms';
+  subject?: string;
   recipients: BroadcastRecipient[];
   templateId: string;
   variables: Record<string, string>;
@@ -42,6 +46,7 @@ export class BroadcastProcessor {
   private supabase: SupabaseClient | null = null;
   private redis: IORedis | null = null;
   private processedIdempotencyKeys: Set<string>;
+  private readonly emailService = new WorkerEmailService();
 
   public static resetState(): void {
     BroadcastProcessor.globalProcessedKeys.clear();
@@ -98,8 +103,17 @@ export class BroadcastProcessor {
     return key.replace(/[^a-zA-Z0-9_-]/g, '');
   }
 
+  private maskEmail(email: string): string {
+    const [local, domain] = email.split('@');
+    if (!local || !domain) return '***@***';
+    const visible = local.length > 2 ? `${local[0]}***${local.slice(-1)}` : `${local[0]}***`;
+    return `${visible}@${domain}`;
+  }
+
   async process(job: Job<BroadcastBatchJobData>): Promise<BroadcastBatchJobResult> {
     const { campaignId, batchIndex, recipients, templateId, variables, shouldSimulateFailure } = job.data;
+    const channel = job.data.channel ?? 'sms';
+    const emailSubject = job.data.subject?.trim() || 'Important Notice from JobsClick';
 
     // Retry test simulation: fail until attempt 3 if requested
     if (shouldSimulateFailure && job.attemptsMade < 2) {
@@ -138,7 +152,8 @@ export class BroadcastProcessor {
 
     for (let i = 0; i < recipients.length; i++) {
       const recipient = recipients[i]!;
-      const { businessProfileId, phone, idempotencyKey } = recipient;
+      const { businessProfileId, phone, email, idempotencyKey } = recipient;
+      const isEmail = channel === 'email';
 
       // Renew job lock / heartbeat on BullMQ every 25 items for large batches
       if (i > 0 && i % 25 === 0 && job && typeof job.updateProgress === 'function') {
@@ -157,8 +172,8 @@ export class BroadcastProcessor {
       }
 
       // 2. Staging safety allowlist gate (checked before acquiring Redis lease)
-      const maskedPhone = this.maskPhone(phone);
-      if (isStaging()) {
+      const maskedPhone = isEmail ? this.maskEmail(email || '') : this.maskPhone(phone);
+      if (isStaging() && !isEmail) {
         const cleanPhone = phone.replace(/\D/g, '').slice(-10);
         const allowlistRaw = process.env['STAGING_SMS_ALLOWLIST'] || '';
         const allowlist = allowlistRaw
@@ -224,10 +239,38 @@ export class BroadcastProcessor {
         }
       }
 
-      // 5. Provider Dispatch (MSG91 or Mock)
+      // 5. Provider Dispatch (Resend email-first OR MSG91 SMS)
       let gatewayMsgId: string = '';
       try {
-        if (!isStrictEnv() && isTestEnv()) {
+        if (isEmail) {
+          if (!email) {
+            throw new Error('Recipient email missing for email broadcast');
+          }
+          const bodyText = variables['message']?.trim() || '';
+          const escapedText = bodyText
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\n/g, '<br/>');
+          const result = await this.emailService.sendEmail({
+            to: email,
+            subject: emailSubject,
+            text: bodyText,
+            html: `<div style="font-family:sans-serif;line-height:1.5;color:#111827;"><p>${escapedText}</p><hr/><p style="font-size:12px;color:#6b7280;">Sent via JobsClick (jobsclick.live). Sign in with your email and verify your phone with OTP when ready.</p></div>`,
+            idempotencyKey,
+          });
+          if (result.blocked_by_allowlist) {
+            skippedCount++;
+            if (acquiredRedisLock && this.redis) {
+              await this.redis.del(redisDedupeKey).catch(() => undefined);
+            }
+            continue;
+          }
+          if (!result.success || !result.messageId) {
+            throw new Error(result.error || 'Email broadcast delivery failed');
+          }
+          gatewayMsgId = result.messageId;
+        } else if (!isStrictEnv() && isTestEnv()) {
           gatewayMsgId = randomUUID();
         } else {
           const authKey = process.env['MSG91_AUTH_KEY'];

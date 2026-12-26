@@ -47,8 +47,15 @@ export function auditMigrationDirectories(): MigrationViolation[] {
         if (upper.startsWith('--') || upper.startsWith('/*')) return;
 
         // Rule 1: Check constraint added without NOT VALID
+        // Inspect the full statement (through terminating `;`) so multi-line CHECK (...) NOT VALID passes.
         if (upper.includes('ADD CONSTRAINT') && upper.includes('CHECK (')) {
-          if (!upper.includes('NOT VALID')) {
+          let statementUpper = upper;
+          for (let j = idx + 1; j < lines.length && !statementUpper.includes(';'); j++) {
+            const nextTrimmed = lines[j]?.toUpperCase().trim() ?? '';
+            if (nextTrimmed.startsWith('--') || nextTrimmed.startsWith('/*')) continue;
+            statementUpper += ' ' + nextTrimmed;
+          }
+          if (!statementUpper.includes('NOT VALID')) {
             violations.push({
               file: path.relative(process.cwd(), filePath),
               line: lineNum,
