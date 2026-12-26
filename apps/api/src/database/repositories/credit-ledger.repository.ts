@@ -1,4 +1,4 @@
-import { Injectable, Inject, BadRequestException, ForbiddenException, InternalServerErrorException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Inject, BadRequestException, ConflictException, ForbiddenException, InternalServerErrorException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, CreditLedgerRow } from '@indian-job-portal/database';
@@ -203,6 +203,13 @@ export class CreditLedgerRepository {
     );
 
     if (error) {
+      if (error.message.includes('CONTACT_ALREADY_UNLOCKED')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'CONTACT_ALREADY_UNLOCKED',
+          message: 'Candidate contact is already unlocked.',
+        });
+      }
       if (error.message.includes('INSUFFICIENT_CREDITS')) {
         throw new BadRequestException({
           statusCode: 400,
@@ -227,42 +234,254 @@ export class CreditLedgerRepository {
     };
   }
 
+  // Single atomic path for featuring a job: ownership check + dedup + debit + is_featured + audit log
+  async featureJobAtomically(params: {
+    employerId: string;
+    jobId: string;
+    durationDays: number;
+    cost: number;
+  }): Promise<{ success: boolean; cost: number; remainingBalance: number; featuredUntil: string }> {
+    const { data, error } = await (this.supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: { message: string } | null }>)(
+      'promote_job_with_ledger',
+      {
+        p_user_id: params.employerId,
+        p_job_id: params.jobId,
+        p_duration_days: params.durationDays,
+        p_cost: params.cost,
+      },
+    );
+
+    if (error) {
+      if (error.message.includes('JOB_ALREADY_FEATURED')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'JOB_ALREADY_FEATURED',
+          message: 'This job is already featured.',
+        });
+      }
+      if (error.message.includes('JOB_NOT_ACTIVE')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'JOB_NOT_ACTIVE',
+          message: 'Only active jobs can be promoted.',
+        });
+      }
+      if (error.message.includes('JOB_EXPIRED')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'JOB_EXPIRED',
+          message: 'Expired jobs cannot be promoted.',
+        });
+      }
+      if (error.message.includes('PROMOTION_EXCEEDS_EXPIRY')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'PROMOTION_EXCEEDS_EXPIRY',
+          message: 'Promotion duration exceeds the job expiry date.',
+        });
+      }
+      if (error.message.includes('PRICE_MISMATCH')) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'PRICE_MISMATCH',
+          message: 'Promotion price changed. Please refresh and try again.',
+        });
+      }
+      if (error.message.includes('ACTION_COST_NOT_CONFIGURED')) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'ACTION_COST_NOT_CONFIGURED',
+          message: 'Promotion cost is not configured.',
+        });
+      }
+      if (error.message.includes('INVALID_DURATION')) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INVALID_DURATION',
+          message: 'Promotion duration must be 7, 14, or 30 days.',
+        });
+      }
+      if (error.message.includes('FORBIDDEN_PROMOTION')) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'FORBIDDEN_PROMOTION',
+          message: 'You are not allowed to feature another employer job.',
+        });
+      }
+      if (error.message.includes('JOB_NOT_FOUND')) {
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'JOB_NOT_FOUND',
+          message: 'Job not found.',
+        });
+      }
+      if (error.message.includes('INSUFFICIENT_CREDITS')) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INSUFFICIENT_CREDITS',
+          message: 'Insufficient credits to feature this job.',
+        });
+      }
+      throw new BadRequestException(error.message);
+    }
+
+    const res = data as {
+      success: boolean;
+      cost: number;
+      remaining_balance: number;
+      featured_until: string;
+    };
+    return {
+      success: res.success,
+      cost: Number(res.cost),
+      remainingBalance: Number(res.remaining_balance),
+      featuredUntil: res.featured_until,
+    };
+  }
+
+  // Server-authoritative credit action cost lookup (WAL-04)
+  async getActionCost(action: string): Promise<number> {
+    const key = action.trim().toLowerCase();
+    const client = this.supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => {
+          eq: (col: string, val: string) => {
+            maybeSingle: () => Promise<{ data: { cost?: number } | null; error: { message: string } | null }>;
+          };
+        };
+      };
+    };
+    const { data, error } = await client
+      .from('credit_action_costs')
+      .select('cost')
+      .eq('action', key)
+      .maybeSingle();
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+
+    const dbCost = data?.cost;
+    if (typeof dbCost !== 'number' || !Number.isInteger(dbCost) || dbCost <= 0) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'ACTION_COST_NOT_CONFIGURED',
+        message: `Credit cost is not configured for action: ${key}`,
+      });
+    }
+
+    return dbCost;
+  }
+
+  async setActionCost(action: string, cost: number): Promise<void> {
+    const key = action.trim().toLowerCase();
+    const client = this.supabase as unknown as {
+      from: (table: string) => {
+        upsert: (
+          row: { action: string; cost: number },
+          opts?: { onConflict?: string },
+        ) => Promise<{ error: { message: string } | null }>;
+      };
+    };
+    const { error } = await client
+      .from('credit_action_costs')
+      .upsert({ action: key, cost }, { onConflict: 'action' });
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+  }
+
+  async getAllActionCosts(): Promise<Record<string, number>> {
+    const client = this.supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => Promise<{
+          data: Array<{ action: string; cost: number }> | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+    const { data, error } = await client
+      .from('credit_action_costs')
+      .select('action, cost');
+
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+
+    const result: Record<string, number> = {};
+    for (const row of data || []) {
+      result[row.action] = Number(row.cost);
+    }
+    return result;
+  }
+
   // Atomic Credit Deduction preventing TOCTOU Overdrafts (Hard Invariant #7)
+  // Executes inside a single Postgres transaction guarded by per-user pg_advisory_xact_lock.
   async atomicDeduct(
     userId: string,
     amountToDeduct: number,
     reason: string,
     actorId?: string,
-  ): Promise<{ success: boolean; remainingBalance: number; row: CreditLedgerRow }> {
+    idempotencyKey?: string,
+  ): Promise<{ success: boolean; remainingBalance: number; row: CreditLedgerRow; alreadyApplied?: boolean }> {
     if (amountToDeduct <= 0) {
       throw new BadRequestException('Deduction amount must be strictly positive');
     }
 
-    const { balance } = await this.calculateBalance(userId);
-    if (balance < amountToDeduct) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'INSUFFICIENT_CREDITS',
-        message: 'Insufficient credits. Please recharge your credit wallet to continue applying.',
-      });
+    const effectiveActor = actorId ?? userId;
+    const rpcArgs: Record<string, unknown> = {
+      p_user_id: userId,
+      p_amount: amountToDeduct,
+      p_reason: reason,
+      p_actor_id: effectiveActor,
+    };
+    if (idempotencyKey !== undefined) {
+      rpcArgs['p_idempotency_key'] = idempotencyKey;
     }
 
-    const now = new Date().toISOString();
+    const { data, error } = await (this.supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: { message: string } | null }>)(
+      'rpc_deduct_credits',
+      rpcArgs,
+    );
+
+    if (error) {
+      if (error.message.includes('INSUFFICIENT_CREDITS')) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INSUFFICIENT_CREDITS',
+          message: 'Insufficient credits. Please recharge your credit wallet to continue applying.',
+        });
+      }
+      throw new BadRequestException(error.message);
+    }
+
+    const res = data as {
+      success: boolean;
+      already_applied?: boolean;
+      remaining_balance: number;
+      entry_id: string;
+    };
+
     const row: CreditLedgerRow = {
-      id: randomUUID(),
+      id: res.entry_id,
       user_id: userId,
       amount: -amountToDeduct,
       reason,
-      actor_id: actorId ?? userId,
-      created_at: now,
+      actor_id: effectiveActor,
+      created_at: new Date().toISOString(),
     };
 
-    await this.append(row);
-    const remainingBalance = balance - amountToDeduct;
-
     return {
-      success: true,
-      remainingBalance,
+      success: res.success,
+      alreadyApplied: res.already_applied,
+      remainingBalance: Number(res.remaining_balance),
       row,
     };
   }

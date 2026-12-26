@@ -632,24 +632,43 @@ export async function runSecurityDrill(connectionString: string): Promise<{ succ
   const starterReRun = await adminClient.query(`SELECT public.grant_starter_credits($1::uuid) as success;`, [walletUserId]);
   const idempotentDuplicateBlocked = starterReRun.rows[0].success === false;
 
-  // Test 2: promote_job_with_ledger (spend 3 of 10 starter credits)
+  // Test 2: promote_job_with_ledger (reject tampered p_cost=3, then spend authoritative DB cost)
   const promoteJobId = crypto.randomUUID();
   await adminClient.query(`
     INSERT INTO public.jobs (id, employer_id, title, description, category, city, openings, is_active, source)
     VALUES ($1, $2, 'Promoted DevOps Role', 'K8s & CI/CD', 'technology', 'Pune', 2, true, 'wallet_test');
   `, [promoteJobId, walletUserId]);
 
+  let priceTamperBlocked = false;
+  try {
+    await adminClient.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 3) as res;`, [walletUserId, promoteJobId]);
+  } catch (err: any) {
+    priceTamperBlocked = String(err?.message || '').includes('PRICE_MISMATCH');
+  }
+
+  const promoCostRes = await adminClient.query(`SELECT cost FROM public.credit_action_costs WHERE action = 'feature_job_7d';`);
+  const promoCost = Number(promoCostRes.rows[0].cost);
+  // Top up exact promotion cost so remaining balance after promo matches starter credits (10)
+  await adminClient.query(`
+    INSERT INTO public.credit_ledgers (user_id, amount, reason, source)
+    VALUES ($1, $2, 'drill_topup', 'test');
+  `, [walletUserId, promoCost]);
+
   const promoteRes = await adminClient.query(`
-    SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 3) as res;
-  `, [walletUserId, promoteJobId]);
+    SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, $3) as res;
+  `, [walletUserId, promoteJobId, promoCost]);
   const promoteOutput = promoteRes.rows[0].res;
-  const promoteOk = promoteOutput.success === true && promoteOutput.cost === 3 && promoteOutput.remaining_balance === 7;
+  const promoteOk =
+    priceTamperBlocked &&
+    promoteOutput.success === true &&
+    promoteOutput.cost === promoCost &&
+    promoteOutput.remaining_balance === 10;
 
   // Verify job is now featured
   const jobFeaturedCheck = await adminClient.query(`SELECT is_featured, featured_until FROM public.jobs WHERE id = $1;`, [promoteJobId]);
   const jobFeaturedOk = jobFeaturedCheck.rows[0].is_featured === true && jobFeaturedCheck.rows[0].featured_until !== null;
 
-  // Test 3: unlock_contact_with_ledger (spend 5 of 7 remaining credits)
+  // Test 3: unlock_contact_with_ledger (spend 5 of 10 remaining credits)
   const seekerId = crypto.randomUUID();
   const seekerPhone = '98333' + Math.floor(10000 + Math.random() * 90000);
   await adminClient.query(`
@@ -661,20 +680,20 @@ export async function runSecurityDrill(connectionString: string): Promise<{ succ
     SELECT public.unlock_contact_with_ledger($1::uuid, $2::uuid, 5) as res;
   `, [walletUserId, seekerId]);
   const unlockOutput = unlockRes.rows[0].res;
-  const unlockOk = unlockOutput.success === true && unlockOutput.cost === 5 && unlockOutput.remaining_balance === 2;
+  const unlockOk = unlockOutput.success === true && unlockOutput.cost === 5 && unlockOutput.remaining_balance === 5;
 
-  // Test 4: rpc_charge_application (spend 1 of 2 remaining credits)
+  // Test 4: rpc_charge_application (spend 1 of 5 remaining credits)
   const deductRes = await adminClient.query(`
     SELECT public.rpc_charge_application($1::uuid, $2::uuid) as res;
   `, [walletUserId, promoteJobId]);
   const deductOutput = deductRes.rows[0].res;
-  const deductOk = deductOutput.charged === true && Number(deductOutput.balance) === 1;
+  const deductOk = deductOutput.charged === true && Number(deductOutput.balance) === 4;
 
   results.push({
-    name: 'Service role wallet flow: starter credits, promote job, unlock contact, and deduct application credit',
+    name: 'Service role wallet flow: starter credits, DB-priced promote job, tamper reject, unlock contact, and deduct application credit',
     passed: starterSuccess && idempotentDuplicateBlocked && promoteOk && jobFeaturedOk && unlockOk && deductOk,
-    expected: '10 credits granted -> 3 spent on promo -> 5 on unlock -> 1 on app -> 1 remaining',
-    actual: `starter=${starterSuccess}, idempotentBlocked=${idempotentDuplicateBlocked}, promoteRemaining=${promoteOutput.remaining_balance}, unlockRemaining=${unlockOutput.remaining_balance}, deductRemaining=${deductOutput.balance}`,
+    expected: `10 starter + ${promoCost} topup -> tampered cost rejected -> ${promoCost} spent on promo -> 5 on unlock -> 1 on app -> 4 remaining`,
+    actual: `starter=${starterSuccess}, idempotentBlocked=${idempotentDuplicateBlocked}, priceTamperBlocked=${priceTamperBlocked}, promoteRemaining=${promoteOutput.remaining_balance}, unlockRemaining=${unlockOutput.remaining_balance}, deductRemaining=${deductOutput.balance}`,
   });
 
   console.log('--- 7. Testing 20-Parallel-Deduct Concurrency ---');

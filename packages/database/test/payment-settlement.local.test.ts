@@ -216,6 +216,38 @@ describe('payment-settlement', () => {
     expect(await balance(f.userId)).toBe(0);
   });
 
+  it('NULL amount or NULL currency => amount_mismatch, zero credits granted, anomaly recorded', async () => {
+    const fAmt = await order({ amountPaise: 59000 });
+    const resAmt = await db.query(
+      'select public.rpc_settle_payment($1, $2, NULL::bigint, $3, $4, NULL, $5) as r',
+      [fAmt.orderId, fAmt.paymentId, 'INR', 'upi', 'test_null_amount'],
+    );
+    expect(resAmt.rows[0].r.status).toBe('amount_mismatch');
+    expect((await payment(fAmt)).status).toBe('created');
+    expect(await balance(fAmt.userId)).toBe(0);
+
+    const { rows: amtAnomalies } = await db.query(
+      "select * from private_payments.payment_anomalies where gateway_order_id = $1 and kind = 'AMOUNT_MISMATCH'",
+      [fAmt.orderId],
+    );
+    expect(amtAnomalies).toHaveLength(1);
+
+    const fCur = await order({ amountPaise: 59000 });
+    const resCur = await db.query(
+      'select public.rpc_settle_payment($1, $2, $3::bigint, NULL::text, $4, NULL, $5) as r',
+      [fCur.orderId, fCur.paymentId, fCur.amountPaise, 'upi', 'test_null_currency'],
+    );
+    expect(resCur.rows[0].r.status).toBe('amount_mismatch');
+    expect((await payment(fCur)).status).toBe('created');
+    expect(await balance(fCur.userId)).toBe(0);
+
+    const { rows: curAnomalies } = await db.query(
+      "select * from private_payments.payment_anomalies where gateway_order_id = $1 and kind = 'AMOUNT_MISMATCH'",
+      [fCur.orderId],
+    );
+    expect(curAnomalies).toHaveLength(1);
+  });
+
   it('unknown order => unknown_order + anomaly, no raise', async () => {
     const fakeOrderId = `order_unknown_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const f = await order();

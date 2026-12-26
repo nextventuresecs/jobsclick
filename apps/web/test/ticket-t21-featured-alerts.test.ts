@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   promoteJobSchema,
   createJobAlertSchema,
-  FEATURED_PROMOTION_PRICING,
 } from '@indian-job-portal/validation';
 
 describe('Ticket T-21 Web Components: Featured Promotions & Search Alerts', () => {
@@ -62,15 +61,22 @@ describe('Ticket T-21 Web Components: Featured Promotions & Search Alerts', () =
   });
 
   describe('Validation Schemas & Promotion Pricing Contract', () => {
-    it('validates promotion duration days and enforces strict pricing mapping', () => {
+    it('validates promotion duration days and keeps prices out of static validation/messages', async () => {
       expect(promoteJobSchema.safeParse({ durationDays: 7 }).success).toBe(true);
       expect(promoteJobSchema.safeParse({ durationDays: 14 }).success).toBe(true);
       expect(promoteJobSchema.safeParse({ durationDays: 30 }).success).toBe(true);
       expect(promoteJobSchema.safeParse({ durationDays: 10 }).success).toBe(false);
 
-      expect(FEATURED_PROMOTION_PRICING[7]).toBe(50);
-      expect(FEATURED_PROMOTION_PRICING[14]).toBe(90);
-      expect(FEATURED_PROMOTION_PRICING[30]).toBe(160);
+      const en = (await import('../messages/en.json')).default;
+      const hi = (await import('../messages/hi.json')).default;
+      expect(en.EmployerWorkspace.promote7Days).not.toMatch(/50/);
+      expect(en.EmployerWorkspace.promote14Days).not.toMatch(/90/);
+      expect(en.EmployerWorkspace.promote30Days).not.toMatch(/160/);
+      expect(hi.EmployerWorkspace.promote7Days).not.toMatch(/50/);
+      expect(hi.EmployerWorkspace.promote14Days).not.toMatch(/90/);
+      expect(hi.EmployerWorkspace.promote30Days).not.toMatch(/160/);
+      expect(en.EmployerWorkspace.promoteCreditsUnit).toContain('{count}');
+      expect(hi.EmployerWorkspace.promoteCreditsUnit).toContain('{count}');
     });
 
     it('validates job alert schema with required title and defaults', () => {

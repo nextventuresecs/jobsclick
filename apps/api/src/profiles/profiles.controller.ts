@@ -15,10 +15,12 @@ import {
   Inject,
   BadRequestException,
   NotFoundException,
+  Optional,
   Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { JwtService } from '../auth/jwt.service.js';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { ProfilesService } from './profiles.service.js';
 import { InstitutionCmsService } from './institution-cms.service.js';
@@ -64,6 +66,7 @@ export class ProfilesController {
     @Inject(ProfilesService) private readonly profilesService: ProfilesService,
     @Inject(InstitutionCmsService) private readonly institutionCmsService: InstitutionCmsService,
     @Inject(PublicDiscoveryRepository) private readonly publicDiscovery: PublicDiscoveryRepository,
+    @Optional() @Inject(JwtService) private readonly jwtService?: JwtService,
   ) {}
 
   // Job Seeker Endpoints (JS-01, JS-02, JS-05, JS-07)
@@ -206,11 +209,24 @@ export class ProfilesController {
   // UUIDs are rejected with 404 (no redirect) to prevent confirming internal IDs.
   @Public()
   @Get('seeker/:slug')
-  async getSeekerProfilePublic(@Param('slug') slug: string) {
+  async getSeekerProfilePublic(
+    @Param('slug') slug: string,
+    @Req() req?: FastifyRequest,
+  ) {
     if (isUuid(slug)) {
       throw new NotFoundException({ code: 'SEEKER_PROFILE_NOT_FOUND', message: 'Job seeker profile not found' });
     }
-    return this.profilesService.getSeekerProfilePublic(slug);
+    let viewerUserId: string | undefined;
+    const authHeader = req?.headers?.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ') && this.jwtService) {
+      try {
+        const claims = await this.jwtService.verifyAccessToken(authHeader.slice(7));
+        viewerUserId = claims.sub;
+      } catch {
+        viewerUserId = undefined;
+      }
+    }
+    return this.profilesService.getSeekerProfilePublic(slug, viewerUserId);
   }
 
   // Business Profile Endpoints (EMP-01, EMP-02, EMP-03)

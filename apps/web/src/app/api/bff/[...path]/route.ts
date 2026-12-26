@@ -57,6 +57,7 @@ const ALLOWED_BFF_ROUTES: readonly BffRouteRule[] = [
   { methods: ['GET'], pattern: /^\/admin\/reports\/district-employment$/ },
   { methods: ['POST'], pattern: /^\/admin\/broadcast\/preview$/ },
   { methods: ['POST'], pattern: /^\/admin\/broadcast\/dispatch$/ },
+  { methods: ['GET'], pattern: /^\/wallet\/costs$/ },
   { methods: ['GET'], pattern: /^\/wallet\/invoice\/[A-Za-z0-9_-]+\/html$/ },
 ] as const;
 

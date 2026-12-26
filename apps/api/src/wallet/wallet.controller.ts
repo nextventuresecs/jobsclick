@@ -185,21 +185,21 @@ export class WalletController {
     });
   }
 
-  // Employer unlocks candidate contact details
+  // Employer contact unlock is disabled (Hard Invariant #1: no phone/email disclosure)
   @Roles('employer', 'admin')
   @Post('unlock-contact')
   async unlockContact(
-    @CurrentUser() user: AuthUser,
-    @Body(new ZodValidationPipe(unlockContactSchema)) body: UnlockContactDto,
+    @CurrentUser() _user: AuthUser,
+    @Body(new ZodValidationPipe(unlockContactSchema)) _body: UnlockContactDto,
   ) {
-    return this.walletService.unlockCandidateContact(
-      user.id,
-      body.seekerId,
-      body.cost,
-    );
+    throw new NotFoundException({
+      statusCode: 404,
+      code: 'FEATURE_DISABLED',
+      message: 'Contact unlock is disabled.',
+    });
   }
 
-  // Employer features a job posting
+  // Employer features a job posting (server-resolved cost from DB)
   @Roles('employer', 'admin')
   @Post('feature-job')
   @RequireFeatureFlag('ENABLE_P2_FEATURED_PROMOTIONS')
@@ -207,11 +207,7 @@ export class WalletController {
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(featureJobSchema)) body: FeatureJobDto,
   ) {
-    return this.walletService.featureJob(
-      user.id,
-      body.jobId,
-      body.cost,
-    );
+    return this.walletService.featureJob(user.id, body.jobId);
   }
 
   // View configured action costs (WAL-04)
@@ -224,12 +220,13 @@ export class WalletController {
   @Roles('admin')
   @Put('costs')
   async configureCost(
+    @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(configureCostSchema)) body: ConfigureCostDto,
   ) {
-    this.walletService.setActionCost(body.action, body.cost);
+    await this.walletService.setActionCost(body.action, body.cost, user.id);
     return {
       success: true,
-      action: body.action,
+      action: body.action.trim().toLowerCase(),
       cost: body.cost,
     };
   }

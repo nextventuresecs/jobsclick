@@ -594,6 +594,7 @@ export type Database = {
           created_at: string
           expires_at: string | null
           id: string
+          idempotency_key: string | null
           payment_id: string | null
           reason: string
           ref_id: string | null
@@ -607,6 +608,7 @@ export type Database = {
           created_at?: string
           expires_at?: string | null
           id?: string
+          idempotency_key?: string | null
           payment_id?: string | null
           reason: string
           ref_id?: string | null
@@ -619,6 +621,7 @@ export type Database = {
           created_at?: string
           expires_at?: string | null
           id?: string
+          idempotency_key?: string | null
           payment_id?: string | null
           reason?: string
           ref_id?: string | null
@@ -2559,7 +2562,7 @@ export type Database = {
       }
       promote_job_with_ledger: {
         Args: {
-          p_cost: number
+          p_cost?: number
           p_duration_days: number
           p_job_id: string
           p_user_id: string
@@ -2671,6 +2674,16 @@ export type Database = {
           user_id: string
         }[]
       }
+      rpc_deduct_credits: {
+        Args: {
+          p_actor_id?: string
+          p_amount: number
+          p_idempotency_key?: string
+          p_reason: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       rpc_dispatch_outbox_metrics: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -2777,7 +2790,7 @@ export type Database = {
         Returns: Json
       }
       unlock_contact_with_ledger: {
-        Args: { p_cost?: number; p_employer_id: string; p_seeker_id: string }
+        Args: { p_cost: number; p_employer_id: string; p_seeker_id: string }
         Returns: Json
       }
     }

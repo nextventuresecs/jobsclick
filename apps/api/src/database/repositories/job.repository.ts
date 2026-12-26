@@ -4,6 +4,7 @@ import {
   Optional,
   Logger,
   BadRequestException,
+  ConflictException,
   NotFoundException,
   ForbiddenException,
   InternalServerErrorException,
@@ -437,6 +438,55 @@ export class JobRepository {
         );
 
         if (error) {
+          if (error.message.includes('JOB_ALREADY_FEATURED')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'JOB_ALREADY_FEATURED',
+              message: 'This job is already featured.',
+            });
+          }
+          if (error.message.includes('JOB_NOT_ACTIVE')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'JOB_NOT_ACTIVE',
+              message: 'Only active jobs can be promoted.',
+            });
+          }
+          if (error.message.includes('JOB_EXPIRED')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'JOB_EXPIRED',
+              message: 'Expired jobs cannot be promoted.',
+            });
+          }
+          if (error.message.includes('PROMOTION_EXCEEDS_EXPIRY')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'PROMOTION_EXCEEDS_EXPIRY',
+              message: 'Promotion duration exceeds the job expiry date.',
+            });
+          }
+          if (error.message.includes('PRICE_MISMATCH')) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'PRICE_MISMATCH',
+              message: 'Promotion price changed. Please refresh and try again.',
+            });
+          }
+          if (error.message.includes('ACTION_COST_NOT_CONFIGURED')) {
+            throw new BadRequestException({
+              statusCode: 400,
+              code: 'ACTION_COST_NOT_CONFIGURED',
+              message: 'Promotion cost is not configured.',
+            });
+          }
+          if (error.message.includes('INVALID_DURATION')) {
+            throw new BadRequestException({
+              statusCode: 400,
+              code: 'INVALID_DURATION',
+              message: 'Promotion duration must be 7, 14, or 30 days.',
+            });
+          }
           if (error.message.includes('INSUFFICIENT_CREDITS')) {
             throw new BadRequestException({
               statusCode: 400,
