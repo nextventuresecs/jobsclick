@@ -1,29 +1,54 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useWorkspaceTabs } from './useWorkspaceTabs';
+import type { SeekerNavTab } from './seeker/SeekerShell';
+import { WorkspaceInbox, useInbox } from './WorkspaceInbox';
+import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft } from 'lucide-react';
+import {
+  DEFAULT_FEATURE_FLAGS,
+  type SeekerFeatureFlags,
+} from '../../lib/feature-flags';
 import {
   SeekerShell,
   SeekerHomeTab,
   SeekerMyJobsTab,
-  SeekerMessagesTab,
-  SeekerNotificationsTab,
   SeekerProfileCard,
   SeekerDigitalCvPreview,
-  SeekerProfileForm,
+  SeekerProfileStudio,
+  SeekerProfileV2,
+  SeekerQuickStart,
   useSeekerWorkspace,
   type MyJobsSubTab,
 } from './seeker';
 
+const seekerTabs = ['home', 'my-jobs', 'messages', 'notifications', 'profile', 'cv-preview'] as const;
+
 export function SeekerWorkspace() {
+  const inboxT = useTranslations('workspaceInbox');
   const t = useTranslations('SeekerWorkspace');
-  const [myJobsSubTab, setMyJobsSubTab] = useState<MyJobsSubTab>('applied');
   const [editInitialStep, setEditInitialStep] = useState<0 | 1 | 2>(0);
+  const [featureFlags, setFeatureFlags] = useState<SeekerFeatureFlags>(DEFAULT_FEATURE_FLAGS);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/feature-flags', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: SeekerFeatureFlags | null) => {
+        if (active && data && typeof data.seekerProfileV2 === 'boolean') {
+          setFeatureFlags(data);
+        }
+      })
+      .catch(() => {
+        // Keep flags safely defaulted to false
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const {
-    activeTab,
-    setActiveTab,
     feedFilter,
     handleSelectFeedFilter,
     profile,
@@ -31,7 +56,7 @@ export function SeekerWorkspace() {
     canEditProfile,
     myApplications,
     recommendedJobs,
-    savedJobIds,
+    savedJobIds, syncError, reloadBookmarks,
     savedJobStates,
     toggleSaveJob,
     retrySavedJob,
@@ -55,9 +80,17 @@ export function SeekerWorkspace() {
     retryJobs,
   } = useSeekerWorkspace();
 
+  const [activeTab, navigate, activeSection] = useWorkspaceTabs(seekerTabs);
+  const inbox = useInbox(activeTab === 'messages' || activeTab === 'notifications');
+  const myJobsSubTab: MyJobsSubTab =
+    activeSection === 'interviews' || activeSection === 'saved' ? activeSection : 'applied';
+
+  const setActiveTab = (tab: SeekerNavTab, section = myJobsSubTab) => {
+    navigate(tab, tab === 'my-jobs' ? section : undefined);
+  };
+
   const handleOpenActivity = (section: MyJobsSubTab) => {
-    setMyJobsSubTab(section);
-    setActiveTab('my-jobs');
+    setActiveTab('my-jobs', section);
   };
 
   const handleOpenProfileForEdit = (sectionStep: 0 | 1 | 2 = 0) => {
@@ -74,7 +107,9 @@ export function SeekerWorkspace() {
       onSelectTab={setActiveTab}
       userName={profile.name}
       avatarUrl={profile.avatar}
+      hasUnreadNotifications={inbox.unread>0}
     >
+      {syncError && <div role="alert" className="mb-3 rounded-xl bg-orange-50 p-3 text-sm">{inboxT('bookmarkError')} <button type="button" className="min-h-11 px-2 font-bold underline" onClick={reloadBookmarks}>{t('retry')}</button></div>}
       {/* HOME */}
       {activeTab === 'home' && (
         <SeekerHomeTab
@@ -105,8 +140,9 @@ export function SeekerWorkspace() {
       {/* MY JOBS (Applied / Saved / Interviews) */}
       {activeTab === 'my-jobs' && (
         <SeekerMyJobsTab
+          onMessage={id=>navigate('messages',id)}
           activeSubTab={myJobsSubTab}
-          onSelectSubTab={setMyJobsSubTab}
+          onSelectSubTab={handleOpenActivity}
           applications={myApplications}
           jobs={recommendedJobs}
           savedJobIds={savedJobIds}
@@ -120,10 +156,10 @@ export function SeekerWorkspace() {
       )}
 
       {/* MESSAGES */}
-      {activeTab === 'messages' && <SeekerMessagesTab />}
-
-      {/* NOTIFICATIONS */}
-      {activeTab === 'notifications' && <SeekerNotificationsTab />}
+      {(activeTab === 'messages' || activeTab === 'notifications') && (
+        <WorkspaceInbox state={inbox} notifications={activeTab === 'notifications'} selected={activeSection}
+          select={id=>navigate('messages',id)} seeker />
+      )}
 
       {/* PROFILE */}
       {activeTab === 'profile' && (
@@ -142,22 +178,52 @@ export function SeekerWorkspace() {
                 </button>
               </div>
             ) : profileStatus === 'missing' ? (
-              <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
-                <button
-                  type="button"
-                  className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
-                  onClick={() => handleOpenProfileForEdit(0)}
-                >
-                  {t('emptyProfile')}
-                </button>
-              </div>
+              featureFlags.seekerProfileV2 ? (
+                <SeekerQuickStart
+                  defaultName={profile.name}
+                  defaultCity={profile.city}
+                  resumeAutofillEnabled={featureFlags.resumeAutofill}
+                  onSubmit={async ({ fullName, city, firstSkill }) => {
+                    updateField('formName', fullName);
+                    updateField('formCity', city);
+                    updateField('formSkillsInput', firstSkill);
+                    await handleSaveProfile({ preventDefault: () => undefined });
+                  }}
+                />
+              ) : (
+                <SeekerProfileStudio
+                  formData={formData}
+                  baseProfile={profile}
+                  hasSavedProfile={false}
+                  updateField={updateField}
+                  onSubmit={handleSaveProfile}
+                  onCancel={handleCancelEdit}
+                  onDownloadPdf={handleDownloadPdf}
+                  isDownloadingPdf={isDownloadingPdf}
+                  onPrint={handlePrint}
+                  initialStep={editInitialStep}
+                />
+              )
             ) : (
               <div
                 role="status"
                 aria-label={t('loading')}
-                className="h-44 animate-pulse rounded-2xl border border-gray-200 bg-white"
-              />
+                className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.18fr)_minmax(380px,0.82fr)]"
+              >
+                <div className="h-96 animate-pulse rounded-2xl border border-gray-200 bg-white" />
+                <div className="hidden h-96 animate-pulse rounded-2xl border border-gray-200 bg-white xl:block" />
+              </div>
             )
+          ) : featureFlags.seekerProfileV2 ? (
+            <SeekerProfileV2
+              userId={profile.id}
+              profile={profile}
+              formData={formData}
+              updateField={updateField}
+              onResetForm={handleCancelEdit}
+              onSave={handleSaveProfile}
+              onOpenCvPreview={() => setActiveTab('cv-preview')}
+            />
           ) : !isEditing ? (
             <SeekerProfileCard
               profile={profile}
@@ -165,13 +231,16 @@ export function SeekerWorkspace() {
               onOpenCvPreview={() => setActiveTab('cv-preview')}
             />
           ) : (
-            <SeekerProfileForm
+            <SeekerProfileStudio
               formData={formData}
+              baseProfile={profile}
+              hasSavedProfile={Boolean(profile.name)}
               updateField={updateField}
               onSubmit={handleSaveProfile}
               onCancel={handleCancelEdit}
               onDownloadPdf={handleDownloadPdf}
               isDownloadingPdf={isDownloadingPdf}
+              onPrint={handlePrint}
               initialStep={editInitialStep}
             />
           )}
@@ -203,21 +272,28 @@ export function SeekerWorkspace() {
                 </button>
               </div>
             ) : profileStatus === 'missing' ? (
-              <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
-                <button
-                  type="button"
-                  className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
-                  onClick={() => handleOpenProfileForEdit(0)}
-                >
-                  {t('createCv')}
-                </button>
-              </div>
+              <SeekerProfileStudio
+                formData={formData}
+                baseProfile={profile}
+                hasSavedProfile={false}
+                updateField={updateField}
+                onSubmit={handleSaveProfile}
+                onCancel={handleCancelEdit}
+                onDownloadPdf={handleDownloadPdf}
+                isDownloadingPdf={isDownloadingPdf}
+                onPrint={handlePrint}
+                initialStep={0}
+                defaultPreviewMode="resume"
+              />
             ) : (
               <div
                 role="status"
                 aria-label={t('loading')}
-                className="h-44 animate-pulse rounded-2xl border border-gray-200 bg-white"
-              />
+                className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.18fr)_minmax(380px,0.82fr)]"
+              >
+                <div className="h-96 animate-pulse rounded-2xl border border-gray-200 bg-white" />
+                <div className="hidden h-96 animate-pulse rounded-2xl border border-gray-200 bg-white xl:block" />
+              </div>
             )
           ) : (
             <SeekerDigitalCvPreview

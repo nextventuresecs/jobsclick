@@ -22,174 +22,188 @@ interface InstitutionProfileCardProps {
 
 export function InstitutionProfileCard({ institution, onEdit }: InstitutionProfileCardProps) {
   const t = useTranslations('InstitutionWorkspace');
+  const tp = useTranslations('institutionPolish');
+
+  const safeWebsite = safeHttpUrl(institution.website);
+  const safeBrochure = safeHttpUrl(institution.placementBrochureUrl);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-base font-bold text-gray-900">{t('profileHeading')}</h2>
-          <p className="text-xs text-gray-500">{t('profileSubheading')}</p>
+          <h2 className="text-base font-bold text-charcoal-dark">{t('profileHeading')}</h2>
+          <p className="text-xs text-gray-muted">{t('profileSubheading')}</p>
         </div>
         <Button
           type="button"
           variant="primary"
           size="sm"
           onClick={onEdit}
-          className="inline-flex items-center gap-1.5"
+          className="inline-flex min-h-11 items-center gap-1.5 self-start sm:self-auto"
         >
-          <Edit3 className="w-4 h-4" />
+          <Edit3 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('editProfile')}</span>
         </Button>
       </div>
 
       {/* 1. Identity & Accreditation Card */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-teal-700 border-b border-gray-100 pb-2 flex items-center gap-1.5">
-          <Award className="w-4 h-4 text-teal-600" />
-          <span>1. Institutional Identity & Affiliation</span>
+      <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="flex items-center gap-1.5 border-b border-gray-100 pb-2 text-xs font-bold uppercase tracking-wider text-teal-700">
+          <Award className="h-4 w-4 shrink-0 text-teal-600" aria-hidden="true" />
+          <span>{tp('sectionIdentity')}</span>
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <dl className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-3">
           <div>
-            <span className="text-gray-500">{t('labelInstName')}</span>
-            <p className="font-bold text-gray-900 mt-0.5 text-sm">{institution.institutionName}</p>
+            <dt className="text-gray-muted">{t('labelInstName')}</dt>
+            <dd className="mt-0.5 text-sm font-bold text-charcoal-dark">{institution.institutionName || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelInstType')}</span>
-            <p className="font-bold text-gray-900 mt-0.5 uppercase tracking-wide">{institution.institutionType}</p>
+            <dt className="text-gray-muted">{t('labelInstType')}</dt>
+            <dd className="mt-0.5 font-bold uppercase tracking-wide text-charcoal-dark">{institution.institutionType}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelAffiliation')}</span>
-            <p className="font-bold text-teal-700 mt-0.5">{institution.affiliation}</p>
+            <dt className="text-gray-muted">{t('labelAffiliation')}</dt>
+            <dd className="mt-0.5 font-bold text-teal-700">{institution.affiliation || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelAffiliationCode')}</span>
-            <p className="font-mono font-bold text-gray-900 mt-0.5">{institution.affiliationCode}</p>
+            <dt className="text-gray-muted">{t('labelAffiliationCode')}</dt>
+            <dd className="mt-0.5 font-mono font-bold text-charcoal-dark">{institution.affiliationCode || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelEstYear')}</span>
-            <p className="font-mono text-gray-900 mt-0.5">{institution.establishmentYear}</p>
+            <dt className="text-gray-muted">{t('labelEstYear')}</dt>
+            <dd className="mt-0.5 font-mono tabular-nums text-charcoal-dark">{institution.establishmentYear || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelPrincipal')}</span>
-            <p className="font-bold text-gray-900 mt-0.5">{institution.principalName || '—'}</p>
+            <dt className="text-gray-muted">{t('labelPrincipal')}</dt>
+            <dd className="mt-0.5 font-bold text-charcoal-dark">{institution.principalName || '—'}</dd>
           </div>
-        </div>
-      </div>
+        </dl>
+      </section>
 
       {/* 2. Training & Placement Cell Card */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-teal-700 border-b border-gray-100 pb-2 flex items-center gap-1.5">
-          <Briefcase className="w-4 h-4 text-teal-600" />
-          <span>2. Training & Placement Cell (TPO)</span>
+      <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="flex items-center gap-1.5 border-b border-gray-100 pb-2 text-xs font-bold uppercase tracking-wider text-teal-700">
+          <Briefcase className="h-4 w-4 shrink-0 text-teal-600" aria-hidden="true" />
+          <span>{tp('sectionTpo')}</span>
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <dl className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-3">
           <div>
-            <span className="text-gray-500">{t('labelContactPerson')}</span>
-            <p className="font-bold text-gray-900 mt-0.5 text-sm">{institution.contactPerson}</p>
+            <dt className="text-gray-muted">{t('labelContactPerson')}</dt>
+            <dd className="mt-0.5 text-sm font-bold text-charcoal-dark">{institution.contactPerson || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelContactDesignation')}</span>
-            <p className="font-bold text-gray-900 mt-0.5">{institution.contactDesignation}</p>
+            <dt className="text-gray-muted">{t('labelContactDesignation')}</dt>
+            <dd className="mt-0.5 font-bold text-charcoal-dark">{institution.contactDesignation || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelContactEmail')}</span>
-            <p className="font-mono text-gray-900 mt-0.5">{institution.contactEmail}</p>
+            <dt className="text-gray-muted">{t('labelContactEmail')}</dt>
+            <dd className="mt-0.5 break-all font-mono text-charcoal-dark">{institution.contactEmail || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelContactPhone')}</span>
-            <p className="font-mono text-gray-900 mt-0.5">{institution.contactPhone}</p>
+            <dt className="text-gray-muted">{t('labelContactPhone')}</dt>
+            <dd className="mt-0.5 font-mono text-charcoal-dark">{institution.contactPhone || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">Official Website</span>
-            <p className="mt-0.5">
-              {safeHttpUrl(institution.website) ? (
+            <dt className="text-gray-muted">{tp('officialWebsite')}</dt>
+            <dd className="mt-0.5">
+              {safeWebsite ? (
                 <a
-                  href={safeHttpUrl(institution.website)!}
+                  href={safeWebsite}
                   target="_blank"
-                  rel="noreferrer"
-                  className="text-teal-700 hover:underline font-medium inline-flex items-center gap-1"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 break-all font-medium text-teal-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
                 >
                   <span>{institution.website}</span>
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
               ) : institution.website ? (
-                <span className="text-gray-500 font-medium">{institution.website}</span>
+                <span className="font-medium text-gray-muted">{institution.website}</span>
               ) : (
-                <span className="text-gray-400">—</span>
+                <span className="text-gray-muted">—</span>
               )}
-            </p>
+            </dd>
           </div>
           <div>
-            <span className="text-gray-500">Placement Brochure</span>
-            <p className="mt-0.5">
-              {safeHttpUrl(institution.placementBrochureUrl) ? (
+            <dt className="text-gray-muted">{tp('placementBrochure')}</dt>
+            <dd className="mt-0.5">
+              {safeBrochure ? (
                 <a
-                  href={safeHttpUrl(institution.placementBrochureUrl)!}
+                  href={safeBrochure}
                   target="_blank"
-                  rel="noreferrer"
-                  className="text-teal-700 hover:underline font-medium inline-flex items-center gap-1"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-teal-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
                 >
-                  <span>Download Placement Brochure</span>
-                  <Download className="w-3 h-3" />
+                  <span>{tp('downloadBrochure')}</span>
+                  <Download className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
               ) : (
-                <span className="text-gray-400">—</span>
+                <span className="text-gray-muted">—</span>
               )}
-            </p>
+            </dd>
           </div>
-        </div>
-      </div>
+        </dl>
+      </section>
 
       {/* 3. Campus Location & Infrastructure */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-teal-700 border-b border-gray-100 pb-2 flex items-center gap-1.5">
-          <MapPin className="w-4 h-4 text-teal-600" />
-          <span>3. Campus Location & Capacity</span>
+      <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="flex items-center gap-1.5 border-b border-gray-100 pb-2 text-xs font-bold uppercase tracking-wider text-teal-700">
+          <MapPin className="h-4 w-4 shrink-0 text-teal-600" aria-hidden="true" />
+          <span>{tp('sectionLocation')}</span>
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+        <dl className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-4">
           <div className="sm:col-span-2">
-            <span className="text-gray-500">Campus Address</span>
-            <p className="font-bold text-gray-900 mt-0.5">{institution.address}</p>
+            <dt className="text-gray-muted">{tp('campusAddress')}</dt>
+            <dd className="mt-0.5 font-bold text-charcoal-dark">{institution.address || '—'}</dd>
           </div>
           <div>
-            <span className="text-gray-500">City & District</span>
-            <p className="font-bold text-gray-900 mt-0.5">{institution.city}, {institution.district}</p>
+            <dt className="text-gray-muted">{tp('cityDistrict')}</dt>
+            <dd className="mt-0.5 font-bold text-charcoal-dark">
+              {[institution.city, institution.district].filter(Boolean).join(', ') || '—'}
+            </dd>
           </div>
           <div>
-            <span className="text-gray-500">State & Pincode</span>
-            <p className="font-bold text-gray-900 mt-0.5">{institution.state} - {institution.pincode}</p>
+            <dt className="text-gray-muted">{tp('statePincode')}</dt>
+            <dd className="mt-0.5 font-bold text-charcoal-dark">
+              {[institution.state, institution.pincode].filter(Boolean).join(' - ') || '—'}
+            </dd>
           </div>
           <div>
-            <span className="text-gray-500">{t('labelAnnualCapacity')}</span>
-            <p className="font-bold text-gray-900 mt-0.5">{institution.annualCapacity} {t('studentsPerYr')}</p>
+            <dt className="text-gray-muted">{t('labelAnnualCapacity')}</dt>
+            <dd className="mt-0.5 font-bold tabular-nums text-charcoal-dark">
+              {institution.annualCapacity} {t('studentsPerYr')}
+            </dd>
           </div>
-        </div>
-      </div>
+        </dl>
+      </section>
 
       {/* 4. Vocational Trades & Specializations */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-teal-700 border-b border-gray-100 pb-2 flex items-center gap-1.5">
-          <BookOpen className="w-4 h-4 text-teal-600" />
+      <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="flex items-center gap-1.5 border-b border-gray-100 pb-2 text-xs font-bold uppercase tracking-wider text-teal-700">
+          <BookOpen className="h-4 w-4 shrink-0 text-teal-600" aria-hidden="true" />
           <span>{t('labelTradesOffered')}</span>
         </h3>
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {institution.tradesOffered.map((trade, idx) => (
-              <span
-                key={idx}
-                className="px-3 py-1 rounded-lg text-xs font-semibold bg-teal-50 text-teal-900 border border-teal-200"
-              >
-                {trade}
-              </span>
-            ))}
-          </div>
+          {institution.tradesOffered.length === 0 ? (
+            <p className="text-xs text-gray-muted">{tp('noTradesListed')}</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {institution.tradesOffered.map((trade, idx) => (
+                <span
+                  key={`${trade}-${idx}`}
+                  className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900"
+                >
+                  {trade}
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="pt-2 text-xs">
-            <span className="text-gray-500 font-semibold">{t('labelAbout')}:</span>
-            <p className="text-gray-700 mt-1 leading-relaxed">{institution.about}</p>
+            <span className="font-semibold text-gray-muted">{t('labelAbout')}:</span>
+            <p className="mt-1 leading-relaxed text-gray-text">{institution.about || '—'}</p>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

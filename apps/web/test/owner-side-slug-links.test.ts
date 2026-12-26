@@ -231,19 +231,18 @@ describe('Owner-Side Slug Links & Job Mapper Security (ID-02 Task 2 & Task 3)', 
       }
     });
 
-    it('institutionApi fetchInstitutionCms requests endpoint with 12-char Crockford slug', async () => {
+    it('institutionApi fetchInstitutionCms loads the authenticated editable document', async () => {
       const fetchMock = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({ courses: [] }),
       });
       global.fetch = fetchMock;
 
-      await fetchInstitutionCms('http://localhost:3001', mockInstitutionSlug);
+      await fetchInstitutionCms();
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const requestedUrl = fetchMock.mock.calls[0]![0];
-      expect(requestedUrl).toBe(`http://localhost:3001/profiles/institution/${mockInstitutionSlug}/cms`);
-      expect(requestedUrl).toMatch(/\/profiles\/institution\/[0-9a-hj-km-np-tv-z]{12}\/cms$/);
+      expect(requestedUrl).toBe('/api/bff/profiles/institution/cms');
     });
   });
 

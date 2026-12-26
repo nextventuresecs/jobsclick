@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 interface SeekerApplicationsListProps {
+  readonly onMessage?: (id:string)=>void;
   readonly myApplications: readonly ApplicationData[];
 }
 
@@ -33,8 +34,9 @@ function getStepIndex(status: ApplicationData['status']): number {
   return STEP_INDEX_BY_STATUS[status] ?? -1;
 }
 
-export function SeekerApplicationsList({ myApplications }: SeekerApplicationsListProps) {
+export function SeekerApplicationsList({ myApplications, onMessage }: SeekerApplicationsListProps) {
   const t = useTranslations('SeekerWorkspace');
+  const inboxT=useTranslations('workspaceInbox');
   const locale = useLocale();
   const jobsPath = locale === 'hi' ? '/hi/jobs' : '/jobs';
 
@@ -188,6 +190,7 @@ export function SeekerApplicationsList({ myApplications }: SeekerApplicationsLis
                 </span>
               </div>
 
+              {onMessage && <button type="button" className="min-h-11 font-semibold text-[#C2410C]" onClick={()=>onMessage(app.id)}>{inboxT('open')}</button>}
               {jobHref && (
                 <Link
                   href={jobHref}

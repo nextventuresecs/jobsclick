@@ -360,15 +360,20 @@ describe('Seeker workspace PR #214 fixes', () => {
       expect(hookSource).toContain('AbortController');
     });
 
-    it('localizes language toggle in SeekerShell and maintains en/hi message key parity', () => {
+    it('localizes language toggle in WorkspaceShell and maintains en/hi message key parity', () => {
       const shellSource = readFileSync(
-        resolve(__dirname, '../src/components/workspaces/seeker/SeekerShell.tsx'),
+        resolve(__dirname, '../src/components/workspaces/WorkspaceShell.tsx'),
+        'utf-8',
+      );
+      const switcherSource = readFileSync(
+        resolve(__dirname, '../src/components/language-switcher.tsx'),
         'utf-8',
       );
       expect(shellSource).not.toContain('Switch to English');
       expect(shellSource).not.toContain('हिंदी भाषा चुनें');
-      expect(shellSource).toContain("t('switchLanguageAria')");
-      expect(shellSource).toContain("t('switchLanguageLabel')");
+      expect(shellSource).toContain('<LanguageSwitcher');
+      expect(switcherSource).toContain("nav('switchLanguageAria')");
+      expect(switcherSource).toContain("nav('switchLanguageLabel')");
 
       const enSeeker = Object.keys(enMessages.SeekerWorkspace).sort();
       const hiSeeker = Object.keys(hiMessages.SeekerWorkspace).sort();

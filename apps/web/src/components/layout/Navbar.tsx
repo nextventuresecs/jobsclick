@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { JobsClickLogo, Button } from '@indian-job-portal/ui';
-import { Menu, X, ShieldCheck, Briefcase, LayoutDashboard, LogOut } from 'lucide-react';
+import { Menu, X, Briefcase, LayoutDashboard } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { LanguageSwitcher } from '../language-switcher';
+import { useWorkspaceSignOut } from './useWorkspaceSignOut';
 import { WorkspaceAccountMenu } from './WorkspaceAccountMenu';
 import type { ClientRole } from '@indian-job-portal/validation';
 
@@ -45,7 +46,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
   const locale = useLocale();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [signingOutAll, setSigningOutAll] = useState(false);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const links = workspace ? WORKSPACE_LINKS : NAV_LINKS;
 
@@ -72,17 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
   };
   const localHref = (path: string) => (locale === 'hi' ? '/hi' + (path === '/' ? '' : path) : path);
 
-  const handleSignOutAll = async () => {
-    if (!app?.isAuthenticated || signingOutAll || !window.confirm(t('confirmSignOutAll'))) return;
-    setSigningOutAll(true);
-    try {
-      await app.logout(true);
-    } catch {
-      app.addToast({ type: 'error', title: t('signOutAllFailed'), description: t('signOutAllRetry') });
-    } finally {
-      setSigningOutAll(false);
-    }
-  };
+  const { signingOutAll, handleSignOutAll } = useWorkspaceSignOut(app);
 
   return (
     <header
@@ -104,7 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
             className={'flex min-h-12 shrink-0 items-center rounded-md text-left ' + focusRing}
             aria-label={t('home')}
           >
-            <JobsClickLogo variant="full" size="sm" className={workspace ? '[&_svg]:h-5 sm:[&_svg]:h-9' : 'sm:[&_svg]:h-9'} />
+            <JobsClickLogo variant="full" size="sm" className="sm:[&_svg]:h-9" />
           </Link>
 
           {/* Zone 2: Navigation Links */}
@@ -128,64 +118,26 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
             })}
           </nav>
 
-          {/* Zone 3: Actions (Role Switcher, Auth) */}
-          <div className="hidden shrink-0 items-center gap-3 xl:flex">
-            {app?.isAuthenticated && app?.currentUserRole && (
-              <div
-                className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-950"
-              >
-                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-brand-orange" />
-                <span>{tRoles(ROLE_LABEL_KEYS[app.currentUserRole])}</span>
-              </div>
-            )}
-
+          {/* Zone 3: Right Actions (Auth + Language + Avatar) */}
+          <div className="flex shrink-0 items-center gap-2 xl:gap-3">
             {app?.isAuthenticated && !workspace ? (
-              <div className="flex items-center gap-2">
-                <Link
-                  href={localHref('/workspace')}
-                  className={
-                    'inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-charcoal-dark px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-charcoal ' +
-                    focusRing
-                  }
-                >
-                  <LayoutDashboard aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>{t('myWorkspace')}</span>
-                </Link>
-                <details className="relative">
-                  <summary
-                    className={'grid size-11 cursor-pointer list-none place-items-center rounded-lg text-gray-muted hover:bg-gray-soft hover:text-error ' + focusRing}
-                    title={t('signOutOptions')}
-                    aria-label={t('signOutOptions')}
-                  >
-                    <LogOut aria-hidden="true" className="h-4 w-4" />
-                  </summary>
-                  <div className="absolute right-0 mt-1 w-max rounded-lg border border-surface-border bg-white p-1 shadow-lg">
-                    <button
-                      type="button"
-                      onClick={() => app.logout()}
-                      disabled={signingOutAll}
-                      className={`block min-h-11 w-full rounded-md px-3 text-left text-sm font-medium hover:bg-gray-soft ${focusRing}`}
-                    >
-                      {t('signOut')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSignOutAll}
-                      disabled={signingOutAll}
-                      className={`block min-h-11 w-full rounded-md px-3 text-left text-sm font-medium text-error hover:bg-red-50 ${focusRing}`}
-                    >
-                      {t('signOutAll')}
-                    </button>
-                  </div>
-                </details>
-              </div>
+              <Link
+                href={localHref('/workspace')}
+                className={
+                  'hidden min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-orange-200 bg-[#FFF0E5] px-3.5 text-sm font-semibold text-[#C2410C] transition-colors duration-150 hover:border-orange-300 hover:bg-orange-100 xl:inline-flex ' +
+                  focusRing
+                }
+              >
+                <LayoutDashboard aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span>{t('myWorkspace')}</span>
+              </Link>
             ) : !workspace ? (
-              <>
+              <div className="hidden items-center gap-2.5 xl:flex">
                 <button
                   type="button"
                   onClick={() => handleOpenAuth('jobseeker')}
                   className={
-                    'min-h-11 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-2 text-[13px] font-medium text-gray-text transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark xl:px-3.5 xl:text-sm ' +
+                    'min-h-11 cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-gray-text transition-colors duration-150 hover:bg-gray-soft hover:text-charcoal-dark ' +
                     focusRing
                   }
                 >
@@ -196,44 +148,56 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
                   variant="primary"
                   size="sm"
                   onClick={() => handleOpenAuth('employer')}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap px-3 font-semibold shadow-xs xl:px-4"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 font-semibold shadow-xs"
                 >
                   <Briefcase aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>{t('postJob')}</span>
                 </Button>
-              </>
+              </div>
             ) : null}
-          </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            <LanguageSwitcher />
-            {workspace && app?.isAuthenticated && (
-              <WorkspaceAccountMenu
-                settingsHref={localHref('/workspace/settings')}
-                settingsCurrent={isActive('/workspace/settings')}
-                busy={signingOutAll}
-                onSignOut={() => app.logout()}
-                onSignOutAll={handleSignOutAll}
-              />
+            {!workspace && (
+              <span aria-hidden="true" className="hidden h-5 w-px bg-gray-200 xl:block" />
             )}
-            <button
-              ref={mobileMenuButton}
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className={
-                'grid size-12 place-items-center rounded-lg text-gray-text motion-safe:transition-colors duration-150 hover:bg-gray-soft xl:hidden ' +
-                focusRing
-              }
-              aria-label={t('toggleMenu')}
-              aria-expanded={mobileMenuOpen}
-              aria-controls={mobileMenuOpen ? 'mobile-navigation' : undefined}
-            >
-              {mobileMenuOpen ? (
-                <X aria-hidden="true" className="h-6 w-6" />
-              ) : (
-                <Menu aria-hidden="true" className="h-6 w-6" />
+
+            <div className="flex items-center gap-1 sm:gap-2">
+              <LanguageSwitcher />
+              {app?.isAuthenticated && (
+                <WorkspaceAccountMenu
+                  roleLabel={app.currentUserRole ? tRoles(ROLE_LABEL_KEYS[app.currentUserRole]) : undefined}
+                  profileHref={localHref('/workspace?tab=profile')}
+                  profileLabel={t('navProfile')}
+                  settingsHref={localHref('/workspace/settings')}
+                  settingsCurrent={isActive('/workspace/settings')}
+                  busy={signingOutAll}
+                  onSignOut={() => app.logout()}
+                  onSignOutAll={handleSignOutAll}
+                  avatar={
+                    <span className="grid size-10 place-items-center overflow-hidden rounded-full border border-orange-100 bg-[#FFF0E5] text-sm font-bold text-[#C2410C]">
+                      U
+                    </span>
+                  }
+                />
               )}
-            </button>
+              <button
+                ref={mobileMenuButton}
+                type="button"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className={
+                  'grid size-11 place-items-center rounded-lg text-gray-text motion-safe:transition-colors duration-150 hover:bg-gray-soft xl:hidden ' +
+                  focusRing
+                }
+                aria-label={t('toggleMenu')}
+                aria-expanded={mobileMenuOpen}
+                aria-controls={mobileMenuOpen ? 'mobile-navigation' : undefined}
+              >
+                {mobileMenuOpen ? (
+                  <X aria-hidden="true" className="h-6 w-6" />
+                ) : (
+                  <Menu aria-hidden="true" className="h-6 w-6" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
         {workspace && app?.isAuthenticated && app.currentUserRole && (

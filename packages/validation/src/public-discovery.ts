@@ -12,6 +12,26 @@ export const publicDirectoryQuerySchema = z.object({
 
 export type PublicDirectoryQuery = z.infer<typeof publicDirectoryQuerySchema>;
 
+export const publicBusinessDirectoryItemSchema = z.object({
+  slug: publicSlugSchema,
+  companyName: z.string(),
+  ownershipType: z.string().nullish(),
+  companySize: z.string().nullish(),
+  sector: z.string().nullish(),
+  city: z.string().nullish(),
+  district: z.string().nullish(),
+  state: z.string().nullish(),
+  logoUrl: z.string().nullish(),
+  website: z.string().nullish(),
+  knowMyBusiness: z.string().nullish(),
+  productsBrief: z.string().nullish(),
+  servicesBrief: z.string().nullish(),
+  isMsme: z.boolean().nullish(),
+  isDpiitStartup: z.boolean().nullish(),
+});
+
+export type PublicBusinessDirectoryItem = z.infer<typeof publicBusinessDirectoryItemSchema>;
+
 export const publicInstitutionDirectoryItemSchema = z.object({
   slug: publicSlugSchema,
   institutionName: z.string(),

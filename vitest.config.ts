@@ -27,6 +27,8 @@ export default defineConfig({
       '**/.scratch/**',
       // The release gate uses defensive application and database contract tests.
       'apps/api/test/attack-suite.spec.ts',
+      // Adversarial audit reproduction specs track open/fixed findings separately from CI.
+      'audit-tests/**',
       ...(isDbTest ? [] : ['**/*.local.test.ts']),
     ],
     server: {

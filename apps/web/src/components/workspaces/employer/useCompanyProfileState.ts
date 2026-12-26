@@ -50,6 +50,21 @@ export function useCompanyProfileState(initialCompany: CompanyItem) {
     pincode?: string | null;
     ownershipType?: string;
     companySize?: string;
+    phone?: string;
+    email?: string;
+    website?: string;
+    yearOfRegistration?: string;
+    commencementYear?: string;
+    founderOrDirector?: string;
+    directorPhotoUrl?: string;
+    designation?: string;
+    knowMyBusiness?: string;
+    productsBrief?: string;
+    servicesBrief?: string;
+    isMsme?: boolean;
+    udyamNumber?: string;
+    isDpiitStartup?: boolean;
+    dpiitNumber?: string;
   }) => {
     if (busProfile.companyName) setFormOrgName(busProfile.companyName);
     if (busProfile.sector) setFormSector(busProfile.sector);
@@ -62,6 +77,21 @@ export function useCompanyProfileState(initialCompany: CompanyItem) {
     if (busProfile.pincode) setFormPincode(busProfile.pincode);
     if (busProfile.ownershipType) setFormOwnership(busProfile.ownershipType as CompanyItem['ownershipType']);
     if (busProfile.companySize) setFormCompanySize(busProfile.companySize as CompanyItem['enterpriseSize']);
+    if (busProfile.phone !== undefined) setFormPhone(busProfile.phone);
+    if (busProfile.email !== undefined) setFormEmail(busProfile.email);
+    if (busProfile.website !== undefined) setFormWebsite(busProfile.website);
+    if (busProfile.yearOfRegistration !== undefined) setFormYearReg(busProfile.yearOfRegistration);
+    if (busProfile.commencementYear !== undefined) setFormCommenceYear(busProfile.commencementYear);
+    if (busProfile.founderOrDirector !== undefined) setFormFounder(busProfile.founderOrDirector);
+    if (busProfile.directorPhotoUrl !== undefined) setFormDirectorPhoto(busProfile.directorPhotoUrl);
+    if (busProfile.designation !== undefined) setFormDesignation(busProfile.designation);
+    if (busProfile.knowMyBusiness !== undefined) setFormKnowMyBusiness(busProfile.knowMyBusiness);
+    if (busProfile.productsBrief !== undefined) setFormProductsBrief(busProfile.productsBrief);
+    if (busProfile.servicesBrief !== undefined) setFormServicesBrief(busProfile.servicesBrief);
+    if (busProfile.isMsme !== undefined) setFormIsMsme(busProfile.isMsme);
+    if (busProfile.udyamNumber !== undefined) setFormUdyamNumber(busProfile.udyamNumber);
+    if (busProfile.isDpiitStartup !== undefined) setFormIsDpiit(busProfile.isDpiitStartup);
+    if (busProfile.dpiitNumber !== undefined) setFormDpiitNumber(busProfile.dpiitNumber);
   };
 
   const getUpdatedCompany = (prev: CompanyItem): CompanyItem => ({
@@ -99,7 +129,8 @@ export function useCompanyProfileState(initialCompany: CompanyItem) {
         ...Object.fromEntries(Object.entries(socialMediaDraft).map(([key, value]) => [key, value.trim()])),
       }
       : prev.socialMedia,
-    verified: formIsMsme,
+    verified: prev.verified,
+    udyamVerified: prev.udyamNumber === (formIsMsme ? formUdyamNumber.trim().toUpperCase() : '') ? prev.udyamVerified : false,
   });
 
   return {

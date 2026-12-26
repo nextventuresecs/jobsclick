@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
 import { safeHttpUrl } from '../../../lib/safe-url';
 import type { CompanyItem } from '../../../data/sampleCompanies';
-import { Edit3, CheckCircle2, Award } from 'lucide-react';
+import { Edit3, CheckCircle2, Award, ExternalLink, Clock } from 'lucide-react';
 
 interface CompanyProfileCardProps {
   readonly company: CompanyItem;
@@ -14,112 +14,262 @@ interface CompanyProfileCardProps {
 
 export function CompanyProfileCard({ company, onEdit }: CompanyProfileCardProps) {
   const t = useTranslations('EmployerWorkspace');
+  const tPolish = useTranslations('employerPolish');
+
+  const isUdyamVerified = Boolean(company.udyamVerified ?? (company.verified && company.isMsme));
+  const websiteHref = safeHttpUrl(company.website);
+  const locationParts = [company.city, company.district, company.state].filter(Boolean);
+
+  const socialItems = [
+    { key: 'instagram', label: tPolish('labelInstagram'), value: company.socialMedia?.instagram },
+    { key: 'facebook', label: tPolish('labelFacebook'), value: company.socialMedia?.facebook },
+    { key: 'youtube', label: tPolish('labelYoutube'), value: company.socialMedia?.youtube },
+    { key: 'other', label: tPolish('labelOtherSocial'), value: company.socialMedia?.other },
+  ];
+
+  const dash = <span className="text-gray-muted">—</span>;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div>
-          <h2 className="text-base font-bold text-gray-900">{t('profileHeading')}</h2>
-          <p className="text-xs text-gray-500">{t('profileSubheading')}</p>
+          <h2 className="text-base font-bold text-charcoal-dark">{t('profileHeading')}</h2>
+          <p className="mt-0.5 text-xs text-gray-muted">{t('profileSubheading')}</p>
         </div>
-        <Button type="button" variant="primary" size="sm" onClick={onEdit} className="inline-flex items-center gap-1.5">
-          <Edit3 className="w-4 h-4" />
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          onClick={onEdit}
+          className="min-h-11 w-full justify-center gap-1.5 sm:w-auto"
+        >
+          <Edit3 className="h-4 w-4" aria-hidden="true" />
           <span>{t('editProfile')}</span>
         </Button>
       </div>
 
-      {/* 1. Basic Info & Leadership Card */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-brand-orange border-b border-gray-100 pb-2">
-          1. Organization & Leadership Identity
+      {/* 1. Organization & Leadership Identity */}
+      <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="border-b border-surface-border pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
+          1. {tPolish('sectionOrgIdentity')}
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div><span className="text-gray-500">{t('labelCompanyName')}</span><p className="font-bold text-gray-900 mt-0.5 text-sm">{company.name}</p></div>
-          <div><span className="text-gray-500">{t('labelOwnershipType')}</span><p className="font-bold text-gray-900 mt-0.5">{company.ownershipType}</p></div>
-          <div><span className="text-gray-500">{t('labelSector')}</span><p className="font-bold text-gray-900 mt-0.5">{company.sector}</p></div>
-          <div><span className="text-gray-500">Founder / Director</span><p className="font-bold text-gray-900 mt-0.5">{company.founderOrDirector || '—'}</p></div>
-          <div><span className="text-gray-500">Designation</span><p className="font-bold text-gray-900 mt-0.5">{company.designation || 'Director'}</p></div>
-          <div><span className="text-gray-500">{t('labelEnterpriseSize')}</span><p className="font-bold text-gray-900 mt-0.5">{company.enterpriseSize} {t('enterprise')}</p></div>
-          <div><span className="text-gray-500">Year of Registration</span><p className="font-mono text-gray-900 mt-0.5">{company.yearOfRegistration || '—'}</p></div>
-          <div><span className="text-gray-500">Commencement of Business</span><p className="font-mono text-gray-900 mt-0.5">{company.commencementYear || '—'}</p></div>
+        <dl className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <span className="text-gray-500">Official Website</span>
-            <p className="mt-0.5">
-              {safeHttpUrl(company.website) ? (
+            <dt className="text-gray-muted">{t('labelCompanyName')}</dt>
+            <dd className="mt-0.5 text-sm font-bold text-charcoal-dark">{company.name || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{t('labelOwnershipType')}</dt>
+            <dd className="mt-0.5 font-semibold text-charcoal-dark">{company.ownershipType || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{t('labelSector')}</dt>
+            <dd className="mt-0.5 font-semibold text-charcoal-dark">{company.sector || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{tPolish('labelFounderDirector')}</dt>
+            <dd className="mt-0.5 font-semibold text-charcoal-dark">{company.founderOrDirector || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{tPolish('labelDesignation')}</dt>
+            <dd className="mt-0.5 font-semibold text-charcoal-dark">{company.designation || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{t('labelEnterpriseSize')}</dt>
+            <dd className="mt-0.5 font-semibold text-charcoal-dark">
+              {company.enterpriseSize ? `${company.enterpriseSize} ${t('enterprise')}` : dash}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{tPolish('labelYearRegistration')}</dt>
+            <dd className="mt-0.5 font-mono text-charcoal-dark">{company.yearOfRegistration || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{tPolish('labelCommencementYear')}</dt>
+            <dd className="mt-0.5 font-mono text-charcoal-dark">{company.commencementYear || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{tPolish('labelWebsite')}</dt>
+            <dd className="mt-0.5 break-all">
+              {websiteHref ? (
                 <a
-                  href={safeHttpUrl(company.website)!}
+                  href={websiteHref}
                   target="_blank"
-                  rel="noreferrer"
-                  className="text-brand-orange hover:underline font-medium"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-brand-orange hover:underline"
                 >
-                  {company.website}
+                  <span>{company.website}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
               ) : company.website ? (
-                <span className="text-gray-500 font-medium">{company.website}</span>
+                <span className="font-medium text-gray-muted">{company.website}</span>
               ) : (
-                <span className="text-gray-400">—</span>
+                dash
               )}
-            </p>
+            </dd>
           </div>
-        </div>
-      </div>
+        </dl>
+      </section>
 
-      {/* 2. Contact & Premise Location Card */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-brand-orange border-b border-gray-100 pb-2">
-          2. Operating Premise & Contact Channels
+      {/* 2. Operating Premise & Contact Channels */}
+      <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="border-b border-surface-border pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
+          2. {tPolish('sectionPremiseContact')}
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="sm:col-span-2"><span className="text-gray-500">{t('labelPlantLocation')}</span><p className="font-medium text-gray-900 mt-0.5">{company.address}</p></div>
-          <div><span className="text-gray-500">{t('labelJobCity')} / {t('labelJobDistrict')}</span><p className="font-medium text-gray-900 mt-0.5">{company.city}, {company.district}, {company.state}</p></div>
-          <div><span className="text-gray-500">{t('contactMobile')}</span><p className="font-mono text-gray-900 mt-0.5 font-bold">+91 {company.phone || '9876543210'}</p></div>
-          <div><span className="text-gray-500">{t('emailAddress')}</span><p className="font-medium text-gray-900 mt-0.5">{company.email || '—'}</p></div>
-        </div>
-      </div>
+        <dl className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <dt className="text-gray-muted">{t('labelPlantLocation')}</dt>
+            <dd className="mt-0.5 font-medium text-charcoal-dark">{company.address || dash}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">
+              {t('labelJobCity')} / {t('labelJobDistrict')}
+            </dt>
+            <dd className="mt-0.5 font-medium text-charcoal-dark">
+              {locationParts.length > 0 ? locationParts.join(', ') : dash}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-muted">{t('contactMobile')}</dt>
+            <dd className="mt-0.5 font-mono font-bold text-charcoal-dark">
+              {company.phone?.trim() ? `+91 ${company.phone.trim()}` : dash}
+            </dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-gray-muted">{t('emailAddress')}</dt>
+            <dd className="mt-0.5 break-all font-medium text-charcoal-dark">
+              {company.email?.trim() || dash}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-      {/* 3. Know My Business & Offerings */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-brand-orange border-b border-gray-100 pb-2">
-          3. Business Profile & What We Offer
+      {/* 3. Business Profile & Offerings */}
+      <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+        <h3 className="border-b border-surface-border pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
+          3. {tPolish('sectionBusinessProfile')}
         </h3>
         <div className="space-y-3 text-xs">
           <div>
-            <span className="text-gray-500 font-semibold">Know My Business (Overview)</span>
-            <p className="text-gray-800 leading-relaxed mt-1 bg-gray-50 p-3 rounded-xl border border-gray-100">
-              {company.knowMyBusiness || company.description}
+            <span className="font-semibold text-gray-muted">{tPolish('labelKnowMyBusiness')}</span>
+            <p className="mt-1 rounded-xl border border-surface-border bg-gray-surface p-3 leading-relaxed text-charcoal">
+              {company.knowMyBusiness?.trim() || company.description?.trim() || tPolish('notProvided')}
             </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <div><span className="text-gray-500 font-semibold">Products</span><p className="text-gray-800 mt-1 bg-gray-50 p-3 rounded-xl border border-gray-100">{company.productsBrief || '—'}</p></div>
-            <div><span className="text-gray-500 font-semibold">Services</span><p className="text-gray-800 mt-1 bg-gray-50 p-3 rounded-xl border border-gray-100">{company.servicesBrief || '—'}</p></div>
+          <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
+            <div>
+              <span className="font-semibold text-gray-muted">{tPolish('labelProducts')}</span>
+              <p className="mt-1 rounded-xl border border-surface-border bg-gray-surface p-3 text-charcoal">
+                {company.productsBrief?.trim() || tPolish('notProvided')}
+              </p>
+            </div>
+            <div>
+              <span className="font-semibold text-gray-muted">{tPolish('labelServices')}</span>
+              <p className="mt-1 rounded-xl border border-surface-border bg-gray-surface p-3 text-charcoal">
+                {company.servicesBrief?.trim() || tPolish('notProvided')}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 4. Registrations & Social Media */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-brand-orange border-b border-gray-100 pb-2">4. Government Registrations</h3>
+      {/* 4 & 5. Government Registrations & Social Media */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+          <h3 className="border-b border-surface-border pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
+            4. {tPolish('sectionGovRegistrations')}
+          </h3>
           <div className="space-y-3 text-xs">
-            <div className="flex items-center justify-between p-3 bg-emerald-50/60 rounded-xl border border-emerald-100">
-              <div><span className="font-bold text-emerald-950">{t('labelUdyamNumber')}</span><p className="font-mono text-emerald-800 mt-0.5">{company.udyamNumber || '—'}</p></div>
-              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            <div
+              className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                isUdyamVerified
+                  ? 'border-emerald-200 bg-emerald-50/60'
+                  : company.isMsme || company.udyamNumber
+                    ? 'border-amber-200 bg-amber-50/60'
+                    : 'border-surface-border bg-gray-surface'
+              }`}
+            >
+              <div className="min-w-0">
+                <span className="font-bold text-charcoal-dark">{t('labelUdyamNumber')}</span>
+                <p className="mt-0.5 break-all font-mono text-charcoal">
+                  {company.udyamNumber?.trim() || tPolish('notProvided')}
+                </p>
+                <span
+                  className={`mt-1 inline-block text-[11px] font-semibold ${
+                    isUdyamVerified
+                      ? 'text-emerald-800'
+                      : company.isMsme || company.udyamNumber
+                        ? 'text-amber-800'
+                        : 'text-gray-muted'
+                  }`}
+                >
+                  {isUdyamVerified
+                    ? tPolish('badgeVerifiedActive')
+                    : company.isMsme || company.udyamNumber
+                      ? tPolish('badgePendingVerification')
+                      : tPolish('badgeNotRegistered')}
+                </span>
+              </div>
+              {isUdyamVerified ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
+              ) : company.isMsme || company.udyamNumber ? (
+                <Clock className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+              ) : null}
             </div>
-            <div className="flex items-center justify-between p-3 bg-blue-50/60 rounded-xl border border-blue-100">
-              <div><span className="font-bold text-blue-950">{t('labelDpiitNumber')}</span><p className="font-mono text-blue-800 mt-0.5">{company.dpiitNumber || '—'}</p></div>
-              <Award className="w-5 h-5 text-blue-600" />
-            </div>
-          </div>
-        </div>
 
-        <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-xs space-y-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-brand-orange border-b border-gray-100 pb-2">5. Social Media Presence</h3>
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1.5 border-b border-gray-50"><span className="text-gray-500">Instagram</span><span className="font-mono text-gray-800 truncate max-w-[200px]">{company.socialMedia?.instagram || '—'}</span></div>
-            <div className="flex items-center justify-between py-1.5 border-b border-gray-50"><span className="text-gray-500">Facebook</span><span className="font-mono text-gray-800 truncate max-w-[200px]">{company.socialMedia?.facebook || '—'}</span></div>
-            <div className="flex items-center justify-between py-1.5 border-b border-gray-50"><span className="text-gray-500">YouTube</span><span className="font-mono text-gray-800 truncate max-w-[200px]">{company.socialMedia?.youtube || '—'}</span></div>
+            <div
+              className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 ${
+                company.isDpiitStartup && company.dpiitNumber
+                  ? 'border-blue-200 bg-blue-50/60'
+                  : 'border-surface-border bg-gray-surface'
+              }`}
+            >
+              <div className="min-w-0">
+                <span className="font-bold text-charcoal-dark">{t('labelDpiitNumber')}</span>
+                <p className="mt-0.5 break-all font-mono text-charcoal">
+                  {company.dpiitNumber?.trim() || tPolish('notProvided')}
+                </p>
+              </div>
+              {company.isDpiitStartup && company.dpiitNumber && (
+                <Award className="h-5 w-5 shrink-0 text-blue-600" aria-hidden="true" />
+              )}
+            </div>
           </div>
-        </div>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-6">
+          <h3 className="border-b border-surface-border pb-2 text-xs font-bold uppercase tracking-wider text-brand-orange">
+            5. {tPolish('sectionSocialPresence')}
+          </h3>
+          <dl className="divide-y divide-gray-100 text-xs">
+            {socialItems.map((item) => {
+              const href = safeHttpUrl(item.value);
+              return (
+                <div key={item.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 font-medium text-gray-muted">{item.label}</dt>
+                  <dd className="min-w-0 truncate font-mono text-charcoal-dark">
+                    {href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={tPolish('socialLinkLabel', { platform: item.label })}
+                        className="inline-flex max-w-[220px] items-center gap-1 truncate font-medium text-brand-orange hover:underline"
+                      >
+                        <span className="truncate">{item.value}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </a>
+                    ) : item.value?.trim() ? (
+                      <span className="text-gray-muted">{item.value}</span>
+                    ) : (
+                      dash
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
       </div>
     </div>
   );

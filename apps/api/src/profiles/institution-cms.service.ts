@@ -21,147 +21,7 @@ import { AuditLogRepository } from '../database/repositories/audit-log.repositor
 import { createActorAuthorizationContext } from '../auth/authorization-context.js';
 
 export const DEFAULT_INSTITUTION_CMS: InstitutionCmsInput = {
-  courses: [
-    {
-      id: 'c-default-1',
-      name: 'Electrician (DGT & NCVT Approved)',
-      code: 'ELE-201',
-      duration: '2 Years (4 Semesters)',
-      annualIntake: 60,
-      eligibility: '10th Standard Pass (Science & Mathematics)',
-      description:
-        'Comprehensive training in industrial automation, domestic wiring, transformer maintenance, and safety protocols.',
-    },
-    {
-      id: 'c-default-2',
-      name: 'Fitter & CNC Machining',
-      code: 'FIT-102',
-      duration: '2 Years (4 Semesters)',
-      annualIntake: 40,
-      eligibility: '10th Standard Pass',
-      description:
-        'Practical lathe operations, precision measurement, CNC programming, and workshop assembly manufacturing.',
-    },
-    {
-      id: 'c-default-3',
-      name: 'Computer Operator & Programming Assistant (COPA)',
-      code: 'COP-301',
-      duration: '1 Year (2 Semesters)',
-      annualIntake: 50,
-      eligibility: '10th Standard Pass',
-      description:
-        'Office automation, database management, web fundamentals, Python scripting, and accounting software.',
-    },
-  ],
-  subjects: [
-    {
-      id: 's-default-1',
-      courseName: 'Electrician (DGT & NCVT Approved)',
-      name: 'Trade Practical: Electrical Machines & Wiring',
-      code: 'PR-ELE-01',
-      semester: 'Semester 1',
-      credits: 6,
-      description: 'Hand tools, soldering, cable joints, earthing resistance testing.',
-    },
-    {
-      id: 's-default-2',
-      courseName: 'Electrician (DGT & NCVT Approved)',
-      name: 'Trade Theory: AC/DC Fundamentals & Magnetism',
-      code: 'TH-ELE-01',
-      semester: 'Semester 1',
-      credits: 4,
-      description: 'Single-phase and three-phase AC systems, power factor calculation.',
-    },
-    {
-      id: 's-default-3',
-      courseName: 'Fitter & CNC Machining',
-      name: 'Workshop Calculation & Science',
-      code: 'WCS-FIT-01',
-      semester: 'Semester 1',
-      credits: 3,
-      description: 'Applied physics, material stress-strain, cutting speeds.',
-    },
-  ],
-  feeStructure: [
-    {
-      id: 'f-default-1',
-      courseName: 'Electrician (DGT & NCVT Approved)',
-      tuitionFee: 15000,
-      developmentFee: 2000,
-      examFee: 1000,
-      hostelFee: 8000,
-      oneTimeAdmissionFee: 1000,
-      totalAnnualFee: 27000,
-      remarks: 'Fee payable per semester. State Post-Matric Scholarship available.',
-    },
-    {
-      id: 'f-default-2',
-      courseName: 'Fitter & CNC Machining',
-      tuitionFee: 14000,
-      developmentFee: 2000,
-      examFee: 1000,
-      hostelFee: 8000,
-      oneTimeAdmissionFee: 1000,
-      totalAnnualFee: 26000,
-      remarks: 'Includes protective safety kit and lab consumable insurance.',
-    },
-    {
-      id: 'f-default-3',
-      courseName: 'Computer Operator & Programming Assistant (COPA)',
-      tuitionFee: 12000,
-      developmentFee: 1500,
-      examFee: 1000,
-      hostelFee: 8000,
-      oneTimeAdmissionFee: 500,
-      totalAnnualFee: 23000,
-      remarks: 'Includes high-speed internet lab access and cloud IDE access.',
-    },
-  ],
-  departments: [
-    {
-      id: 'd-default-1',
-      name: 'Electrical & Power Trades Department',
-      hodName: 'Er. Rajesh Kumar',
-      contactEmail: 'electrical@campus.edu.in',
-      contactPhone: '+919876500001',
-      labsCount: 4,
-      description:
-        'State-of-the-art power distribution simulators, transformer bays, and smart metering labs.',
-    },
-    {
-      id: 'd-default-2',
-      name: 'Mechanical & Tooling Department',
-      hodName: 'Dr. Surendra Sharma',
-      contactEmail: 'mechanical@campus.edu.in',
-      contactPhone: '+919876500002',
-      labsCount: 3,
-      description:
-        'Heavy industrial machining workshop with 12 precision lathes and 2 3-axis CNC machines.',
-    },
-  ],
-  faculty: [
-    {
-      id: 'fac-default-1',
-      name: 'Er. Rajesh Kumar',
-      designation: 'Head of Department & Master Instructor',
-      department: 'Electrical & Power Trades Department',
-      qualification: 'B.Tech (Electrical), CITS Certified, Gold Medalist',
-      experienceYears: 14,
-      bio: 'Guided over 2,500 students into central PSU apprenticeships and smart grid maintenance.',
-    },
-    {
-      id: 'fac-default-2',
-      name: 'Dr. Surendra Sharma',
-      designation: 'Dean of Technical Academics',
-      department: 'Mechanical & Tooling Department',
-      qualification: 'M.Tech, Ph.D. in Manufacturing Systems',
-      experienceYears: 18,
-      bio: 'Published author in precision tooling and former technical advisor to heavy engineering units.',
-    },
-  ],
-  welcomeText:
-    'Dedicated to building skilled technical talent for India manufacturing and infrastructure sectors.',
-  updatedAt: new Date().toISOString(),
+  courses: [], subjects: [], feeStructure: [], departments: [], faculty: [], welcomeText: '',
 };
 
 function sanitizeObjectKeysForPublic(obj: unknown): unknown {
@@ -216,6 +76,13 @@ export class InstitutionCmsService {
     return sanitizeObjectKeysForPublic(rawCms);
   }
 
+  // Only the owner can reload editable IDs. Public readers receive slugs.
+  async getEditableCms(userId: string): Promise<InstitutionCmsInput> {
+    const profile = await this.profileRepository.findInstitutionProfileByUserId(userId);
+    if (!profile?.cms_data || !Object.keys(profile.cms_data).length) return DEFAULT_INSTITUTION_CMS;
+    return institutionCmsSchema.parse(profile.cms_data);
+  }
+
   /**
    * College staff updates course offerings, fee tables, and faculty (INT-02 & AC #1)
    */
@@ -224,7 +91,7 @@ export class InstitutionCmsService {
     const existing = await this.profileRepository.findInstitutionProfileByUserId(userId);
 
     const now = new Date().toISOString();
-    const id = existing?.id || `inst_${userId}`;
+    const id = existing?.id || randomUUID();
 
     const updatedProfile: InstitutionProfileRow = {
       id,

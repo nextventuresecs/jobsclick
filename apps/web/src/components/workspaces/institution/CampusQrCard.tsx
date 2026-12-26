@@ -12,12 +12,13 @@ interface CampusQrCardProps {
 export function CampusQrCard({ institution }: CampusQrCardProps) {
   const t = useTranslations('InstitutionWorkspace');
 
+  if (!institution.slug) return null;
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <ProfileQrShareCard
         title={institution.institutionName}
-        subtitle={`${institution.affiliation} • Established ${institution.establishmentYear}`}
-        path={`/institution/${institution.slug || institution.id}`}
+        subtitle={`${institution.affiliation} • ${institution.establishmentYear}`}
+        path={`/institution/${institution.slug}`}
         badgeText={t('campusQrHeading')}
         description={t('campusQrSubheading')}
         downloadFileName={`${institution.institutionName}-campus-qr`}

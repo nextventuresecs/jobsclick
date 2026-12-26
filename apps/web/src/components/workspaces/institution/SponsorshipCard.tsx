@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
 import {
@@ -55,6 +55,8 @@ export function SponsorshipCard({
   onActivateSuccess,
 }: SponsorshipCardProps) {
   const t = useTranslations('sponsorship');
+  const tp = useTranslations('institutionPolish');
+  const mountedRef = useRef(true);
 
   const [studentCount, setStudentCount] = useState<number>(
     enrolledStudentsCount > 0 ? enrolledStudentsCount : 250
@@ -80,18 +82,19 @@ export function SponsorshipCard({
     useRazorpayCheckout();
 
   // Fetch current server grant status on mount
-  const fetchGrantStatus = useCallback(async () => {
+  const fetchGrantStatus = useCallback(async (signal?: AbortSignal) => {
     try {
       const res = await fetch(
         `/api/institution/sponsorship/status?institutionId=${encodeURIComponent(institutionId)}`,
         {
           headers: { Accept: 'application/json' },
           cache: 'no-store',
+          signal,
         }
       );
-      if (res.ok) {
+      if (res.ok && mountedRef.current) {
         const data = await res.json();
-        if (data?.status === 'active' && data?.tier) {
+        if (mountedRef.current && data?.status === 'active' && data?.tier) {
           setActiveGrant({
             tier: data.tier,
             cap: data.cap,
@@ -101,12 +104,18 @@ export function SponsorshipCard({
         }
       }
     } catch {
-      // Ignore initial status fetch failure
+      // Ignore initial status fetch failure or abort
     }
   }, [institutionId]);
 
   useEffect(() => {
-    fetchGrantStatus();
+    mountedRef.current = true;
+    const controller = new AbortController();
+    void fetchGrantStatus(controller.signal);
+    return () => {
+      mountedRef.current = false;
+      controller.abort();
+    };
   }, [fetchGrantStatus]);
 
   // Dynamic Tier & Fee Calculation (WAL-05, Section 10.1)
@@ -189,7 +198,7 @@ export function SponsorshipCard({
                 seatsUsed: data.seatsUsed ?? 0,
                 expiresAt: data.expiresAt,
               };
-              setActiveGrant(updatedGrant);
+              if (mountedRef.current) setActiveGrant(updatedGrant);
               onActivateSuccess?.({
                 tier: updatedGrant.tier,
                 totalStudents: updatedGrant.cap ?? studentCount,
@@ -201,7 +210,7 @@ export function SponsorshipCard({
           return false;
         },
         onSuccess: () => {
-          fetchGrantStatus();
+          void fetchGrantStatus();
         },
       });
     } catch (err) {
@@ -225,40 +234,35 @@ export function SponsorshipCard({
     checkoutState === 'crediting';
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden space-y-6">
+    <section className="space-y-6 overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-orange-50 via-amber-50 to-orange-100/50 p-6 border-b border-orange-100">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="border-b border-orange-100 bg-gradient-to-r from-orange-50 via-amber-50 to-orange-100/50 p-5 sm:p-6">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-orange-600 text-white flex items-center justify-center shadow-xs">
-              <Award className="w-6 h-6" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-orange-600 text-white shadow-xs">
+              <Award className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-gray-900">{t('title')}</h2>
-              <p className="text-xs text-gray-600 mt-0.5">
-                <span className="font-semibold text-gray-800">{institutionName}</span> ·{' '}
+              <h2 className="text-lg font-bold text-charcoal-dark">{t('title')}</h2>
+              <p className="mt-0.5 text-xs text-gray-text">
+                <span className="font-semibold text-charcoal-dark">{institutionName}</span> ·{' '}
                 {t('subtitle')}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
-              WAL-05 · Section 10.1
-            </span>
-          </div>
         </div>
 
         {/* Active Status Ribbon */}
         {activeGrant ? (
-          <div className="mt-5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-emerald-900">
+          <div className="mt-5 flex flex-col justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900 sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
               <div>
                 <p className="text-xs font-bold">
                   {t('activeBannerTitle')} ({activeGrant.tier} Tier)
                 </p>
-                <p className="text-[11px] text-emerald-800 mt-0.5">
+                <p className="mt-0.5 text-[11px] text-emerald-800">
                   {activeGrant.cap
                     ? t('activeCapUsed', {
                         used: activeGrant.seatsUsed,
@@ -273,32 +277,40 @@ export function SponsorshipCard({
                 </p>
               </div>
             </div>
-            <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 self-start sm:self-auto">
+            <span className="self-start rounded-lg border border-emerald-300 bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800 sm:self-auto">
               {t('alreadyActive', { date: formattedExpiry || '' })}
             </span>
           </div>
         ) : (
-          <div className="mt-5 p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-amber-900">
-            <Users className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="mt-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+            <Users className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
             <div>
               <p className="text-xs font-bold">{t('inactiveBannerTitle')}</p>
-              <p className="text-[11px] text-amber-800 mt-0.5">{t('inactiveBannerDesc')}</p>
+              <p className="mt-0.5 text-[11px] text-amber-800">{t('inactiveBannerDesc')}</p>
             </div>
           </div>
         )}
 
         {/* Success Banner */}
         {checkoutState === 'success' && (
-          <div className="mt-3 p-3 rounded-xl bg-teal-50 border border-teal-200 flex items-center gap-2 text-teal-800 text-xs font-medium">
-            <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-3 flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs font-medium text-teal-800"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" aria-hidden="true" />
             <span>{t('grantActiveSuccess')}</span>
           </div>
         )}
 
         {/* Error Banner */}
         {(checkoutError || formValidationMsg) && (
-          <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2 text-red-800 text-xs font-medium">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+          <div
+            role="alert"
+            aria-live="polite"
+            className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
             <span>
               {formValidationMsg ||
                 (checkoutError === 'SPONSORSHIP_ALREADY_ACTIVE'
@@ -309,111 +321,111 @@ export function SponsorshipCard({
         )}
       </div>
 
-      <div className="p-6 pt-0 space-y-6">
+      <div className="space-y-6 p-5 pt-0 sm:p-6 sm:pt-0">
         {/* Tier Cards Comparison */}
         <div>
-          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">
+          <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-muted">
             {t('tierSelectionTitle')}
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {/* Small Tier */}
             <div
-              className={`p-4 rounded-xl border transition-all ${
+              className={`rounded-xl border p-4 motion-safe:transition-colors ${
                 calculation.tier === 'Small'
-                  ? 'border-orange-500 bg-orange-50/30 ring-2 ring-orange-500/20 shadow-xs'
-                  : 'border-gray-200 bg-white hover:border-gray-300'
+                  ? 'border-orange-500 bg-orange-50/30 shadow-xs ring-2 ring-orange-500/20'
+                  : 'border-surface-border bg-white hover:border-gray-300'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900">{t('tierSmallTitle')}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-charcoal-dark">{t('tierSmallTitle')}</span>
                 {calculation.tier === 'Small' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-600 text-white">
-                    Selected
+                  <span className="rounded-full bg-orange-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                    {tp('selectedBadge')}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-gray-500 mt-1">{t('tierSmallRange')}</p>
-              <p className="text-xs text-orange-700 font-medium mt-1">
+              <p className="mt-1 text-xs text-gray-muted">{t('tierSmallRange')}</p>
+              <p className="mt-1 text-xs font-medium text-orange-700">
                 {t('coversUpTo', { count: SPONSORSHIP_TIERS.Small.maxStudents })}
               </p>
-              <p className="text-lg font-extrabold text-gray-900 mt-2">
+              <p className="mt-2 text-lg font-extrabold tabular-nums text-charcoal-dark">
                 ₹{SPONSORSHIP_TIERS.Small.ratePerStudentInr}
-                <span className="text-xs font-normal text-gray-500"> / student / yr</span>
+                <span className="text-xs font-normal text-gray-muted"> {tp('perStudentYear')}</span>
               </p>
             </div>
 
             {/* Medium Tier */}
             <div
-              className={`p-4 rounded-xl border transition-all ${
+              className={`rounded-xl border p-4 motion-safe:transition-colors ${
                 calculation.tier === 'Medium'
-                  ? 'border-orange-500 bg-orange-50/30 ring-2 ring-orange-500/20 shadow-xs'
-                  : 'border-gray-200 bg-white hover:border-gray-300'
+                  ? 'border-orange-500 bg-orange-50/30 shadow-xs ring-2 ring-orange-500/20'
+                  : 'border-surface-border bg-white hover:border-gray-300'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900">{t('tierMediumTitle')}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-charcoal-dark">{t('tierMediumTitle')}</span>
                 {calculation.tier === 'Medium' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-600 text-white">
-                    Selected
+                  <span className="rounded-full bg-orange-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                    {tp('selectedBadge')}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-gray-500 mt-1">{t('tierMediumRange')}</p>
-              <p className="text-xs text-orange-700 font-medium mt-1">
+              <p className="mt-1 text-xs text-gray-muted">{t('tierMediumRange')}</p>
+              <p className="mt-1 text-xs font-medium text-orange-700">
                 {t('coversUpTo', { count: SPONSORSHIP_TIERS.Medium.maxStudents })}
               </p>
-              <p className="text-lg font-extrabold text-gray-900 mt-2">
+              <p className="mt-2 text-lg font-extrabold tabular-nums text-charcoal-dark">
                 ₹{SPONSORSHIP_TIERS.Medium.ratePerStudentInr}
-                <span className="text-xs font-normal text-gray-500"> / student / yr</span>
+                <span className="text-xs font-normal text-gray-muted"> {tp('perStudentYear')}</span>
               </p>
             </div>
 
             {/* Large Tier */}
             <div
-              className={`p-4 rounded-xl border transition-all ${
+              className={`rounded-xl border p-4 motion-safe:transition-colors ${
                 calculation.tier === 'Large'
-                  ? 'border-orange-500 bg-orange-50/30 ring-2 ring-orange-500/20 shadow-xs'
-                  : 'border-gray-200 bg-white hover:border-gray-300'
+                  ? 'border-orange-500 bg-orange-50/30 shadow-xs ring-2 ring-orange-500/20'
+                  : 'border-surface-border bg-white hover:border-gray-300'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900">{t('tierLargeTitle')}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-charcoal-dark">{t('tierLargeTitle')}</span>
                 {calculation.tier === 'Large' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-600 text-white">
-                    Selected
+                  <span className="rounded-full bg-orange-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                    {tp('selectedBadge')}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-gray-500 mt-1">{t('tierLargeRange')}</p>
-              <p className="text-xs text-orange-700 font-medium mt-1">
+              <p className="mt-1 text-xs text-gray-muted">{t('tierLargeRange')}</p>
+              <p className="mt-1 text-xs font-medium text-orange-700">
                 {t('coversUpTo', { count: `${SPONSORSHIP_TIERS.Large.minStudents}+` })}
               </p>
-              <p className="text-lg font-extrabold text-gray-900 mt-2">
+              <p className="mt-2 text-lg font-extrabold tabular-nums text-charcoal-dark">
                 ₹{SPONSORSHIP_TIERS.Large.ratePerStudentInr}
-                <span className="text-xs font-normal text-gray-500"> / student / yr</span>
+                <span className="text-xs font-normal text-gray-muted"> {tp('perStudentYear')}</span>
               </p>
             </div>
           </div>
         </div>
 
         {/* Interactive Cost Calculator */}
-        <div className="p-5 rounded-2xl bg-gray-50 border border-gray-200 space-y-4">
+        <div className="space-y-4 rounded-2xl border border-surface-border bg-gray-surface p-4 sm:p-5">
           <div className="flex items-center gap-2">
-            <Calculator className="w-4 h-4 text-orange-600" />
-            <h4 className="text-xs font-bold text-gray-900">{t('calculatorHeading')}</h4>
+            <Calculator className="h-4 w-4 text-orange-600" aria-hidden="true" />
+            <h3 className="text-xs font-bold text-charcoal-dark">{t('calculatorHeading')}</h3>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+          <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 md:gap-6">
             {/* Student Count & Billing State Input */}
             <div className="space-y-4">
               <div>
                 <label
                   htmlFor="studentCountInput"
-                  className="block text-xs font-semibold text-gray-700"
+                  className="block text-xs font-semibold text-gray-text"
                 >
                   {t('studentCountLabel')}
                 </label>
-                <div className="mt-1 relative rounded-xl shadow-xs">
+                <div className="relative mt-1 rounded-xl shadow-xs">
                   <input
                     id="studentCountInput"
                     type="number"
@@ -425,21 +437,26 @@ export function SponsorshipCard({
                     onChange={(e) =>
                       setStudentCount(Math.max(1, parseInt(e.target.value, 10) || 1))
                     }
-                    className="w-full px-3.5 py-2.5 text-sm font-bold text-gray-900 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 disabled:opacity-50"
+                    className="min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-bold tabular-nums text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 disabled:opacity-50"
                   />
                 </div>
-                <p className="text-[11px] text-gray-500 mt-1">{t('studentCountHelper')}</p>
+                <p className="mt-1 text-[11px] text-gray-muted">{t('studentCountHelper')}</p>
 
-                <div className="flex items-center gap-2 mt-3">
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                   {[500, 1500, 3000, 12000].map((preset) => (
                     <button
                       key={preset}
                       type="button"
+                      aria-pressed={studentCount === preset}
                       disabled={!!activeGrant || isCheckoutBusy}
                       onClick={() => setStudentCount(preset)}
-                      className="text-[11px] font-semibold px-2 py-1 rounded-md bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 transition-colors disabled:opacity-50"
+                      className={`min-h-11 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal disabled:opacity-50 ${
+                        studentCount === preset
+                          ? 'border-orange-500 bg-orange-50 text-orange-800'
+                          : 'border-surface-border bg-white text-gray-text hover:bg-gray-soft'
+                      }`}
                     >
-                      {preset.toLocaleString('en-IN')} students
+                      {tp('studentsPreset', { count: preset.toLocaleString('en-IN') })}
                     </button>
                   ))}
                 </div>
@@ -447,17 +464,21 @@ export function SponsorshipCard({
 
               {/* Institution Billing State & GSTIN */}
               {!activeGrant && (
-                <div className="p-4 bg-white rounded-xl border border-gray-200 space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
-                    <Receipt className="w-4 h-4 text-orange-600" />
+                <div className="space-y-3 rounded-xl border border-surface-border bg-white p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-charcoal-dark">
+                    <Receipt className="h-4 w-4 text-orange-600" aria-hidden="true" />
                     <span>{t('billingState')}</span>
                   </div>
                   <div>
+                    <label htmlFor="sponsorship-billing-state" className="mb-1 block text-[11px] font-semibold text-gray-muted">
+                      {tp('billingStateLabel')}
+                    </label>
                     <select
+                      id="sponsorship-billing-state"
                       value={billingStateCode}
                       disabled={isCheckoutBusy}
                       onChange={(e) => setBillingStateCode(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg bg-gray-50 text-gray-900"
+                      className="min-h-11 w-full rounded-lg border border-gray-300 bg-gray-surface px-3 py-2 text-xs text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                     >
                       {INDIAN_GST_STATES.map((s) => (
                         <option key={s.code} value={s.code}>
@@ -467,14 +488,18 @@ export function SponsorshipCard({
                     </select>
                   </div>
                   <div>
+                    <label htmlFor="sponsorship-gstin" className="mb-1 block text-[11px] font-semibold text-gray-muted">
+                      {tp('gstinLabel')}
+                    </label>
                     <input
+                      id="sponsorship-gstin"
                       type="text"
                       value={billingGstin}
                       disabled={isCheckoutBusy}
                       onChange={(e) => setBillingGstin(e.target.value.toUpperCase().trim())}
                       placeholder={t('gstinOptional')}
                       maxLength={15}
-                      className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg uppercase font-mono"
+                      className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-xs uppercase text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                     />
                   </div>
                 </div>
@@ -482,34 +507,34 @@ export function SponsorshipCard({
             </div>
 
             {/* Breakdown Quote Box */}
-            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs space-y-2.5">
+            <div className="space-y-2.5 rounded-xl border border-surface-border bg-white p-4 shadow-xs">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-500">{t('calculatedTier')}</span>
-                <span className="font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded text-[11px]">
+                <span className="text-gray-muted">{t('calculatedTier')}</span>
+                <span className="rounded bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700">
                   {calculation.tier} Tier
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-500">{t('ratePerStudent')}</span>
-                <span className="font-mono font-semibold text-gray-900">
+                <span className="text-gray-muted">{t('ratePerStudent')}</span>
+                <span className="font-mono font-semibold tabular-nums text-charcoal-dark">
                   ₹{calculation.rate} / student
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-500">{t('baseFee')}</span>
-                <span className="font-mono font-semibold text-gray-900">
+                <span className="text-gray-muted">{t('baseFee')}</span>
+                <span className="font-mono font-semibold tabular-nums text-charcoal-dark">
                   ₹{calculation.baseFee.toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-500">{t('gstAmount')}</span>
-                <span className="font-mono font-semibold text-gray-900">
+                <span className="text-gray-muted">{t('gstAmount')}</span>
+                <span className="font-mono font-semibold tabular-nums text-charcoal-dark">
                   ₹{calculation.gstAmount.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900">{t('totalAnnualFee')}</span>
-                <span className="text-base font-extrabold text-orange-600 font-mono">
+              <div className="flex items-center justify-between border-t border-gray-100 pt-2.5">
+                <span className="text-xs font-bold text-charcoal-dark">{t('totalAnnualFee')}</span>
+                <span className="font-mono text-base font-extrabold tabular-nums text-orange-700">
                   ₹{calculation.totalFee.toLocaleString('en-IN')}
                 </span>
               </div>
@@ -517,28 +542,28 @@ export function SponsorshipCard({
           </div>
 
           {/* Action CTA & Terms */}
-          <div className="pt-2 space-y-3">
+          <div className="space-y-3 pt-2">
             {!activeGrant && (
-              <label className="flex items-start gap-2.5 cursor-pointer">
+              <label className="flex cursor-pointer items-start gap-2.5">
                 <input
                   type="checkbox"
                   checked={termsAccepted}
                   disabled={isCheckoutBusy}
                   onChange={(e) => setTermsAccepted(e.target.checked)}
-                  className="w-4 h-4 mt-0.5 text-orange-600 rounded border-gray-300 focus:ring-orange-500"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-orange-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                 />
-                <span className="text-xs text-gray-600">{t('termsCheckbox')}</span>
+                <span className="text-xs leading-relaxed text-gray-text">{t('termsCheckbox')}</span>
               </label>
             )}
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="space-y-1 text-[11px] text-gray-500">
-                <div className="flex items-center gap-1.5 text-gray-700">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            <div className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="space-y-1 text-[11px] text-gray-muted">
+                <div className="flex items-center gap-1.5 text-gray-text">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
                   <span>{t('unlimitedApplicationsBenefit')}</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-gray-700">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <div className="flex items-center gap-1.5 text-gray-text">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
                   <span>{t('noWalletDeduction')}</span>
                 </div>
               </div>
@@ -547,21 +572,21 @@ export function SponsorshipCard({
                 type="button"
                 onClick={handleActivate}
                 disabled={!!activeGrant || isCheckoutBusy || !termsAccepted}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white font-bold text-xs shadow-xs hover:shadow transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 px-6 py-3 text-xs font-bold text-white shadow-xs motion-safe:transition-colors hover:from-orange-700 hover:to-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {checkoutState === 'creating' ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
                     <span>{t('activating')}</span>
                   </>
                 ) : checkoutState === 'verifying' ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
                     <span>{t('verifyingSponsorship')}</span>
                   </>
                 ) : checkoutState === 'crediting' ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
                     <span>{t('pollingStatus')}</span>
                   </>
                 ) : activeGrant ? (
@@ -569,7 +594,7 @@ export function SponsorshipCard({
                 ) : (
                   <>
                     <span>{t('btnActivate')}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </>
                 )}
               </button>
@@ -577,6 +602,6 @@ export function SponsorshipCard({
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

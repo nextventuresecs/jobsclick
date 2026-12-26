@@ -1,12 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
+import { useWorkspaceTabs } from '../useWorkspaceTabs';
+import { useState, useEffect, useCallback } from 'react';
 import type { CompanyItem } from '../../../data/sampleCompanies';
-
 import type { JobItem } from '../../../data/sampleJobs';
-
 import type { ApplicationData } from '../../../data/sampleWorkspaces';
-
 import type { ApplicationStatus } from '@indian-job-portal/validation';
 import { udyamNumberSchema, createJobSchema } from '@indian-job-portal/validation';
 import { useCompanyProfileState } from './useCompanyProfileState';
@@ -21,12 +20,15 @@ interface UseEmployerWorkspaceProps {
   readonly addToast: (toast: { type: 'success' | 'error' | 'info'; title: string; message: string }) => void;
 }
 
+const tabs = ['overview','post-job','manage-jobs','applicants','qr-code','profile','messages','notifications'] as const;
+
 export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast }: UseEmployerWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'post-job' | 'manage-jobs' | 'applicants' | 'qr-code' | 'profile'>('overview');
+  const tp = useTranslations('employerPolish');
+  const [activeTab, setActiveTab, activeSection] = useWorkspaceTabs(tabs);
   const [company, setCompany] = useState<CompanyItem>({
     id: user?.id || '',
-    name: 'Enterprise',
-    sector: 'Manufacturing',
+    name: '',
+    sector: '',
     address: '',
     city: '',
     district: '',
@@ -39,6 +41,7 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     enterpriseSize: 'Small',
     udyamNumber: '',
     verified: false,
+    udyamVerified: false,
     activeJobsCount: 0,
     logoUrl: '/images/companies/company-placeholder.svg',
   });
@@ -46,6 +49,10 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
   const [viewingApplicant, setViewingApplicant] = useState<ApplicationData | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
+  const [isSubmittingJob, setIsSubmittingJob] = useState(false);
+  const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const { formData: editFormData, syncFromBusinessProfile, getUpdatedCompany, resetSocialMediaDraft } =
     useCompanyProfileState(company);
@@ -55,13 +62,16 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
   const [applicants, setApplicants] = useState<readonly ApplicationData[]>([]);
   const [applicantSearch, setApplicantSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [jobFilter, setJobFilter] = useState<string>('all');
 
   const filteredApplicants = applicants.filter((app) => {
+    if (jobFilter !== 'all' && app.jobId !== jobFilter) return false;
     if (applicantSearch.trim()) {
       const q = applicantSearch.toLowerCase();
       const matchName = app.candidateName.toLowerCase().includes(q);
       const matchJob = app.jobTitle.toLowerCase().includes(q);
-      if (!matchName && !matchJob) return false;
+      const matchId = app.candidateId.toLowerCase().includes(q);
+      if (!matchName && !matchJob && !matchId) return false;
     }
     if (statusFilter !== 'all' && app.status !== statusFilter) return false;
     return true;
@@ -72,45 +82,91 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
 
   useEffect(() => {
     return loadEmployerWorkspaceData({
-      apiUrl, authHeader: '', userId, company,
-      setCompany, setIsOnboardingComplete, syncFromBusinessProfile, setCompanyJobs, setApplicants,
+      apiUrl,
+      authHeader: '',
+      userId,
+      company,
+      setCompany,
+      setIsOnboardingComplete,
+      syncFromBusinessProfile: (profile) => {
+        syncFromBusinessProfile(profile);
+        postJobState.syncLocationFromCompany(profile);
+      },
+      setCompanyJobs,
+      setApplicants,
+      setIsLoading: setIsLoadingWorkspace,
+      setLoadError,
     });
-  }, [user, company.id]);
+  }, [userId, reloadNonce]);
+
+  const reloadWorkspace = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  const handleReviewApplicants = useCallback((jobId?: string) => {
+    setJobFilter(jobId ?? 'all');
+    setActiveTab('applicants');
+  }, [setActiveTab]);
+
+  const clearApplicantFilters = useCallback(() => {
+    setApplicantSearch('');
+    setStatusFilter('all');
+    setJobFilter('all');
+  }, []);
 
   const handlePostJob = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingJob) return;
+
     if (!isOnboardingComplete) {
       addToast({
         type: 'error',
-        title: 'Complete Company Profile Required',
-        message: 'Please complete your company name, sector, city, and district before posting a job.',
+        title: tp('postJobGateTitle'),
+        message: tp('postJobGateDesc'),
       });
       setActiveTab('profile');
       setIsEditingProfile(true);
       return;
     }
+
     postJobState.setFormErrors([]);
+    postJobState.setSuccessNotice('');
+    const minPay = Number(postJobState.salaryMin);
+    const maxPay = Number(postJobState.salaryMax);
+    if (!Number.isFinite(minPay) || !Number.isFinite(maxPay) || maxPay < minPay) {
+      const msg = tp('payRange');
+      postJobState.setFormErrors([msg]);
+      addToast({ type: 'error', title: tp('invalid'), message: msg });
+      return;
+    }
+
     const parsedSkills = postJobState.skillsInput.split(',').map((s) => s.trim()).filter(Boolean);
     const jobPayload = {
-      title: postJobState.title.trim(), description: postJobState.description.trim(),
-      category: postJobState.category, employmentType: postJobState.employmentType,
-      experienceLevel: postJobState.experienceLevel, minPay: Number(postJobState.salaryMin),
-      maxPay: Number(postJobState.salaryMax), city: postJobState.jobCity.trim() || company.city,
+      title: postJobState.title.trim(),
+      description: postJobState.description.trim(),
+      category: postJobState.category,
+      employmentType: postJobState.employmentType,
+      experienceLevel: postJobState.experienceLevel,
+      minPay,
+      maxPay,
+      city: postJobState.jobCity.trim() || company.city,
       district: postJobState.jobDistrict.trim() || company.district,
       state: postJobState.jobState.trim() || company.state || 'India',
       stateCode: postJobState.jobStateCode ?? company.stateCode ?? null,
       districtId: postJobState.jobDistrictId ?? company.districtId ?? null,
-      openings: Number(postJobState.openings), skills: parsedSkills,
+      openings: Number(postJobState.openings),
+      skills: parsedSkills,
     };
 
     const validation = createJobSchema.safeParse(jobPayload);
     if (!validation.success) {
       const errs = validation.error.issues.map((i) => i.message);
       postJobState.setFormErrors(errs);
-      addToast({ type: 'error', title: 'Validation Error', message: errs[0] || 'Please review fields.' });
+      addToast({ type: 'error', title: tp('invalid'), message: errs[0] || tp('review') });
       return;
     }
 
+    setIsSubmittingJob(true);
     try {
       const created = await postNewJobApi(apiUrl, '', userId, validation.data);
       if (!created || !created.id) {
@@ -118,49 +174,60 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
       }
       const newJob: JobItem = {
         id: created.id,
+        slug: created.slug,
         title: postJobState.title.trim(),
         companyName: company.name,
         companyId: company.id,
-        location: postJobState.plantLocation.trim() || company.address,
-        district: postJobState.jobDistrict.trim() || company.district,
-        state: postJobState.jobState.trim() || company.state,
+        companySlug: company.slug,
+        location: postJobState.plantLocation.trim() || `${jobPayload.city}, ${jobPayload.district}`,
+        district: jobPayload.district,
+        state: jobPayload.state,
         category: postJobState.category,
         employmentType: postJobState.employmentType,
-        salaryMin: Number(postJobState.salaryMin),
-        salaryMax: Number(postJobState.salaryMax),
-        openings: Number(postJobState.openings),
+        salaryMin: minPay,
+        salaryMax: maxPay,
+        openings: jobPayload.openings,
         experienceLevel: postJobState.experienceLevel,
         skills: parsedSkills,
         description: postJobState.description.trim(),
-        requirements: [`Qualification: ${postJobState.qualification}`, `Shift: ${postJobState.workShift}`, 'Valid certificate'],
+        requirements: [],
         postedDate: new Date().toISOString().split('T')[0] ?? '',
-        expiryDate: new Date(Date.now() + 45 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] ?? '',
+        expiryDate: '',
         status: 'active',
         applicantCount: 0,
         isUrgent: false,
       };
 
-      setCompanyJobs([newJob, ...companyJobs]);
-      addToast({ type: 'success', title: 'Vacancy Published Successfully', message: `Position "${newJob.title}" is active.` });
-      postJobState.setSuccessNotice(`Job posting "${newJob.title}" published successfully.`);
+      setCompanyJobs((prev) => [newJob, ...prev]);
+      addToast({ type: 'success', title: tp('published'), message: tp('activeJob', { title: newJob.title }) });
+      postJobState.setSuccessNotice(tp('published'));
       postJobState.resetForm();
-      setTimeout(() => { setActiveTab('manage-jobs'); postJobState.setSuccessNotice(''); }, 1200);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to publish job vacancy. Please try again.';
-      addToast({ type: 'error', title: 'Publishing Failed', message: msg });
+      setActiveTab('manage-jobs');
+    } catch {
+      const msg = tp('retryPublish');
+      postJobState.setFormErrors([msg]);
+      addToast({ type: 'error', title: tp('publishFailed'), message: msg });
+    } finally {
+      setIsSubmittingJob(false);
     }
   };
 
   const handleUpdateStatus = async (appId: string, newStatus: ApplicationStatus) => {
     const previousApplicants = applicants;
     setApplicants((prev) => prev.map((a) => (a.id === appId ? { ...a, status: newStatus } : a)));
+    setViewingApplicant((prev) => (prev && prev.id === appId ? { ...prev, status: newStatus } : prev));
     try {
       await updateAppStatusApi(apiUrl, '', userId, appId, newStatus);
-      addToast({ type: 'info', title: 'Status Updated', message: `Candidate status set to "${newStatus}".` });
-    } catch (err) {
+      addToast({ type: 'info', title: tp('changed'), message: tp('savedStatus') });
+    } catch {
       setApplicants(previousApplicants);
-      const msg = err instanceof Error ? err.message : 'Could not update applicant status. Changes reverted.';
-      addToast({ type: 'error', title: 'Update Failed', message: msg });
+      setViewingApplicant((prev) =>
+        prev && prev.id === appId
+          ? previousApplicants.find((a) => a.id === appId) ?? prev
+          : prev,
+      );
+      const msg = tp('reverted');
+      addToast({ type: 'error', title: tp('changeFailed'), message: msg });
     }
   };
 
@@ -168,16 +235,17 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     setIsSendingInvite(true);
     try {
       const res = await sendInterviewInviteSmsApi(apiUrl, '', userId, appId);
+      if (!res.success) throw new Error('INVITE_FAILED');
       addToast({
         type: 'success',
-        title: 'Interview Invite Dispatched',
-        message: res.message || 'Confidential interview invitation sent via SMS to candidate.',
+        title: tp('invite'),
+        message: tp('inviteRequest'),
       });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to send interview invitation.';
+    } catch {
+      const msg = tp('retryInvite');
       addToast({
         type: 'error',
-        title: 'Invite Failed',
+        title: tp('inviteFailed'),
         message: msg,
       });
     } finally {
@@ -190,7 +258,7 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     if (editFormData.formIsMsme && editFormData.formUdyamNumber) {
       const parsedUdyam = udyamNumberSchema.safeParse(editFormData.formUdyamNumber);
       if (!parsedUdyam.success) {
-        addToast({ type: 'error', title: 'Invalid Udyam Number', message: 'Format must be UDYAM-XX-00-0000000' });
+        addToast({ type: 'error', title: tp('udyam'), message: tp('format') });
         return;
       }
     }
@@ -198,32 +266,59 @@ export function useEmployerWorkspace({ user, accessToken: _accessToken, addToast
     const updated = getUpdatedCompany(company);
     setCompany(updated);
     try {
-      await updateBusinessProfileApi(apiUrl, '', userId, updated);
+      const savedResponse = await updateBusinessProfileApi(apiUrl, '', userId, updated);
+      if (savedResponse && typeof savedResponse === 'object' && 'slug' in savedResponse && typeof savedResponse.slug === 'string') {
+        setCompany((prev) => ({ ...prev, slug: savedResponse.slug }));
+      }
       resetSocialMediaDraft();
       setIsEditingProfile(false);
       setIsOnboardingComplete(isCompanyOnboardingComplete(updated));
-      addToast({ type: 'success', title: 'Profile Updated Successfully', message: `${updated.name} profile saved.` });
-    } catch (err) {
+      postJobState.syncLocationFromCompany(updated);
+      addToast({ type: 'success', title: tp('savedCompany'), message: tp('savedName', { name: updated.name }) });
+    } catch {
       setCompany(previousCompany);
-      const msg = err instanceof Error ? err.message : 'Failed to save business profile. Changes reverted.';
-      addToast({ type: 'error', title: 'Profile Save Failed', message: msg });
+      const msg = tp('review');
+      addToast({ type: 'error', title: tp('saveFailed'), message: msg });
     }
   };
 
   return {
-    activeTab, setActiveTab, company, isOnboardingComplete,
-    isEditingProfile, setIsEditingProfile, companyJobs, applicants,
-    filteredApplicants, viewingApplicant, setViewingApplicant,
+    activeTab,
+    setActiveTab, activeSection,
+    company,
+    isOnboardingComplete,
+    isEditingProfile,
+    setIsEditingProfile,
+    isLoadingWorkspace,
+    loadError,
+    reloadWorkspace,
+    companyJobs,
+    applicants,
+    filteredApplicants,
+    viewingApplicant,
+    setViewingApplicant,
     updateJobCard: (id: string, changes: Partial<JobItem>) => {
-      setCompanyJobs((jobs) => jobs.map((job) => job.id === id ? { ...job, ...changes } : job));
+      setCompanyJobs((jobs) => jobs.map((job) => (job.id === id ? { ...job, ...changes } : job)));
       if (changes.title !== undefined) {
         const title = changes.title;
-        setApplicants((rows) => rows.map((row) => row.jobId === id ? { ...row, jobTitle: title } : row));
+        setApplicants((rows) => rows.map((row) => (row.jobId === id ? { ...row, jobTitle: title } : row)));
       }
     },
-    handlePostJob, handleUpdateStatus, handleSaveProfile,
-    handleSendInterviewInvite, isSendingInvite,
-    applicantSearch, setApplicantSearch, statusFilter, setStatusFilter,
-    editFormData, postJobState,
+    handlePostJob,
+    isSubmittingJob,
+    handleUpdateStatus,
+    handleSaveProfile,
+    handleSendInterviewInvite,
+    isSendingInvite,
+    handleReviewApplicants,
+    applicantSearch,
+    setApplicantSearch,
+    statusFilter,
+    setStatusFilter,
+    jobFilter,
+    setJobFilter,
+    clearApplicantFilters,
+    editFormData,
+    postJobState,
   };
 }

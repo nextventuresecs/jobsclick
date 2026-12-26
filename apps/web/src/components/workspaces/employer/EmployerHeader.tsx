@@ -17,6 +17,7 @@ import {
   QrCode,
   AlertCircle,
   CreditCard,
+  MapPin,
 } from 'lucide-react';
 
 interface EmployerHeaderProps {
@@ -35,129 +36,190 @@ export function EmployerHeader({
   onOpenQrPoster,
 }: EmployerHeaderProps) {
   const t = useTranslations('EmployerWorkspace');
+  const tPolish = useTranslations('employerPolish');
   const tWallet = useTranslations('wallet');
   const { balance, isLoading: isBalanceLoading } = useWalletBalance();
   const [isRechargeOpen, setIsRechargeOpen] = useState(false);
 
+  const isUdyamVerified = Boolean(company.udyamVerified ?? (company.verified && company.isMsme));
+  const locationParts = [company.city, company.state].filter(Boolean);
+  const locationText = locationParts.join(', ');
+  const publicSlug = company.slug?.trim() || '';
+
+  const sizeLabel = company.enterpriseSize
+    ? `${company.enterpriseSize} ${t('enterprise')}`
+    : '';
+
+  const metadataItems: Array<{ key: string; content: React.ReactNode }> = [];
+  if (company.udyamNumber?.trim()) {
+    metadataItems.push({
+      key: 'udyam',
+      content: <span className="font-mono font-semibold text-charcoal">{company.udyamNumber}</span>,
+    });
+  }
+  if (sizeLabel) {
+    metadataItems.push({ key: 'size', content: <span>{sizeLabel}</span> });
+  }
+  if (company.ownershipType) {
+    metadataItems.push({ key: 'ownership', content: <span>{company.ownershipType}</span> });
+  }
+  if (locationText) {
+    metadataItems.push({
+      key: 'location',
+      content: (
+        <span className="inline-flex items-center gap-1">
+          <MapPin className="h-3 w-3 shrink-0 text-gray-muted" aria-hidden="true" />
+          <span>{locationText}</span>
+        </span>
+      ),
+    });
+  }
+
   return (
     <div className="space-y-4">
       {!isOnboardingComplete && (
-        <div className="p-4 bg-orange-50 border border-orange-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in">
+        <div
+          role="region"
+          aria-label={t('onboardingIncompleteTitle')}
+          className="flex flex-col justify-between gap-4 rounded-2xl border border-orange-200 border-l-4 border-l-brand-orange bg-brand-orange-subtle p-4 sm:flex-row sm:items-center sm:px-5"
+        >
           <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-brand-orange shrink-0 mt-0.5" />
-            <div>
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-brand-orange" aria-hidden="true" />
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-orange-950">
                 {t('onboardingIncompleteTitle')}
               </h2>
-              <p className="text-xs text-orange-800 mt-0.5">
+              <p className="mt-0.5 text-xs leading-relaxed text-orange-900/90">
                 {t('onboardingIncompleteDesc')}
               </p>
             </div>
           </div>
           <Button
+            type="button"
             variant="primary"
             size="sm"
             onClick={onOpenProfileEdit}
-            className="shrink-0"
+            className="min-h-11 shrink-0 w-full justify-center sm:w-auto"
           >
             {t('completeOnboardingNow')}
           </Button>
         </div>
       )}
 
-      <div className="flex flex-col justify-between gap-5 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-brand-orange-light bg-brand-orange-subtle">
-            <Building2 className="h-8 w-8 text-brand-orange" aria-hidden="true" />
+      <div className="rounded-2xl border border-surface-border bg-white shadow-card overflow-hidden">
+        <div className="h-1 w-full bg-brand-orange" aria-hidden="true" />
+        <div className="flex flex-col gap-5 p-4 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-start gap-3.5 sm:items-center sm:gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-brand-orange-light bg-brand-orange-subtle sm:h-14 sm:w-14 sm:rounded-2xl">
+              <Building2 className="h-6 w-6 text-brand-orange sm:h-7 sm:w-7" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-lg font-bold tracking-tight text-charcoal-dark sm:text-2xl">
+                  {company.name || t('tabProfile')}
+                </h1>
+                {isUdyamVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                    <span>{t('verifiedMsmeBadge')}</span>
+                  </span>
+                ) : company.isMsme ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                    <span>{tPolish('badgeUnverified')}</span>
+                  </span>
+                ) : null}
+                {company.isDpiitStartup && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                    <Award className="h-3 w-3 text-blue-600" aria-hidden="true" />
+                    <span>{t('dpiitBadge')}</span>
+                  </span>
+                )}
+              </div>
+
+              {metadataItems.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-muted">
+                  {metadataItems.map((item, idx) => (
+                    <React.Fragment key={item.key}>
+                      {idx > 0 && <span aria-hidden="true" className="text-gray-light">•</span>}
+                      {item.content}
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-          <div>
+
+          <div className="flex flex-col gap-2.5 border-t border-surface-border pt-4 lg:items-end lg:border-t-0 lg:pt-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-charcoal-dark sm:text-2xl">{company.name}</h1>
-              {company.udyamVerified ?? (company.verified && company.isMsme) ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                  <span>{t('verifiedMsmeBadge')}</span>
+              <div className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5">
+                <CreditCard className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+                <span className="text-xs font-semibold tabular-nums text-sky-900">
+                  {isBalanceLoading ? '…' : `${balance ?? 0} ${tWallet('credits')}`}
                 </span>
-              ) : company.isMsme ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                  <span>Unverified</span>
-                </span>
-              ) : null}
-              {company.isDpiitStartup && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                  <Award className="w-3 h-3 text-blue-600" />
-                  <span>{t('dpiitBadge')}</span>
+                <button
+                  type="button"
+                  onClick={() => setIsRechargeOpen(true)}
+                  className="inline-flex min-h-8 items-center rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 cursor-pointer"
+                >
+                  {tWallet('rechargeButton')}
+                </button>
+              </div>
+
+              {publicSlug ? (
+                <Link
+                  href={`/company/${publicSlug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={tPolish('openPublicProfile')}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-surface-border bg-white px-3 py-2 text-xs font-semibold text-charcoal transition-colors hover:bg-gray-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
+                  <span>{t('viewPublicProfile')}</span>
+                </Link>
+              ) : (
+                <span
+                  title={tPolish('publicProfilePending')}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-dashed border-surface-border bg-gray-surface px-3 py-2 text-xs font-medium text-gray-muted"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('viewPublicProfile')}</span>
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-500 mt-1 flex flex-wrap items-center gap-2">
-              {company.udyamNumber && (
-                <span className="font-mono text-gray-700 font-semibold">{company.udyamNumber}</span>
-              )}
-              <span>•</span>
-              <span>{company.enterpriseSize} {t('enterprise')}</span>
-              <span>•</span>
-              <span>{company.ownershipType}</span>
-              <span>•</span>
-              <span>{company.city}, {company.state}</span>
-            </p>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Wallet Balance Badge & Recharge */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800">
-            <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <span className="text-xs font-semibold text-sky-900 dark:text-sky-200">
-              {isBalanceLoading ? '...' : `${balance ?? 0} ${tWallet('credits')}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsRechargeOpen(true)}
-              className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white transition-colors cursor-pointer"
-            >
-              {tWallet('rechargeButton')}
-            </button>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onOpenProfileEdit}
+                className="min-h-11 justify-center gap-1.5"
+              >
+                <Edit3 className="h-4 w-4 text-gray-muted" aria-hidden="true" />
+                <span>{t('editProfile')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onOpenQrPoster}
+                className="min-h-11 justify-center gap-1.5"
+              >
+                <QrCode className="h-4 w-4 text-gray-muted" aria-hidden="true" />
+                <span>{t('walkinQr')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={onOpenPostJob}
+                className="col-span-2 min-h-11 justify-center gap-1.5 sm:col-span-1"
+              >
+                <PlusCircle className="h-4 w-4" aria-hidden="true" />
+                <span>{t('postVacancy')}</span>
+              </Button>
+            </div>
           </div>
-
-          <Link
-            href={`/company/${company.slug || company.id}`}
-            target="_blank"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-gray-500" />
-            <span>{t('viewPublicProfile')}</span>
-          </Link>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onOpenProfileEdit}
-            className="inline-flex items-center gap-1.5"
-          >
-            <Edit3 className="w-4 h-4 text-gray-600" />
-            <span>{t('editProfile')}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={onOpenPostJob}
-            className="inline-flex items-center gap-1.5"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>{t('postVacancy')}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onOpenQrPoster}
-            className="inline-flex items-center gap-1.5"
-          >
-            <QrCode className="w-4 h-4" />
-            <span>{t('walkinQr')}</span>
-          </Button>
         </div>
       </div>
 

@@ -4,15 +4,18 @@ import {
   Header,
   Put,
   Post,
+  Patch,
+  Delete,
   Body,
   Param,
   Query,
+  Req,
   UsePipes,
   UseGuards,
   Inject,
+  BadRequestException,
   NotFoundException,
   Optional,
-  Req,
   Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -23,9 +26,14 @@ import { ProfilesService } from './profiles.service.js';
 import { InstitutionCmsService } from './institution-cms.service.js';
 import {
   jobSeekerProfileSchema,
+  seekerMediaKindSchema,
+  profileVisibilityUpdateSchema,
+  portfolioItemSchema,
+  socialPostSchema,
   businessProfileSchema,
   institutionProfileSchema,
   publicDirectoryQuerySchema,
+  publicBusinessDirectoryItemSchema,
   publicInstitutionDirectoryItemSchema,
   type PublicDirectoryQuery,
   institutionCmsSchema,
@@ -33,6 +41,9 @@ import {
   createInstitutionInquirySchema,
   updateInquiryStatusSchema,
   JobSeekerProfileInput,
+  ProfileVisibilityUpdateInput,
+  PortfolioItem,
+  SocialPostItem,
   BusinessProfileInput,
   InstitutionProfileInput,
   InstitutionCmsInput,
@@ -84,6 +95,116 @@ export class ProfilesController {
     return result;
   }
 
+  // JS-02: Authenticated multipart image upload for seeker photo / featured cover / entry logo
+  @Roles('job_seeker', 'admin')
+  @Post('seeker/me/media')
+  async uploadSeekerMediaMe(
+    @CurrentUser() user: AuthUser,
+    @Query('kind') rawKind: string | undefined,
+    @Req() req: FastifyRequest,
+  ) {
+    const parsedKind = seekerMediaKindSchema.safeParse(rawKind || 'photo');
+    if (!parsedKind.success) {
+      throw new BadRequestException('INVALID_MEDIA_KIND');
+    }
+    const multipartReq = req as FastifyRequest & {
+      file?: () => Promise<{
+        mimetype?: string;
+        toBuffer: () => Promise<Buffer>;
+      } | undefined>;
+    };
+    const file = await multipartReq.file?.();
+    if (!file) {
+      throw new BadRequestException('MEDIA_FILE_REQUIRED');
+    }
+    const buffer = await file.toBuffer();
+    return this.profilesService.uploadSeekerMedia(
+      user.id,
+      parsedKind.data,
+      buffer,
+      file.mimetype || '',
+    );
+  }
+
+  // Seeker Visibility, Portfolio Projects & Social Embeds
+  @Roles('job_seeker', 'admin')
+  @Put('seeker/me/visibility')
+  async updateSeekerVisibilityMe(
+    @CurrentUser() user: AuthUser,
+    @Body() body: ProfileVisibilityUpdateInput,
+  ) {
+    const validated = profileVisibilityUpdateSchema.parse(body);
+    return this.profilesService.updateSeekerVisibility(user.id, validated);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Get('seeker/me/projects')
+  async listSeekerProjectsMe(@CurrentUser() user: AuthUser) {
+    return this.profilesService.listSeekerProjects(user.id);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Post('seeker/me/projects')
+  async createSeekerProjectMe(
+    @CurrentUser() user: AuthUser,
+    @Body() body: PortfolioItem,
+  ) {
+    const validated = portfolioItemSchema.parse(body);
+    return this.profilesService.createSeekerProject(user.id, validated);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Patch('seeker/me/projects/:projectId')
+  async updateSeekerProjectMe(
+    @CurrentUser() user: AuthUser,
+    @Param('projectId') projectId: string,
+    @Body() body: PortfolioItem,
+  ) {
+    const validated = portfolioItemSchema.parse(body);
+    return this.profilesService.updateSeekerProject(user.id, projectId, validated);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Delete('seeker/me/projects/:projectId')
+  async deleteSeekerProjectMe(
+    @CurrentUser() user: AuthUser,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.profilesService.deleteSeekerProject(user.id, projectId);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Get('seeker/me/social-posts')
+  async listSeekerSocialPostsMe(@CurrentUser() user: AuthUser) {
+    return this.profilesService.listSeekerSocialPosts(user.id);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Post('seeker/me/social-posts')
+  async createSeekerSocialPostMe(
+    @CurrentUser() user: AuthUser,
+    @Body() body: SocialPostItem,
+  ) {
+    const validated = socialPostSchema.parse(body);
+    return this.profilesService.createSeekerSocialPost(user.id, validated);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Delete('seeker/me/social-posts/:postId')
+  async deleteSeekerSocialPostMe(
+    @CurrentUser() user: AuthUser,
+    @Param('postId') postId: string,
+  ) {
+    return this.profilesService.deleteSeekerSocialPost(user.id, postId);
+  }
+
+  @Public()
+  @Get('public/p/:handle')
+  @Header('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
+  async getPublicPortfolioByHandle(@Param('handle') handle: string) {
+    return this.profilesService.getPublicPortfolioByHandle(handle);
+  }
+
   // Employer / Public viewing candidate profile (Hard Invariant 1 + ID-02: Public slug lookup only)
   // UUIDs are rejected with 404 (no redirect) to prevent confirming internal IDs.
   @Public()
@@ -93,7 +214,7 @@ export class ProfilesController {
     @Req() req?: FastifyRequest,
   ) {
     if (isUuid(slug)) {
-      throw new NotFoundException('Job seeker profile not found');
+      throw new NotFoundException({ code: 'SEEKER_PROFILE_NOT_FOUND', message: 'Job seeker profile not found' });
     }
     let viewerUserId: string | undefined;
     const authHeader = req?.headers?.authorization;
@@ -124,11 +245,19 @@ export class ProfilesController {
   }
 
   @Public()
+  @Get('business')
+  @Header('Cache-Control', 'public, s-maxage=60')
+  async listPublicBusinesses(@Query(new ZodValidationPipe(publicDirectoryQuerySchema)) query: PublicDirectoryQuery) {
+    const businesses = await this.publicDiscovery.directory('business', query);
+    return publicBusinessDirectoryItemSchema.array().parse(businesses);
+  }
+
+  @Public()
   @Get('business/:slug')
   @Header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600')
   async getBusinessProfilePublic(@Param('slug') slug: string) {
     if (isUuid(slug)) {
-      throw new NotFoundException('Business profile not found');
+      throw new NotFoundException({ code: 'BUSINESS_PROFILE_NOT_FOUND', message: 'Business profile not found' });
     }
     return this.profilesService.getBusinessProfilePublic(slug);
   }
@@ -139,7 +268,7 @@ export class ProfilesController {
   @Header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600')
   async getBusinessQr(@Param('slug') slug: string) {
     if (isUuid(slug)) {
-      throw new NotFoundException('Business profile not found');
+      throw new NotFoundException({ code: 'BUSINESS_PROFILE_NOT_FOUND', message: 'Business profile not found' });
     }
     return this.profilesService.generateBusinessQr(slug);
   }
@@ -187,11 +316,11 @@ export class ProfilesController {
   @Get('institution/:slug')
   async getInstitutionProfilePublic(@Param('slug') slug: string) {
     if (isUuid(slug)) {
-      throw new NotFoundException('Institution profile not found');
+      throw new NotFoundException({ code: 'INSTITUTION_PROFILE_NOT_FOUND', message: 'Institution profile not found' });
     }
     const profile = await this.profilesService.getInstitutionProfilePublic(slug);
     if (!profile) {
-      throw new NotFoundException('Institution profile not found');
+      throw new NotFoundException({ code: 'INSTITUTION_PROFILE_NOT_FOUND', message: 'Institution profile not found' });
     }
     return profile;
   }
@@ -201,11 +330,18 @@ export class ProfilesController {
   @Get('institution/:slug/cms')
   async getInstitutionCms(@Param('slug') slug: string) {
     if (isUuid(slug)) {
-      throw new NotFoundException('Institution profile not found');
+      throw new NotFoundException({ code: 'INSTITUTION_PROFILE_NOT_FOUND', message: 'Institution profile not found' });
     }
     return this.institutionCmsService.getCmsData(slug);
   }
 
+  @Roles('institution', 'intermediary', 'admin')
+  @Get('institution/cms')
+  async getEditableCms(@CurrentUser() user: AuthUser) {
+    return this.institutionCmsService.getEditableCms(user.id);
+  }
+
+  @Roles('institution', 'intermediary', 'admin')
   @Put('institution/cms')
   async updateInstitutionCms(
     @CurrentUser() user: AuthUser,
@@ -223,11 +359,13 @@ export class ProfilesController {
     return this.institutionCmsService.submitInquiry(validated);
   }
 
+  @Roles('institution', 'intermediary', 'admin')
   @Get('institution/inquiries')
   async getInstitutionInquiries(@CurrentUser() user: AuthUser) {
     return this.institutionCmsService.getInstitutionInquiries(user.id);
   }
 
+  @Roles('institution', 'intermediary', 'admin')
   @Put('institution/inquiries/:id/status')
   async updateInquiryStatus(
     @CurrentUser() user: AuthUser,

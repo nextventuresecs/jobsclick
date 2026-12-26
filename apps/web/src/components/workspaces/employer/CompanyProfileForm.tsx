@@ -80,49 +80,50 @@ interface CompanyProfileFormProps {
 
 export function CompanyProfileForm({ formData: d, onSubmit, onCancel }: CompanyProfileFormProps) {
   const t = useTranslations('EmployerWorkspace');
+  const tPolish = useTranslations('employerPolish');
   const tSave = useTranslations('ProfileForm');
   const { saving, submit } = useProfileSave(onSubmit);
 
   return (
-    <form onSubmit={submit} aria-busy={saving} className="space-y-8 rounded-2xl border border-surface-border bg-white p-5 shadow-card sm:p-8">
+    <form
+      onSubmit={submit}
+      aria-busy={saving}
+      className="space-y-7 rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:p-8"
+    >
       <div className="flex flex-col gap-4 border-b border-surface-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-bold text-charcoal-dark">{t('profileHeading')}</h2>
-          <p className="text-xs text-gray-muted">{t('profileSubheading')}</p>
+          <p className="mt-0.5 text-xs text-gray-muted">{tPolish('profileEditHint')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={saving}
             onClick={onCancel}
-            className="min-h-11 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
+            className="min-h-11 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
           >
             {t('cancel')}
           </button>
-          <Button type="submit" disabled={saving} variant="primary" size="sm" className="min-h-11 inline-flex items-center gap-1.5">
+          <Button type="submit" disabled={saving} variant="primary" size="sm" className="min-h-11 gap-1.5">
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{saving ? tSave('saving') : t('saveBusinessProfile')}</span>
           </Button>
         </div>
       </div>
 
-      {/* Sections 1, 2, 3, 4 */}
       <CompanyBasicDetailsFields formData={d} />
-
-      {/* Sections 5 & 6 */}
       <CompanyGovAndSocialFields formData={d} />
 
-      {/* Bottom Actions */}
-      <div className="flex items-center justify-end gap-3 border-t border-surface-border pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-surface-border pt-4">
         <button
           type="button"
           disabled={saving}
           onClick={onCancel}
-          className="min-h-11 rounded-xl border border-surface-border px-4 py-2.5 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
+          className="min-h-11 rounded-xl border border-surface-border px-4 py-2.5 text-xs font-semibold text-gray-text transition-colors duration-150 hover:bg-gray-surface disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40 cursor-pointer"
         >
           {t('cancel')}
         </button>
-        <Button type="submit" disabled={saving} variant="primary" size="md" className="min-h-11 inline-flex items-center gap-1.5 font-semibold">
+        <Button type="submit" disabled={saving} variant="primary" size="md" className="min-h-11 gap-1.5 font-semibold">
           <Save className="h-4 w-4" aria-hidden="true" />
           <span>{saving ? tSave('saving') : t('saveBusinessProfile')}</span>
         </Button>

@@ -135,6 +135,18 @@ export function AppProvider({
     setIsAuthModalOpen(false);
   }, []);
 
+  useEffect(() => {
+    if (isLoadingSession || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('authRequired') !== '1') return;
+
+    url.searchParams.delete('authRequired');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    if (!(user && user.id && user.status === 'active')) {
+      openAuthModal('job_seeker');
+    }
+  }, [isLoadingSession, user, openAuthModal]);
+
   const openRoleSwitcher = useCallback(() => {
     setIsRoleSwitcherOpen(true);
   }, []);

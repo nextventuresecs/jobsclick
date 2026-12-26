@@ -2,11 +2,13 @@
 
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useApp } from '../../context/AppContext';
 
 type Phase = 'idle' | 'confirm' | 'submitting' | 'success' | 'error';
 
 export function ErasureRequestSection() {
   const t = useTranslations('Privacy');
+  const { isAuthenticated, openAuthModal } = useApp();
   const [phase, setPhase] = useState<Phase>('idle');
   const [errorKey, setErrorKey] = useState<'errorUnauthenticated' | 'errorGeneric'>('errorGeneric');
 
@@ -39,7 +41,13 @@ export function ErasureRequestSection() {
       {phase === 'idle' && (
         <button
           type="button"
-          onClick={() => setPhase('confirm')}
+          onClick={() => {
+            if (!isAuthenticated) {
+              openAuthModal('job_seeker');
+              return;
+            }
+            setPhase('confirm');
+          }}
           className="px-4 py-2 bg-red-600 text-white font-medium rounded hover:bg-red-700"
         >
           {t('erasureButton')}

@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
+import { getTranslations } from 'next-intl/server';
 import { ArrowLeft, Briefcase, Building2, IndianRupee, MapPin, Share2, ShieldCheck, Users } from 'lucide-react';
 import { CATEGORY_CONFIGS } from '@indian-job-portal/ui';
 import { isIndustryCategory, isUuid, type EmploymentType, type ExperienceLevel } from '@indian-job-portal/validation';
@@ -362,9 +363,11 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
   }
   const baseUrl = process.env['WEB_URL'] || process.env['NEXT_PUBLIC_APP_URL'] || 'http://localhost:3000';
   const canonicalUrl = new URL(`/jobs/${encodeURIComponent(publicSlug)}`, baseUrl).toString();
+  const t = await getTranslations('JobDetail');
+  const organizationName = companyName || t('employer');
   const organization = {
     '@type': 'Organization',
-    ...(companyName && { name: companyName }),
+    name: organizationName,
     ...(companySlug && { sameAs: new URL(`/company/${encodeURIComponent(companySlug)}`, baseUrl).toString() }),
   };
   const jsonLd = safeJsonLd({
@@ -375,7 +378,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
     url: canonicalUrl,
     identifier: {
       '@type': 'PropertyValue',
-      ...(companyName && { name: companyName }),
+      name: organizationName,
       value: publicSlug,
     },
     ...(data.createdAt && { datePosted: job.postedDate }),
@@ -388,7 +391,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
       address: {
         '@type': 'PostalAddress',
         addressLocality: job.location,
-        addressRegion: job.district,
+        addressRegion: job.state || job.district,
         addressCountry: 'IN',
       },
     },

@@ -46,6 +46,8 @@ describe('RechargeModal & Razorpay Checkout State Machine', () => {
       // Verify accessibility dialog
       expect(html).toContain('role="dialog"');
       expect(html).toContain('aria-labelledby="wallet-recharge-title"');
+      expect(html).toContain('max-h-full');
+      expect(html.indexOf('overflow-y-auto')).toBeGreaterThan(html.indexOf('id="wallet-recharge-title"'));
 
       // Verify packs rendered
       expect(html).toContain('Growth Pack');

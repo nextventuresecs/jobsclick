@@ -11,6 +11,9 @@ vi.mock('next-intl', () => ({
   useLocale: locale,
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
+vi.mock('next-intl/server', () => ({
+  getTranslations: async (namespace: string) => (key: string) => `${namespace}.${key}`,
+}));
 vi.mock('../src/components/layout/Navbar', () => ({ Navbar: () => null }));
 vi.mock('../src/components/layout/Footer', () => ({ Footer: () => null }));
 vi.mock('../src/components/jobs/JobApplyButton', () => ({

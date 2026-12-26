@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../../context/AppContext';
@@ -16,6 +16,8 @@ import {
   Save,
   Phone,
   MessageSquare,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import type {
   CourseItem,
@@ -35,12 +37,38 @@ import {
 } from './institutionApi';
 
 interface InstitutionCmsEditorProps {
-  readonly institutionId: string;
   readonly initialSection?: 'courses' | 'inquiries';
 }
 
-export function InstitutionCmsEditor({ institutionId, initialSection = 'courses' }: InstitutionCmsEditorProps) {
+function normalizeIndianWhatsAppNumber(rawPhone?: string | null): string | null {
+  const digits = (rawPhone || '').replace(/\D/g, '');
+  if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) {
+    return `91${digits}`;
+  }
+  if (digits.length === 12 && digits.startsWith('91') && /^91[6-9]\d{9}$/.test(digits)) {
+    return digits;
+  }
+  return null;
+}
+
+function computeTotalAnnualFee(row: FeeItem): number {
+  return (
+    Math.max(0, row.tuitionFee || 0) +
+    Math.max(0, row.developmentFee || 0) +
+    Math.max(0, row.examFee || 0) +
+    Math.max(0, row.hostelFee || 0) +
+    Math.max(0, row.oneTimeAdmissionFee || 0)
+  );
+}
+
+const cellInputClass =
+  'min-h-11 w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange';
+
+export function InstitutionCmsEditor({
+  initialSection = 'courses',
+}: InstitutionCmsEditorProps) {
   const t = useTranslations('InstitutionWorkspace');
+  const tp = useTranslations('institutionPolish');
   const { addToast, isAuthenticated } = useApp();
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
@@ -48,128 +76,60 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
     'courses' | 'subjects' | 'fees' | 'departments' | 'faculty' | 'paste-ai' | 'inquiries'
   >(initialSection);
 
-  const [courses, setCourses] = useState<CourseItem[]>([
-    {
-      id: 'c-1',
-      name: 'Electrician (NCVT / DGT Approved)',
-      code: 'ELE-101',
-      duration: '2 Years',
-      annualIntake: 60,
-      eligibility: '10th Standard Pass (Science & Math)',
-      description: 'Industrial motor control, power distribution, and solar panel setups.',
-    },
-    {
-      id: 'c-2',
-      name: 'Fitter & CNC Machining',
-      code: 'FIT-102',
-      duration: '2 Years',
-      annualIntake: 40,
-      eligibility: '10th Standard Pass',
-      description: 'Precision engineering, lathe turning, and CNC G-code programming.',
-    },
-  ]);
 
-  const [subjects, setSubjects] = useState<SubjectItem[]>([
-    {
-      id: 's-1',
-      courseName: 'Electrician (NCVT / DGT Approved)',
-      name: 'Trade Theory: AC/DC Circuits & Transformers',
-      code: 'TH-01',
-      semester: 'Semester 1',
-      credits: 4,
-      description: 'Fundamentals of magnetism, power factor, and safety earthing.',
-    },
-  ]);
-
-  const [feeStructure, setFeeStructure] = useState<FeeItem[]>([
-    {
-      id: 'f-1',
-      courseName: 'Electrician (NCVT / DGT Approved)',
-      tuitionFee: 15000,
-      developmentFee: 2000,
-      examFee: 1000,
-      hostelFee: 8000,
-      oneTimeAdmissionFee: 1000,
-      totalAnnualFee: 27000,
-      remarks: 'Payable per semester. State scholarships applicable.',
-    },
-    {
-      id: 'f-2',
-      courseName: 'Fitter & CNC Machining',
-      tuitionFee: 14000,
-      developmentFee: 2000,
-      examFee: 1000,
-      hostelFee: 8000,
-      oneTimeAdmissionFee: 1000,
-      totalAnnualFee: 26000,
-      remarks: 'Includes protective safety boots and tooling kit.',
-    },
-  ]);
-
-  const [departments, setDepartments] = useState<DepartmentItem[]>([
-    {
-      id: 'd-1',
-      name: 'Electrical Engineering & Maintenance Wing',
-      hodName: 'Er. Rajesh Kumar',
-      contactEmail: 'electrical@campus.edu.in',
-      contactPhone: '+919876543210',
-      labsCount: 4,
-      description: 'Heavy machinery and transformer maintenance labs with 3-phase grid power.',
-    },
-  ]);
-
-  const [faculty, setFaculty] = useState<FacultyItem[]>([
-    {
-      id: 'fac-1',
-      name: 'Er. Rajesh Kumar',
-      designation: 'Head of Department & Master Instructor',
-      department: 'Electrical Engineering & Maintenance Wing',
-      qualification: 'B.Tech Electrical, CITS Certified',
-      experienceYears: 12,
-      bio: 'Over 12 years of industry experience training technicians for central power grids.',
-    },
-  ]);
-
+  const [courses, setCourses] = useState<CourseItem[]>([]);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [feeStructure, setFeeStructure] = useState<FeeItem[]>([]);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [faculty, setFaculty] = useState<FacultyItem[]>([]);
+  const [welcomeText, setWelcomeText] = useState<string>('');
   const [aiText, setAiText] = useState<string>('');
   const [inquiries, setInquiries] = useState<InstitutionInquiryLead[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
-  // Load initial CMS content & inquiries
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const [cmsRes, inqRes] = await Promise.all([
-          fetchInstitutionCms(apiUrl, institutionId),
-          isAuthenticated ? fetchInstitutionInquiries(apiUrl, '') : Promise.resolve([]),
-        ]);
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(false);
+    try {
+      const [cmsRes, inqRes] = await Promise.all([
+        initialSection === 'courses' ? fetchInstitutionCms() : null,
+        initialSection === 'inquiries' && isAuthenticated ? fetchInstitutionInquiries(apiUrl, '') : Promise.resolve([]),
+      ]);
 
-        if (cmsRes) {
-          if (cmsRes.courses && cmsRes.courses.length > 0) setCourses(cmsRes.courses);
-          if (cmsRes.subjects && cmsRes.subjects.length > 0) setSubjects(cmsRes.subjects);
-          if (cmsRes.feeStructure && cmsRes.feeStructure.length > 0)
-            setFeeStructure(cmsRes.feeStructure);
-          if (cmsRes.departments && cmsRes.departments.length > 0)
-            setDepartments(cmsRes.departments);
-          if (cmsRes.faculty && cmsRes.faculty.length > 0) setFaculty(cmsRes.faculty);
-        }
-
-        if (inqRes && inqRes.length > 0) {
-          setInquiries(inqRes);
-        }
-      } catch (err) {
-        console.warn('Notice loading institution CMS:', err);
+      if (cmsRes) {
+        setCourses(Array.isArray(cmsRes.courses) ? cmsRes.courses : []);
+        setSubjects(Array.isArray(cmsRes.subjects) ? cmsRes.subjects : []);
+        setFeeStructure(Array.isArray(cmsRes.feeStructure) ? cmsRes.feeStructure : []);
+        setDepartments(Array.isArray(cmsRes.departments) ? cmsRes.departments : []);
+        setFaculty(Array.isArray(cmsRes.faculty) ? cmsRes.faculty : []);
+        setWelcomeText(cmsRes.welcomeText || '');
       }
+
+      if (Array.isArray(inqRes)) {
+        setInquiries(inqRes);
+      }
+    } catch (err) {
+      Sentry.captureException(err);
+      setLoadError(true);
+    } finally {
+      setIsLoading(false);
     }
-    loadData();
-  }, [apiUrl, institutionId, isAuthenticated]);
+  }, [apiUrl, initialSection, isAuthenticated]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   // Handle Save CMS
   const handleSaveCms = async () => {
+    if (loadError || isLoading || isSaving) return;
     if (!isAuthenticated) {
       addToast({
         type: 'error',
-        title: 'Authentication Required',
-        message: 'Please log in to save institution CMS content.',
+        title: tp('cmsAuthRequiredTitle'),
+        message: tp('cmsAuthRequiredDesc'),
       });
       return;
     }
@@ -182,7 +142,7 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
         feeStructure,
         departments,
         faculty,
-        welcomeText: 'Welcome to our accredited technical campus.',
+        welcomeText,
         updatedAt: new Date().toISOString(),
       };
 
@@ -196,7 +156,7 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
       Sentry.captureException(err);
       addToast({
         type: 'error',
-        title: 'Save Failed',
+        title: tp('cmsSaveError'),
         message: err instanceof Error ? err.message : 'Failed to update institution CMS content.',
       });
     } finally {
@@ -217,20 +177,20 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
     const newFees: FeeItem[] = [];
 
     lines.forEach((line, index) => {
-      // Look for course or fee patterns (e.g. "Trade Name - Duration - Fee")
       const parts = line.split(/[-–|:,]/).map((p) => p.trim());
-      if (parts.length >= 2) {
-        const cName = parts[0] || `Course ${index + 1}`;
+      if (parts.length >= 2 && parts[0]) {
+        const cName = parts[0];
         const cDuration = parts[1] || '1 Year';
-        const cFee = parts[2] ? parseInt(parts[2].replace(/\D/g, ''), 10) || 15000 : 15000;
+        const parsedFee = parts[2] ? parseInt(parts[2].replace(/\D/g, ''), 10) : 0;
+        const cFee = Number.isFinite(parsedFee) && parsedFee > 0 ? parsedFee : 0;
 
         newCourses.push({
           id: crypto.randomUUID(),
           name: cName,
-          code: `CRS-${index + 1}`,
+          code: `CRS-${courses.length + index + 1}`,
           duration: cDuration,
-          annualIntake: 60,
-          eligibility: '10th Standard Pass',
+          annualIntake: 0,
+          eligibility: '',
           description: line,
         });
 
@@ -238,12 +198,12 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
           id: crypto.randomUUID(),
           courseName: cName,
           tuitionFee: cFee,
-          developmentFee: 1500,
-          examFee: 1000,
-          hostelFee: 6000,
-          oneTimeAdmissionFee: 500,
-          totalAnnualFee: cFee + 9000,
-          remarks: 'Parsed from brochure text.',
+          developmentFee: 0,
+          examFee: 0,
+          hostelFee: 0,
+          oneTimeAdmissionFee: 0,
+          totalAnnualFee: cFee,
+          remarks: '',
         });
       }
     });
@@ -255,15 +215,14 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
       setActiveSubTab('courses');
       addToast({
         type: 'success',
-        title: 'Prospectus Text Imported',
-        message: `Parsed ${newCourses.length} course offerings and fee tables successfully.`,
+        title: t('cmsTabPasteAi'),
+        message: tp('cmsAiParseSuccess', { count: newCourses.length }),
       });
     } else {
       addToast({
         type: 'warning',
-        title: 'Format Notice',
-        message:
-          'Could not detect structured rows. Try separating with hyphens, e.g. "Electrician - 2 Years - ₹18000".',
+        title: t('cmsTabPasteAi'),
+        message: tp('cmsAiParseEmpty'),
       });
     }
   };
@@ -273,8 +232,8 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
     if (!isAuthenticated) {
       addToast({
         type: 'error',
-        title: 'Authentication Required',
-        message: 'Please log in to update inquiry status.',
+        title: tp('cmsAuthRequiredTitle'),
+        message: tp('cmsAuthRequiredDesc'),
       });
       return;
     }
@@ -286,781 +245,921 @@ export function InstitutionCmsEditor({ institutionId, initialSection = 'courses'
       );
       addToast({
         type: 'success',
-        title: 'Lead Status Updated',
-        message: `Inquiry status changed to ${newStatus}.`,
+        title: tp('cmsInquiryUpdated'),
+        message: tp('cmsInquiryUpdatedDesc', { status: newStatus }),
       });
     } catch (err) {
       Sentry.captureException(err);
       addToast({
         type: 'error',
-        title: 'Update Failed',
+        title: tp('cmsInquiryUpdateFailed'),
         message: err instanceof Error ? err.message : 'Failed to update inquiry status.',
       });
     }
   };
 
+  const subTabs = [
+    { id: 'courses' as const, label: `${t('cmsTabCourses')} (${courses.length})`, icon: GraduationCap },
+    { id: 'subjects' as const, label: `${t('cmsTabSubjects')} (${subjects.length})`, icon: BookOpen },
+    { id: 'fees' as const, label: `${t('cmsTabFees')} (${feeStructure.length})`, icon: IndianRupee },
+    { id: 'departments' as const, label: `${t('cmsTabDepartments')} (${departments.length})`, icon: Building2 },
+    { id: 'faculty' as const, label: `${t('cmsTabFaculty')} (${faculty.length})`, icon: UserCheck },
+    { id: 'paste-ai' as const, label: t('cmsTabPasteAi'), icon: Sparkles },
+  ];
+
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-6">
-      {/* CMS Header & Save Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+    <div className="space-y-5 rounded-2xl border border-surface-border bg-white p-4 shadow-card sm:space-y-6 sm:p-6">
+      {initialSection === 'courses' && (
+      <div className="flex flex-col justify-between gap-4 border-b border-gray-100 pb-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <GraduationCap className="w-5 h-5 text-brand-orange" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-charcoal-dark sm:text-lg">
+            <GraduationCap className="h-5 w-5 shrink-0 text-brand-orange" aria-hidden="true" />
             <span>{t('cmsHeading')}</span>
           </h2>
-          <p className="text-xs text-gray-500 mt-0.5">{t('cmsSubheading')}</p>
+          <p className="mt-0.5 text-xs text-gray-muted">{t('cmsSubheading')}</p>
         </div>
 
         <button
           type="button"
           onClick={handleSaveCms}
-          disabled={isSaving}
-          className="px-4 py-2 bg-brand-orange text-white text-xs font-bold rounded-xl shadow-xs hover:bg-orange-600 transition-all flex items-center gap-2 cursor-pointer self-start sm:self-auto disabled:opacity-50"
+          disabled={isSaving || isLoading || loadError || activeSubTab==='inquiries'}
+          className="flex min-h-11 cursor-pointer items-center justify-center gap-2 self-start rounded-xl bg-brand-orange px-4 py-2 text-xs font-bold text-white shadow-xs motion-safe:transition-colors hover:bg-brand-orange-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:opacity-50 sm:self-auto"
         >
-          <Save className="w-4 h-4" />
-          <span>{isSaving ? 'Saving...' : t('btnSaveCms')}</span>
+          <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{isSaving ? tp('cmsSaving') : t('btnSaveCms')}</span>
         </button>
       </div>
 
-      {/* Editor Sub-Tabs Navigation */}
-      <div className="flex border-b border-gray-200 overflow-x-auto gap-2 text-xs font-semibold">
-        {[
-          { id: 'courses', label: `${t('cmsTabCourses')} (${courses.length})`, icon: GraduationCap },
-          { id: 'subjects', label: `${t('cmsTabSubjects')} (${subjects.length})`, icon: BookOpen },
-          { id: 'fees', label: `${t('cmsTabFees')} (${feeStructure.length})`, icon: IndianRupee },
-          { id: 'departments', label: `${t('cmsTabDepartments')} (${departments.length})`, icon: Building2 },
-          { id: 'faculty', label: `${t('cmsTabFaculty')} (${faculty.length})`, icon: UserCheck },
-          { id: 'paste-ai', label: t('cmsTabPasteAi'), icon: Sparkles },
-          { id: 'inquiries', label: `${t('tabInquiries')} (${inquiries.length})`, icon: MessageSquare },
-        ].map((tab) => {
+      )}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900 sm:flex-row sm:items-center"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+            <span>{tp('cmsLoadError')}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-800 hover:bg-red-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{tp('cmsRetry')}</span>
+          </button>
+        </div>
+      )}
+
+      {initialSection === 'courses' && (
+      <div
+        role="tablist"
+        aria-label={t('cmsHeading')}
+        className="flex gap-1.5 overflow-x-auto border-b border-gray-200 pb-0.5 text-xs font-semibold"
+      >
+        {subTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeSubTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveSubTab(tab.id as typeof activeSubTab)}
-              className={`flex items-center gap-2 py-2.5 px-3.5 border-b-2 whitespace-nowrap transition-all cursor-pointer ${
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2 motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal ${
                 isActive
-                  ? 'border-brand-orange text-brand-orange bg-orange-50/50'
-                  : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-200'
+                  ? 'border-brand-orange bg-orange-50/50 text-brand-orange'
+                  : 'border-transparent text-gray-muted hover:border-gray-200 hover:text-charcoal-dark'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{tab.label}</span>
             </button>
           );
         })}
       </div>
 
+      )}
+      {isLoading && (
+        <p role="status" className="py-4 text-xs font-medium text-gray-muted">
+          {tp('cmsLoading')}
+        </p>
+      )}
+
       {/* SUB-TAB 1: COURSES */}
-      {activeSubTab === 'courses' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-900">Manage Course Offerings</h3>
+      {!isLoading && activeSubTab === 'courses' && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-charcoal-dark">{tp('cmsManageCourses')}</h3>
             <button
               type="button"
               onClick={() => {
                 const newCourse: CourseItem = {
                   id: crypto.randomUUID(),
-                  name: 'New Vocational Discipline',
-                  code: 'VOC-01',
-                  duration: '1 Year',
-                  annualIntake: 40,
-                  eligibility: '10th Standard Pass',
-                  description: 'Practical hands-on trade training curriculum.',
+                  name: '',
+                  code: '',
+                  duration: '',
+                  annualIntake: 0,
+                  eligibility: '',
+                  description: '',
                 };
-                setCourses([...courses, newCourse]);
+                setCourses((prev) => [...prev, newCourse]);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-brand-orange text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-brand-orange motion-safe:transition-colors hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('btnAddCourse')}</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-4">
-            {courses.map((course, idx) => (
-              <div
-                key={course.id || idx}
-                className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
-                    <div>
-                      <label className="text-[11px] font-bold text-gray-500 uppercase">
-                        Course Name
-                      </label>
-                      <input
-                        type="text"
-                        value={course.name}
-                        onChange={(e) => {
-                          const updated = [...courses];
-                          updated[idx] = { ...course, name: e.target.value };
-                          setCourses(updated);
-                        }}
-                        className="w-full mt-1 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-gray-500 uppercase">
-                        Course Code / Duration
-                      </label>
-                      <div className="flex gap-2 mt-1">
-                        <input
-                          type="text"
-                          value={course.code || ''}
-                          placeholder="Code"
-                          onChange={(e) => {
-                            const updated = [...courses];
-                            updated[idx] = { ...course, code: e.target.value };
-                            setCourses(updated);
-                          }}
-                          className="w-1/3 px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-mono text-gray-900"
-                        />
-                        <input
-                          type="text"
-                          value={course.duration}
-                          placeholder="Duration"
-                          onChange={(e) => {
-                            const updated = [...courses];
-                            updated[idx] = { ...course, duration: e.target.value };
-                            setCourses(updated);
-                          }}
-                          className="w-2/3 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-900"
-                        />
+          {courses.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('cmsEmptyCourses')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4">
+              {courses.map((course, idx) => {
+                const cid = course.id || `course-${idx}`;
+                return (
+                  <div
+                    key={cid}
+                    className="space-y-3 rounded-xl border border-surface-border bg-gray-surface/70 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                        <div className="lg:col-span-2">
+                          <label htmlFor={`cms-course-name-${cid}`} className="mb-1 block text-[11px] font-bold uppercase text-gray-muted">
+                            {tp('cmsCourseName')}
+                          </label>
+                          <input
+                            id={`cms-course-name-${cid}`}
+                            type="text"
+                            value={course.name}
+                            onChange={(e) => {
+                              const updated = [...courses];
+                              updated[idx] = { ...course, name: e.target.value };
+                              setCourses(updated);
+                            }}
+                            className={`${cellInputClass} font-semibold`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`cms-course-code-${cid}`} className="mb-1 block text-[11px] font-bold uppercase text-gray-muted">
+                            {tp('cmsCourseCode')}
+                          </label>
+                          <input
+                            id={`cms-course-code-${cid}`}
+                            type="text"
+                            value={course.code || ''}
+                            onChange={(e) => {
+                              const updated = [...courses];
+                              updated[idx] = { ...course, code: e.target.value };
+                              setCourses(updated);
+                            }}
+                            className={`${cellInputClass} font-mono`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`cms-course-duration-${cid}`} className="mb-1 block text-[11px] font-bold uppercase text-gray-muted">
+                            {tp('cmsCourseDuration')}
+                          </label>
+                          <input
+                            id={`cms-course-duration-${cid}`}
+                            type="text"
+                            value={course.duration}
+                            onChange={(e) => {
+                              const updated = [...courses];
+                              updated[idx] = { ...course, duration: e.target.value };
+                              setCourses(updated);
+                            }}
+                            className={cellInputClass}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`cms-course-intake-${cid}`} className="mb-1 block text-[11px] font-bold uppercase text-gray-muted">
+                            {tp('cmsCourseIntake')}
+                          </label>
+                          <input
+                            id={`cms-course-intake-${cid}`}
+                            type="number"
+                            min={0}
+                            value={course.annualIntake}
+                            onChange={(e) => {
+                              const updated = [...courses];
+                              updated[idx] = {
+                                ...course,
+                                annualIntake: Math.max(0, parseInt(e.target.value, 10) || 0),
+                              };
+                              setCourses(updated);
+                            }}
+                            className={`${cellInputClass} font-mono tabular-nums`}
+                          />
+                        </div>
                       </div>
+
+                      <button
+                        type="button"
+                        aria-label={tp('cmsRemoveCourse', { name: course.name || `${idx + 1}` })}
+                        onClick={() => setCourses(courses.filter((_, i) => i !== idx))}
+                        className="mt-5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-gray-muted hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-gray-500 uppercase">
-                        Annual Intake & Eligibility
-                      </label>
-                      <div className="flex gap-2 mt-1">
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label htmlFor={`cms-course-elig-${cid}`} className="mb-1 block text-[11px] font-bold uppercase text-gray-muted">
+                          {tp('cmsCourseEligibility')}
+                        </label>
                         <input
-                          type="number"
-                          value={course.annualIntake}
-                          onChange={(e) => {
-                            const updated = [...courses];
-                            updated[idx] = {
-                              ...course,
-                              annualIntake: parseInt(e.target.value, 10) || 0,
-                            };
-                            setCourses(updated);
-                          }}
-                          className="w-1/3 px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-mono text-gray-900"
-                        />
-                        <input
+                          id={`cms-course-elig-${cid}`}
                           type="text"
                           value={course.eligibility}
-                          placeholder="Eligibility"
                           onChange={(e) => {
                             const updated = [...courses];
                             updated[idx] = { ...course, eligibility: e.target.value };
                             setCourses(updated);
                           }}
-                          className="w-2/3 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-900"
+                          className={cellInputClass}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor={`cms-course-desc-${cid}`} className="mb-1 block text-[11px] font-bold uppercase text-gray-muted">
+                          {tp('cmsCourseDesc')}
+                        </label>
+                        <textarea
+                          id={`cms-course-desc-${cid}`}
+                          rows={2}
+                          value={course.description || ''}
+                          onChange={(e) => {
+                            const updated = [...courses];
+                            updated[idx] = { ...course, description: e.target.value };
+                            setCourses(updated);
+                          }}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                         />
                       </div>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setCourses(courses.filter((_, i) => i !== idx))}
-                    className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-gray-500 uppercase">
-                    Description & Career Outcomes
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={course.description || ''}
-                    onChange={(e) => {
-                      const updated = [...courses];
-                      updated[idx] = { ...course, description: e.target.value };
-                      setCourses(updated);
-                    }}
-                    className="w-full mt-1 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-700"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* SUB-TAB 2: SUBJECTS */}
-      {activeSubTab === 'subjects' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-900">Curriculum & Subject Modules</h3>
+      {!isLoading && activeSubTab === 'subjects' && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-charcoal-dark">{tp('cmsManageSubjects')}</h3>
             <button
               type="button"
               onClick={() => {
                 const newSub: SubjectItem = {
                   id: crypto.randomUUID(),
-                  courseName: courses[0]?.name || 'General Engineering',
-                  name: 'New Technical Subject',
-                  code: 'SUB-101',
-                  semester: 'Semester 1',
+                  courseName: courses[0]?.name || '',
+                  name: '',
+                  code: '',
+                  semester: '',
                   credits: 4,
-                  description: 'Syllabus and workshop module description.',
+                  description: '',
                 };
-                setSubjects([...subjects, newSub]);
+                setSubjects((prev) => [...prev, newSub]);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-brand-orange text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-brand-orange motion-safe:transition-colors hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('btnAddSubject')}</span>
             </button>
           </div>
 
-          <div className="space-y-3">
-            {subjects.map((sub, idx) => (
-              <div
-                key={sub.id || idx}
-                className="p-3 bg-gray-50 rounded-xl border border-gray-200 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between text-xs"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 flex-1 w-full">
-                  <input
-                    type="text"
-                    value={sub.courseName}
-                    placeholder="Course Name"
-                    onChange={(e) => {
-                      const updated = [...subjects];
-                      updated[idx] = { ...sub, courseName: e.target.value };
-                      setSubjects(updated);
-                    }}
-                    className="px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg font-medium text-gray-900"
-                  />
-                  <input
-                    type="text"
-                    value={sub.name}
-                    placeholder="Subject Name"
-                    onChange={(e) => {
-                      const updated = [...subjects];
-                      updated[idx] = { ...sub, name: e.target.value };
-                      setSubjects(updated);
-                    }}
-                    className="px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900"
-                  />
-                  <input
-                    type="text"
-                    value={sub.semester}
-                    placeholder="Semester"
-                    onChange={(e) => {
-                      const updated = [...subjects];
-                      updated[idx] = { ...sub, semester: e.target.value };
-                      setSubjects(updated);
-                    }}
-                    className="px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-gray-700"
-                  />
-                  <input
-                    type="text"
-                    value={sub.description || ''}
-                    placeholder="Syllabus Brief"
-                    onChange={(e) => {
-                      const updated = [...subjects];
-                      updated[idx] = { ...sub, description: e.target.value };
-                      setSubjects(updated);
-                    }}
-                    className="px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-gray-600"
-                  />
-                </div>
+          {subjects.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('cmsEmptySubjects')}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {subjects.map((sub, idx) => {
+                const sid = sub.id || `subject-${idx}`;
+                return (
+                  <div
+                    key={sid}
+                    className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-surface-border bg-gray-surface/70 p-3 text-xs sm:flex-row sm:items-end"
+                  >
+                    <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-4">
+                      <div>
+                        <label htmlFor={`cms-sub-course-${sid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsSubjectCourse')}
+                        </label>
+                        <input
+                          id={`cms-sub-course-${sid}`}
+                          type="text"
+                          value={sub.courseName}
+                          onChange={(e) => {
+                            const updated = [...subjects];
+                            updated[idx] = { ...sub, courseName: e.target.value };
+                            setSubjects(updated);
+                          }}
+                          className={cellInputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`cms-sub-name-${sid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsSubjectName')}
+                        </label>
+                        <input
+                          id={`cms-sub-name-${sid}`}
+                          type="text"
+                          value={sub.name}
+                          onChange={(e) => {
+                            const updated = [...subjects];
+                            updated[idx] = { ...sub, name: e.target.value };
+                            setSubjects(updated);
+                          }}
+                          className={`${cellInputClass} font-semibold`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`cms-sub-sem-${sid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsSubjectSemester')}
+                        </label>
+                        <input
+                          id={`cms-sub-sem-${sid}`}
+                          type="text"
+                          value={sub.semester}
+                          onChange={(e) => {
+                            const updated = [...subjects];
+                            updated[idx] = { ...sub, semester: e.target.value };
+                            setSubjects(updated);
+                          }}
+                          className={cellInputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`cms-sub-desc-${sid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsSubjectDesc')}
+                        </label>
+                        <input
+                          id={`cms-sub-desc-${sid}`}
+                          type="text"
+                          value={sub.description || ''}
+                          onChange={(e) => {
+                            const updated = [...subjects];
+                            updated[idx] = { ...sub, description: e.target.value };
+                            setSubjects(updated);
+                          }}
+                          className={cellInputClass}
+                        />
+                      </div>
+                    </div>
 
-                <button
-                  type="button"
-                  onClick={() => setSubjects(subjects.filter((_, i) => i !== idx))}
-                  className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-          </div>
+                    <button
+                      type="button"
+                      aria-label={tp('cmsRemoveSubject', { name: sub.name || `${idx + 1}` })}
+                      onClick={() => setSubjects(subjects.filter((_, i) => i !== idx))}
+                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center self-end rounded-lg text-gray-muted hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* SUB-TAB 3: FEE STRUCTURE TABLE */}
-      {activeSubTab === 'fees' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
+      {!isLoading && activeSubTab === 'fees' && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-gray-900">Standard Institutional Fee Tables</h3>
-              <p className="text-xs text-gray-500">
-                Non-technical staff can update fees with automatic totals calculation.
-              </p>
+              <h3 className="text-sm font-bold text-charcoal-dark">{tp('cmsManageFees')}</h3>
+              <p className="text-xs text-gray-muted">{tp('cmsManageFeesDesc')}</p>
             </div>
             <button
               type="button"
               onClick={() => {
                 const newFee: FeeItem = {
                   id: crypto.randomUUID(),
-                  courseName: courses[0]?.name || 'Course Name',
-                  tuitionFee: 15000,
-                  developmentFee: 2000,
-                  examFee: 1000,
+                  courseName: courses[0]?.name || '',
+                  tuitionFee: 0,
+                  developmentFee: 0,
+                  examFee: 0,
                   hostelFee: 0,
-                  oneTimeAdmissionFee: 500,
-                  totalAnnualFee: 18500,
-                  remarks: 'Semester installment applicable.',
+                  oneTimeAdmissionFee: 0,
+                  totalAnnualFee: 0,
+                  remarks: '',
                 };
-                setFeeStructure([...feeStructure, newFee]);
+                setFeeStructure((prev) => [...prev, newFee]);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-brand-orange text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-brand-orange motion-safe:transition-colors hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('btnAddFeeRow')}</span>
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-gray-200">
-            <table className="min-w-full divide-y divide-gray-200 text-xs">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-3 py-2 text-left font-bold text-gray-500 uppercase">Course</th>
-                  <th className="px-3 py-2 text-right font-bold text-gray-500 uppercase">Tuition (₹)</th>
-                  <th className="px-3 py-2 text-right font-bold text-gray-500 uppercase">Dev / Lab (₹)</th>
-                  <th className="px-3 py-2 text-right font-bold text-gray-500 uppercase">Hostel (₹)</th>
-                  <th className="px-3 py-2 text-right font-bold text-gray-500 uppercase">Total Annual (₹)</th>
-                  <th className="px-3 py-2 text-left font-bold text-gray-500 uppercase">Remarks</th>
-                  <th className="px-3 py-2 text-center font-bold text-gray-500 uppercase">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 bg-white">
-                {feeStructure.map((row, idx) => (
-                  <tr key={row.id || idx}>
-                    <td className="px-3 py-2">
-                      <input
-                        type="text"
-                        value={row.courseName}
-                        onChange={(e) => {
-                          const updated = [...feeStructure];
-                          updated[idx] = { ...row, courseName: e.target.value };
-                          setFeeStructure(updated);
-                        }}
-                        className="w-full px-2 py-1 bg-gray-50 border border-gray-200 rounded font-semibold text-gray-900"
-                      />
-                    </td>
-                    <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        value={row.tuitionFee}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10) || 0;
-                          const updated = [...feeStructure];
-                          const total =
-                            val +
-                            (row.developmentFee || 0) +
-                            (row.examFee || 0) +
-                            (row.hostelFee || 0) +
-                            (row.oneTimeAdmissionFee || 0);
-                          updated[idx] = { ...row, tuitionFee: val, totalAnnualFee: total };
-                          setFeeStructure(updated);
-                        }}
-                        className="w-24 px-2 py-1 bg-gray-50 border border-gray-200 rounded font-mono text-right text-gray-900"
-                      />
-                    </td>
-                    <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        value={row.developmentFee || 0}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10) || 0;
-                          const updated = [...feeStructure];
-                          const total =
-                            (row.tuitionFee || 0) +
-                            val +
-                            (row.examFee || 0) +
-                            (row.hostelFee || 0) +
-                            (row.oneTimeAdmissionFee || 0);
-                          updated[idx] = { ...row, developmentFee: val, totalAnnualFee: total };
-                          setFeeStructure(updated);
-                        }}
-                        className="w-20 px-2 py-1 bg-gray-50 border border-gray-200 rounded font-mono text-right text-gray-900"
-                      />
-                    </td>
-                    <td className="px-3 py-2">
-                      <input
-                        type="number"
-                        value={row.hostelFee || 0}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10) || 0;
-                          const updated = [...feeStructure];
-                          const total =
-                            (row.tuitionFee || 0) +
-                            (row.developmentFee || 0) +
-                            (row.examFee || 0) +
-                            val +
-                            (row.oneTimeAdmissionFee || 0);
-                          updated[idx] = { ...row, hostelFee: val, totalAnnualFee: total };
-                          setFeeStructure(updated);
-                        }}
-                        className="w-20 px-2 py-1 bg-gray-50 border border-gray-200 rounded font-mono text-right text-gray-900"
-                      />
-                    </td>
-                    <td className="px-3 py-2 font-mono font-bold text-right text-brand-orange">
-                      ₹{row.totalAnnualFee.toLocaleString('en-IN')}
-                    </td>
-                    <td className="px-3 py-2">
-                      <input
-                        type="text"
-                        value={row.remarks || ''}
-                        onChange={(e) => {
-                          const updated = [...feeStructure];
-                          updated[idx] = { ...row, remarks: e.target.value };
-                          setFeeStructure(updated);
-                        }}
-                        className="w-full px-2 py-1 bg-gray-50 border border-gray-200 rounded text-gray-600"
-                      />
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setFeeStructure(feeStructure.filter((_, i) => i !== idx))}
-                        className="p-1 text-gray-400 hover:text-red-500 rounded"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+          {feeStructure.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('cmsEmptyFees')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-surface-border">
+              <table className="min-w-full divide-y divide-gray-200 text-xs">
+                <thead className="bg-gray-surface">
+                  <tr>
+                    <th scope="col" className="px-3 py-2.5 text-left font-bold uppercase text-gray-muted">{tp('cmsFeeCourse')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-bold uppercase text-gray-muted">{tp('cmsFeeTuition')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-bold uppercase text-gray-muted">{tp('cmsFeeDev')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-bold uppercase text-gray-muted">{tp('cmsFeeExam')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-bold uppercase text-gray-muted">{tp('cmsFeeHostel')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-bold uppercase text-gray-muted">{tp('cmsFeeAdmission')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-bold uppercase text-gray-muted">{tp('cmsFeeTotal')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left font-bold uppercase text-gray-muted">{tp('cmsFeeRemarks')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-center font-bold uppercase text-gray-muted">{tp('cmsAction')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-gray-100 bg-white">
+                  {feeStructure.map((row, idx) => {
+                    const rowLabel = row.courseName || `${idx + 1}`;
+                    const updateFeeField = (field: 'tuitionFee' | 'developmentFee' | 'examFee' | 'hostelFee' | 'oneTimeAdmissionFee', raw: string) => {
+                      const val = Math.max(0, parseInt(raw, 10) || 0);
+                      const updated = [...feeStructure];
+                      const nextRow = { ...row, [field]: val };
+                      updated[idx] = { ...nextRow, totalAnnualFee: computeTotalAnnualFee(nextRow) };
+                      setFeeStructure(updated);
+                    };
+                    return (
+                      <tr key={row.id || idx}>
+                        <td className="min-w-[140px] px-3 py-2">
+                          <input
+                            type="text"
+                            aria-label={`${tp('cmsFeeCourse')} ${rowLabel}`}
+                            value={row.courseName}
+                            onChange={(e) => {
+                              const updated = [...feeStructure];
+                              updated[idx] = { ...row, courseName: e.target.value };
+                              setFeeStructure(updated);
+                            }}
+                            className={`${cellInputClass} font-semibold`}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label={`${tp('cmsFeeTuition')} ${rowLabel}`}
+                            value={row.tuitionFee}
+                            onChange={(e) => updateFeeField('tuitionFee', e.target.value)}
+                            className={`${cellInputClass} w-24 text-right font-mono tabular-nums`}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label={`${tp('cmsFeeDev')} ${rowLabel}`}
+                            value={row.developmentFee || 0}
+                            onChange={(e) => updateFeeField('developmentFee', e.target.value)}
+                            className={`${cellInputClass} w-20 text-right font-mono tabular-nums`}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label={`${tp('cmsFeeExam')} ${rowLabel}`}
+                            value={row.examFee || 0}
+                            onChange={(e) => updateFeeField('examFee', e.target.value)}
+                            className={`${cellInputClass} w-20 text-right font-mono tabular-nums`}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label={`${tp('cmsFeeHostel')} ${rowLabel}`}
+                            value={row.hostelFee || 0}
+                            onChange={(e) => updateFeeField('hostelFee', e.target.value)}
+                            className={`${cellInputClass} w-20 text-right font-mono tabular-nums`}
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label={`${tp('cmsFeeAdmission')} ${rowLabel}`}
+                            value={row.oneTimeAdmissionFee || 0}
+                            onChange={(e) => updateFeeField('oneTimeAdmissionFee', e.target.value)}
+                            className={`${cellInputClass} w-20 text-right font-mono tabular-nums`}
+                          />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold tabular-nums text-brand-orange">
+                          ₹{row.totalAnnualFee.toLocaleString('en-IN')}
+                        </td>
+                        <td className="min-w-[140px] px-3 py-2">
+                          <input
+                            type="text"
+                            aria-label={`${tp('cmsFeeRemarks')} ${rowLabel}`}
+                            value={row.remarks || ''}
+                            onChange={(e) => {
+                              const updated = [...feeStructure];
+                              updated[idx] = { ...row, remarks: e.target.value };
+                              setFeeStructure(updated);
+                            }}
+                            className={cellInputClass}
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <button
+                            type="button"
+                            aria-label={tp('cmsRemoveFee', { name: rowLabel })}
+                            onClick={() => setFeeStructure(feeStructure.filter((_, i) => i !== idx))}
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-muted hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
       {/* SUB-TAB 4: DEPARTMENTS */}
-      {activeSubTab === 'departments' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-900">Academic & Technical Departments</h3>
+      {!isLoading && activeSubTab === 'departments' && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-charcoal-dark">{tp('cmsManageDepartments')}</h3>
             <button
               type="button"
               onClick={() => {
                 const newDept: DepartmentItem = {
                   id: crypto.randomUUID(),
-                  name: 'New Academic Department',
-                  hodName: 'Department HOD',
+                  name: '',
+                  hodName: '',
                   contactEmail: '',
                   contactPhone: '',
-                  labsCount: 2,
-                  description: 'Department labs and specialization areas.',
+                  labsCount: 1,
+                  description: '',
                 };
-                setDepartments([...departments, newDept]);
+                setDepartments((prev) => [...prev, newDept]);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-brand-orange text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-brand-orange motion-safe:transition-colors hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('btnAddDept')}</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {departments.map((dept, idx) => (
-              <div
-                key={dept.id || idx}
-                className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-3 text-xs"
-              >
-                <div className="flex justify-between items-start">
-                  <input
-                    type="text"
-                    value={dept.name}
-                    placeholder="Department Name"
-                    onChange={(e) => {
-                      const updated = [...departments];
-                      updated[idx] = { ...dept, name: e.target.value };
-                      setDepartments(updated);
-                    }}
-                    className="font-bold text-gray-900 bg-white border border-gray-300 rounded px-2.5 py-1 w-full mr-2"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setDepartments(departments.filter((_, i) => i !== idx))}
-                    className="p-1 text-gray-400 hover:text-red-500"
+          {departments.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('cmsEmptyDepartments')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {departments.map((dept, idx) => {
+                const did = dept.id || `dept-${idx}`;
+                return (
+                  <div
+                    key={did}
+                    className="space-y-3 rounded-xl border border-surface-border bg-gray-surface/70 p-4 text-xs"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                    <div className="flex items-end justify-between gap-2">
+                      <div className="flex-1">
+                        <label htmlFor={`cms-dept-name-${did}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsDeptName')}
+                        </label>
+                        <input
+                          id={`cms-dept-name-${did}`}
+                          type="text"
+                          value={dept.name}
+                          onChange={(e) => {
+                            const updated = [...departments];
+                            updated[idx] = { ...dept, name: e.target.value };
+                            setDepartments(updated);
+                          }}
+                          className={`${cellInputClass} font-bold`}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={tp('cmsRemoveDept', { name: dept.name || `${idx + 1}` })}
+                        onClick={() => setDepartments(departments.filter((_, i) => i !== idx))}
+                        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-gray-muted hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[10px] text-gray-500 font-bold uppercase">HOD Name</label>
-                    <input
-                      type="text"
-                      value={dept.hodName}
-                      onChange={(e) => {
-                        const updated = [...departments];
-                        updated[idx] = { ...dept, hodName: e.target.value };
-                        setDepartments(updated);
-                      }}
-                      className="w-full mt-0.5 px-2 py-1 bg-white border border-gray-300 rounded text-gray-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-gray-500 font-bold uppercase">
-                      Number of Labs
-                    </label>
-                    <input
-                      type="number"
-                      value={dept.labsCount}
-                      onChange={(e) => {
-                        const updated = [...departments];
-                        updated[idx] = {
-                          ...dept,
-                          labsCount: parseInt(e.target.value, 10) || 1,
-                        };
-                        setDepartments(updated);
-                      }}
-                      className="w-full mt-0.5 px-2 py-1 bg-white border border-gray-300 rounded text-gray-900 font-mono"
-                    />
-                  </div>
-                </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label htmlFor={`cms-dept-hod-${did}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsDeptHod')}
+                        </label>
+                        <input
+                          id={`cms-dept-hod-${did}`}
+                          type="text"
+                          value={dept.hodName}
+                          onChange={(e) => {
+                            const updated = [...departments];
+                            updated[idx] = { ...dept, hodName: e.target.value };
+                            setDepartments(updated);
+                          }}
+                          className={cellInputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`cms-dept-labs-${did}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsDeptLabs')}
+                        </label>
+                        <input
+                          id={`cms-dept-labs-${did}`}
+                          type="number"
+                          min={0}
+                          value={dept.labsCount}
+                          onChange={(e) => {
+                            const updated = [...departments];
+                            updated[idx] = {
+                              ...dept,
+                              labsCount: Math.max(0, parseInt(e.target.value, 10) || 0),
+                            };
+                            setDepartments(updated);
+                          }}
+                          className={`${cellInputClass} font-mono tabular-nums`}
+                        />
+                      </div>
+                    </div>
 
-                <div>
-                  <label className="text-[10px] text-gray-500 font-bold uppercase">
-                    Description & Facilities
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={dept.description || ''}
-                    onChange={(e) => {
-                      const updated = [...departments];
-                      updated[idx] = { ...dept, description: e.target.value };
-                      setDepartments(updated);
-                    }}
-                    className="w-full mt-0.5 px-2 py-1 bg-white border border-gray-300 rounded text-gray-700"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+                    <div>
+                      <label htmlFor={`cms-dept-desc-${did}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                        {tp('cmsDeptDesc')}
+                      </label>
+                      <textarea
+                        id={`cms-dept-desc-${did}`}
+                        rows={2}
+                        value={dept.description || ''}
+                        onChange={(e) => {
+                          const updated = [...departments];
+                          updated[idx] = { ...dept, description: e.target.value };
+                          setDepartments(updated);
+                        }}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* SUB-TAB 5: FACULTY */}
-      {activeSubTab === 'faculty' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-900">Deans, Faculty & Craft Instructors</h3>
+      {!isLoading && activeSubTab === 'faculty' && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-charcoal-dark">{tp('cmsManageFaculty')}</h3>
             <button
               type="button"
               onClick={() => {
                 const newFac: FacultyItem = {
                   id: crypto.randomUUID(),
-                  name: 'Faculty Member Name',
-                  designation: 'Instructor',
-                  department: departments[0]?.name || 'Technical Wing',
-                  qualification: 'B.Tech / Diploma',
-                  experienceYears: 5,
-                  bio: 'Faculty profile and industry apprenticeship experience.',
+                  name: '',
+                  designation: '',
+                  department: departments[0]?.name || '',
+                  qualification: '',
+                  experienceYears: 0,
+                  bio: '',
                 };
-                setFaculty([...faculty, newFac]);
+                setFaculty((prev) => [...prev, newFac]);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-brand-orange text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-brand-orange motion-safe:transition-colors hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('btnAddFaculty')}</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {faculty.map((fac, idx) => (
-              <div
-                key={fac.id || idx}
-                className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-3 text-xs"
-              >
-                <div className="flex justify-between items-start">
-                  <div className="space-y-1 flex-1 mr-2">
-                    <input
-                      type="text"
-                      value={fac.name}
-                      placeholder="Faculty Name"
-                      onChange={(e) => {
-                        const updated = [...faculty];
-                        updated[idx] = { ...fac, name: e.target.value };
-                        setFaculty(updated);
-                      }}
-                      className="font-bold text-gray-900 bg-white border border-gray-300 rounded px-2 py-1 w-full"
-                    />
-                    <input
-                      type="text"
-                      value={fac.designation}
-                      placeholder="Designation"
-                      onChange={(e) => {
-                        const updated = [...faculty];
-                        updated[idx] = { ...fac, designation: e.target.value };
-                        setFaculty(updated);
-                      }}
-                      className="text-gray-600 bg-white border border-gray-300 rounded px-2 py-0.5 w-full text-[11px]"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setFaculty(faculty.filter((_, i) => i !== idx))}
-                    className="p-1 text-gray-400 hover:text-red-500"
+          {faculty.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
+              {tp('cmsEmptyFaculty')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {faculty.map((fac, idx) => {
+                const fid = fac.id || `fac-${idx}`;
+                return (
+                  <div
+                    key={fid}
+                    className="space-y-3 rounded-xl border border-surface-border bg-gray-surface/70 p-4 text-xs"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 space-y-2">
+                        <div>
+                          <label htmlFor={`cms-fac-name-${fid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                            {tp('cmsFacName')}
+                          </label>
+                          <input
+                            id={`cms-fac-name-${fid}`}
+                            type="text"
+                            value={fac.name}
+                            onChange={(e) => {
+                              const updated = [...faculty];
+                              updated[idx] = { ...fac, name: e.target.value };
+                              setFaculty(updated);
+                            }}
+                            className={`${cellInputClass} font-bold`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`cms-fac-desig-${fid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                            {tp('cmsFacDesignation')}
+                          </label>
+                          <input
+                            id={`cms-fac-desig-${fid}`}
+                            type="text"
+                            value={fac.designation}
+                            onChange={(e) => {
+                              const updated = [...faculty];
+                              updated[idx] = { ...fac, designation: e.target.value };
+                              setFaculty(updated);
+                            }}
+                            className={cellInputClass}
+                          />
+                        </div>
+                      </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div>
-                    <label className="text-[10px] text-gray-500 font-bold uppercase">
-                      Department
-                    </label>
-                    <input
-                      type="text"
-                      value={fac.department}
-                      onChange={(e) => {
-                        const updated = [...faculty];
-                        updated[idx] = { ...fac, department: e.target.value };
-                        setFaculty(updated);
-                      }}
-                      className="w-full mt-0.5 px-2 py-1 bg-white border border-gray-300 rounded text-gray-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-gray-500 font-bold uppercase">
-                      Qualification & Exp
-                    </label>
-                    <input
-                      type="text"
-                      value={fac.qualification}
-                      onChange={(e) => {
-                        const updated = [...faculty];
-                        updated[idx] = { ...fac, qualification: e.target.value };
-                        setFaculty(updated);
-                      }}
-                      className="w-full mt-0.5 px-2 py-1 bg-white border border-gray-300 rounded text-gray-800"
-                    />
-                  </div>
-                </div>
+                      <button
+                        type="button"
+                        aria-label={tp('cmsRemoveFaculty', { name: fac.name || `${idx + 1}` })}
+                        onClick={() => setFaculty(faculty.filter((_, i) => i !== idx))}
+                        className="mt-5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-gray-muted hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
 
-                <div>
-                  <label className="text-[10px] text-gray-500 font-bold uppercase">Biography</label>
-                  <textarea
-                    rows={2}
-                    value={fac.bio || ''}
-                    onChange={(e) => {
-                      const updated = [...faculty];
-                      updated[idx] = { ...fac, bio: e.target.value };
-                      setFaculty(updated);
-                    }}
-                    className="w-full mt-0.5 px-2 py-1 bg-white border border-gray-300 rounded text-gray-700"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+                    <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                      <div>
+                        <label htmlFor={`cms-fac-dept-${fid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsFacDept')}
+                        </label>
+                        <input
+                          id={`cms-fac-dept-${fid}`}
+                          type="text"
+                          value={fac.department}
+                          onChange={(e) => {
+                            const updated = [...faculty];
+                            updated[idx] = { ...fac, department: e.target.value };
+                            setFaculty(updated);
+                          }}
+                          className={cellInputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`cms-fac-qual-${fid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                          {tp('cmsFacQualification')}
+                        </label>
+                        <input
+                          id={`cms-fac-qual-${fid}`}
+                          type="text"
+                          value={fac.qualification}
+                          onChange={(e) => {
+                            const updated = [...faculty];
+                            updated[idx] = { ...fac, qualification: e.target.value };
+                            setFaculty(updated);
+                          }}
+                          className={cellInputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor={`cms-fac-bio-${fid}`} className="mb-1 block text-[10px] font-bold uppercase text-gray-muted">
+                        {tp('cmsFacBio')}
+                      </label>
+                      <textarea
+                        id={`cms-fac-bio-${fid}`}
+                        rows={2}
+                        value={fac.bio || ''}
+                        onChange={(e) => {
+                          const updated = [...faculty];
+                          updated[idx] = { ...fac, bio: e.target.value };
+                          setFaculty(updated);
+                        }}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* SUB-TAB 6: AI / PROSPECTUS TEXT PASTE */}
-      {activeSubTab === 'paste-ai' && (
-        <div className="space-y-4">
-          <div className="bg-orange-50/60 p-4 rounded-xl border border-orange-200 text-xs text-orange-950 space-y-1.5">
-            <h4 className="font-bold flex items-center gap-1.5 text-brand-orange">
-              <Sparkles className="w-4 h-4" />
-              <span>Smart Prospectus & AI Text Importer (PRD INT-02)</span>
-            </h4>
-            <p>
-              College staff can copy-paste AI-written summaries or prospectus text without formatting
-              worries. The editor automatically parses courses, fees, and duration into standard tables.
-            </p>
+      {!isLoading && activeSubTab === 'paste-ai' && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="space-y-1.5 rounded-xl border border-orange-200 bg-orange-50/60 p-4 text-xs text-orange-950">
+            <h3 className="flex items-center gap-1.5 font-bold text-brand-orange">
+              <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{tp('cmsAiTitle')}</span>
+            </h3>
+            <p>{tp('cmsAiDesc')}</p>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">
-              Paste Course Offerings, Prospectus or ChatGPT Output:
+            <label htmlFor="cms-ai-paste-textarea" className="mb-1 block text-xs font-bold text-gray-text">
+              {tp('cmsAiLabel')}
             </label>
             <textarea
+              id="cms-ai-paste-textarea"
               rows={8}
               value={aiText}
               onChange={(e) => setAiText(e.target.value)}
-              placeholder="e.g.
-Electrician - 2 Years - ₹18,000 / Year
-Fitter & Tool Maker - 2 Years - ₹16,000 / Year
-Solar Technician (Solar PV) - 1 Year - ₹12,000 / Year
-Diesel Mechanic - 1 Year - ₹14,000 / Year"
-              className="w-full p-3 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono text-gray-900 focus:bg-white focus:border-brand-orange outline-hidden"
+              placeholder={tp('cmsAiPlaceholder')}
+              className="w-full rounded-xl border border-gray-300 bg-gray-surface p-3 font-mono text-xs text-charcoal-dark focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
             />
           </div>
 
           <button
             type="button"
+            disabled={!aiText.trim()}
             onClick={handleImportAiText}
-            className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl shadow-xs hover:bg-slate-800 transition-all flex items-center gap-2 cursor-pointer"
+            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs motion-safe:transition-colors hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal disabled:opacity-50"
           >
-            <Sparkles className="w-4 h-4 text-orange-400" />
-            <span>Parse & Populate Courses and Fee Tables</span>
+            <Sparkles className="h-4 w-4 shrink-0 text-orange-400" aria-hidden="true" />
+            <span>{tp('cmsAiParseBtn')}</span>
           </button>
         </div>
       )}
 
       {/* SUB-TAB 7: STUDENT LEADS & INQUIRIES (INT-03) */}
-      {activeSubTab === 'inquiries' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {!isLoading && activeSubTab === 'inquiries' && (
+        <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
-              <h3 className="text-sm font-bold text-gray-900">{t('inquiriesHeading')}</h3>
-              <p className="text-xs text-gray-500">{t('inquiriesSubheading')}</p>
+              <h3 className="text-sm font-bold text-charcoal-dark">{t('inquiriesHeading')}</h3>
+              <p className="text-xs text-gray-muted">{t('inquiriesSubheading')}</p>
             </div>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 text-xs font-bold border border-blue-200">
-              <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
-              <span>{inquiries.length} Inquiries Logged</span>
+            <span className="inline-flex items-center gap-1 self-start rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-800 sm:self-auto">
+              <MessageSquare className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+              <span>{tp('cmsInquiriesCount', { count: inquiries.length })}</span>
             </span>
           </div>
 
           {inquiries.length === 0 ? (
-            <div className="p-8 text-center bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-500">
+            <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface p-8 text-center text-xs text-gray-muted">
               {t('noInquiriesYet')}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-gray-200">
+            <div className="overflow-x-auto rounded-xl border border-surface-border">
               <table className="min-w-full divide-y divide-gray-200 text-xs">
-                <thead className="bg-gray-50 text-gray-500 font-bold uppercase">
+                <thead className="bg-gray-surface font-bold uppercase text-gray-muted">
                   <tr>
-                    <th className="px-3 py-2 text-left">{t('colLeadStudent')}</th>
-                    <th className="px-3 py-2 text-left">{t('colLeadContact')}</th>
-                    <th className="px-3 py-2 text-left">{t('colLeadCourse')}</th>
-                    <th className="px-3 py-2 text-left">{t('colLeadQualification')}</th>
-                    <th className="px-3 py-2 text-left">{t('colLeadCity')}</th>
-                    <th className="px-3 py-2 text-left">{t('colLeadDate')}</th>
-                    <th className="px-3 py-2 text-left">{t('colLeadStatus')}</th>
-                    <th className="px-3 py-2 text-center">{t('colLeadAction')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{t('colLeadStudent')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{t('colLeadContact')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{t('colLeadCourse')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{t('colLeadQualification')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{t('colLeadCity')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{t('colLeadDate')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-left">{t('colLeadStatus')}</th>
+                    <th scope="col" className="px-3 py-2.5 text-center">{t('colLeadAction')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white">
                   {inquiries.map((inq) => {
-                    const cleanPhone = (inq.student_phone || '').replace(/\D/g, '');
+                    const waPhone = normalizeIndianWhatsAppNumber(inq.student_phone);
                     const waText = encodeURIComponent(
-                      `Hello ${inq.student_name}, thank you for your admission inquiry regarding ${inq.course_of_interest} at our campus. We would like to share the course curriculum and scholarship details with you.`,
+                      `Hello ${inq.student_name}, thank you for your admission inquiry regarding ${inq.course_of_interest} at our campus.`,
                     );
                     return (
-                      <tr key={inq.id} className="hover:bg-gray-50/70">
-                        <td className="px-3 py-2.5 font-bold text-gray-900">{inq.student_name}</td>
-                        <td className="px-3 py-2.5 text-gray-700">
+                      <tr key={inq.id} className="hover:bg-gray-surface/70">
+                        <td className="px-3 py-2.5 font-bold text-charcoal-dark">{inq.student_name}</td>
+                        <td className="px-3 py-2.5 text-gray-text">
                           <div className="flex flex-col">
-                            <span className="font-mono">{inq.student_phone}</span>
+                            <span className="font-mono">{inq.student_phone || '—'}</span>
                             {inq.student_email && (
-                              <span className="text-[11px] text-gray-400">{inq.student_email}</span>
+                              <span className="text-[11px] text-gray-muted">{inq.student_email}</span>
                             )}
                           </div>
                         </td>
                         <td className="px-3 py-2.5 font-semibold text-brand-orange">
                           {inq.course_of_interest}
                         </td>
-                        <td className="px-3 py-2.5 text-gray-600">{inq.qualification || '—'}</td>
-                        <td className="px-3 py-2.5 text-gray-600">{inq.city || '—'}</td>
-                        <td className="px-3 py-2.5 text-gray-500 text-[11px]">
+                        <td className="px-3 py-2.5 text-gray-text">{inq.qualification || '—'}</td>
+                        <td className="px-3 py-2.5 text-gray-text">{inq.city || '—'}</td>
+                        <td className="px-3 py-2.5 text-[11px] text-gray-muted">
                           {new Date(inq.created_at).toLocaleDateString('en-IN', {
                             day: 'numeric',
                             month: 'short',
@@ -1068,18 +1167,19 @@ Diesel Mechanic - 1 Year - ₹14,000 / Year"
                         </td>
                         <td className="px-3 py-2.5">
                           <select
+                            aria-label={tp('cmsInquiryStatusLabel', { name: inq.student_name })}
                             value={inq.status}
                             onChange={(e) =>
-                              handleStatusChange(inq.id, e.target.value as InquiryStatus)
+                              void handleStatusChange(inq.id, e.target.value as InquiryStatus)
                             }
-                            className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                            className={`min-h-11 rounded border px-2 py-1 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange ${
                               inq.status === 'new'
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                ? 'border-blue-200 bg-blue-50 text-blue-700'
                                 : inq.status === 'contacted'
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  ? 'border-amber-200 bg-amber-50 text-amber-700'
                                   : inq.status === 'admitted'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-gray-50 text-gray-600 border-gray-200'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                    : 'border-gray-200 bg-gray-surface text-gray-text'
                             }`}
                           >
                             <option value="new">{t('statusNew')}</option>
@@ -1089,15 +1189,19 @@ Diesel Mechanic - 1 Year - ₹14,000 / Year"
                           </select>
                         </td>
                         <td className="px-3 py-2.5 text-center">
-                          <a
-                            href={`https://wa.me/91${cleanPhone}?text=${waText}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-[11px] font-bold hover:bg-emerald-700 transition-colors cursor-pointer"
-                          >
-                            <Phone className="w-3 h-3" />
-                            <span>WhatsApp</span>
-                          </a>
+                          {waPhone ? (
+                            <a
+                              href={`https://wa.me/${waPhone}?text=${waText}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white motion-safe:transition-colors hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                            >
+                              <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>{tp('cmsWhatsAppAction')}</span>
+                            </a>
+                          ) : (
+                            <span className="text-[11px] text-gray-muted">{tp('cmsPhoneUnavailable')}</span>
+                          )}
                         </td>
                       </tr>
                     );

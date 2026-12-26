@@ -80,6 +80,8 @@ import type { SeekerProfileData } from '../src/data/sampleWorkspaces';
 
 const baseFormData: SeekerFormData = {
   formName: 'Asha Devi',
+  formPhotoUrl: '',
+  formCoverUrl: '',
   formGender: 'Female',
   formDob: '2001-04-12',
   formSeekerType: 'individual',
@@ -95,6 +97,9 @@ const baseFormData: SeekerFormData = {
   formGraduationYear: '2022',
   formExperienceYears: 1,
   formCurrentRole: 'Apprentice',
+  formExperiences: [],
+  formEducations: [],
+  formCertifications: [],
   formSkillsInput: 'Wiring, Safety',
   formLanguagesInput: 'Hindi, English',
   formLocationsInput: 'Indore, Pune',
@@ -172,7 +177,9 @@ describe('SeekerProfileForm cancel discard confirmation (JS-02)', () => {
 
     const cancelBtn = findElements(
       tree,
-      (el) => flattenText(el.props['children'] as React.ReactNode) === 'SeekerWorkspace.cancel',
+      (el) =>
+        typeof el.props['onClick'] === 'function' &&
+        flattenText(el.props['children'] as React.ReactNode) === 'SeekerWorkspace.cancel',
     )[0];
     expect(cancelBtn).toBeDefined();
 
@@ -192,7 +199,9 @@ describe('SeekerProfileForm cancel discard confirmation (JS-02)', () => {
 
     const cancelBtn = findElements(
       editedTree,
-      (el) => flattenText(el.props['children'] as React.ReactNode) === 'SeekerWorkspace.cancel',
+      (el) =>
+        typeof el.props['onClick'] === 'function' &&
+        flattenText(el.props['children'] as React.ReactNode) === 'SeekerWorkspace.cancel',
     )[0];
     (cancelBtn!.props['onClick'] as () => void)();
 
@@ -219,7 +228,9 @@ describe('SeekerProfileForm cancel discard confirmation (JS-02)', () => {
     // Re-opening Cancel prompt and confirming discard calls onCancel
     const cancelBtnAgain = findElements(
       afterKeepTree,
-      (el) => flattenText(el.props['children'] as React.ReactNode) === 'SeekerWorkspace.cancel',
+      (el) =>
+        typeof el.props['onClick'] === 'function' &&
+        flattenText(el.props['children'] as React.ReactNode) === 'SeekerWorkspace.cancel',
     )[0];
     (cancelBtnAgain!.props['onClick'] as () => void)();
     const rePrompted = renderTree(edited, onCancel);

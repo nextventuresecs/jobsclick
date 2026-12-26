@@ -46,17 +46,10 @@ export async function queueInviteWave(batchId: string, preview: InvitePreview): 
   if (!response.ok) throw new Error('INVITE_QUEUE_UNAVAILABLE');
 }
 
-export async function fetchInstitutionCms(
-  apiUrl: string,
-  slugOrId: string,
-): Promise<InstitutionCmsInput | null> {
-  try {
-    const res = await fetch(`${apiUrl}/profiles/institution/${slugOrId}/cms`);
-    if (!res.ok) return null;
-    return (await res.json()) as InstitutionCmsInput;
-  } catch {
-    return null;
-  }
+export async function fetchInstitutionCms(): Promise<InstitutionCmsInput> {
+  const res = await fetch('/api/bff/profiles/institution/cms', { cache: 'no-store' });
+  if (!res.ok) throw new Error('CMS_LOAD_FAILED');
+  return (await res.json()) as InstitutionCmsInput;
 }
 
 export async function updateInstitutionCms(
@@ -80,16 +73,9 @@ export async function fetchInstitutionInquiries(
   _apiUrl: string,
   _token: string,
 ): Promise<InstitutionInquiryLead[]> {
-  try {
-    const res = await fetch('/api/bff/profiles/institution/inquiries', {
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    if (!res.ok) return [];
-    return (await res.json()) as InstitutionInquiryLead[];
-  } catch {
-    return [];
-  }
+  const res = await fetch('/api/bff/profiles/institution/inquiries', {cache:'no-store'});
+  if (!res.ok) throw new Error('INQUIRIES_LOAD_FAILED');
+  return (await res.json()) as InstitutionInquiryLead[];
 }
 
 export async function updateInquiryStatus(

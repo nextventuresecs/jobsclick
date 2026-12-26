@@ -4,7 +4,12 @@ import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
 import { uploadBulkRoster } from '@/lib/bulk-upload';
-import { pollBatchStatus, previewInviteWave, queueInviteWave, type InvitePreview } from '../institution/institutionApi';
+import {
+  pollBatchStatus,
+  previewInviteWave,
+  queueInviteWave,
+  type InvitePreview,
+} from '../institution/institutionApi';
 import {
   Upload,
   Download,
@@ -69,11 +74,17 @@ function parseCsvLine(line: string): string[] {
 }
 
 function parseCompanyRows(text: string): readonly ParsedCompanyRow[] {
-  const lines = text.trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const lines = text
+    .trim()
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0);
   if (lines.length <= 1) return [];
 
   const headerParts = parseCsvLine(lines[0] || '').map((h) =>
-    h.toLowerCase().trim().replace(/[\s_-]+/g, ''),
+    h
+      .toLowerCase()
+      .trim()
+      .replace(/[\s_-]+/g, ''),
   );
 
   const emailIdx = headerParts.findIndex((h) => h === 'email' || h === 'emailid' || h === 'mail');
@@ -89,9 +100,7 @@ function parseCompanyRows(text: string): readonly ParsedCompanyRow[] {
   const nameIdx = headerParts.findIndex(
     (h) => h === 'companyname' || h === 'company' || h === 'enterprise' || h === 'name',
   );
-  const ownershipIdx = headerParts.findIndex(
-    (h) => h === 'ownershiptype' || h === 'ownership',
-  );
+  const ownershipIdx = headerParts.findIndex((h) => h === 'ownershiptype' || h === 'ownership');
   const sizeIdx = headerParts.findIndex((h) => h === 'companysize' || h === 'size');
   const sectorIdx = headerParts.findIndex((h) => h === 'sector' || h === 'industry');
   const cityIdx = headerParts.findIndex((h) => h === 'city');
@@ -110,8 +119,12 @@ function parseCompanyRows(text: string): readonly ParsedCompanyRow[] {
     )
       .replace(/"/g, '')
       .trim();
-    const rawPhone = ((isExplicitHeader && phoneIdx !== -1 ? parts[phoneIdx] : parts[1]) || '').trim();
-    const rawEmail = ((isExplicitHeader && emailIdx !== -1 ? parts[emailIdx] : parts[8]) || '').trim();
+    const rawPhone = (
+      (isExplicitHeader && phoneIdx !== -1 ? parts[phoneIdx] : parts[1]) || ''
+    ).trim();
+    const rawEmail = (
+      (isExplicitHeader && emailIdx !== -1 ? parts[emailIdx] : parts[8]) || ''
+    ).trim();
     const cleanPhone = rawPhone.replace(/\D/g, '');
     const isValidPhone = cleanPhone.length === 10 && /^[6-9]\d{9}$/.test(cleanPhone);
     const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail.toLowerCase());
@@ -120,11 +133,16 @@ function parseCompanyRows(text: string): readonly ParsedCompanyRow[] {
     rows.push({
       companyName,
       phone: rawPhone,
-      ownershipType: (isExplicitHeader && ownershipIdx !== -1 ? parts[ownershipIdx] : parts[2]) || 'Private Limited',
+      ownershipType:
+        (isExplicitHeader && ownershipIdx !== -1 ? parts[ownershipIdx] : parts[2]) ||
+        'Private Limited',
       companySize: (isExplicitHeader && sizeIdx !== -1 ? parts[sizeIdx] : parts[3]) || 'Small',
-      sector: (isExplicitHeader && sectorIdx !== -1 ? parts[sectorIdx] : parts[4])?.replace(/"/g, '') || 'Manufacturing',
+      sector:
+        (isExplicitHeader && sectorIdx !== -1 ? parts[sectorIdx] : parts[4])?.replace(/"/g, '') ||
+        'Manufacturing',
       city: (isExplicitHeader && cityIdx !== -1 ? parts[cityIdx] : parts[6]) || 'Indore',
-      district: (isExplicitHeader && districtIdx !== -1 ? parts[districtIdx] : parts[7]) || 'Indore',
+      district:
+        (isExplicitHeader && districtIdx !== -1 ? parts[districtIdx] : parts[7]) || 'Indore',
       email: rawEmail,
       isValidPhone,
       isValidEmail,
@@ -200,7 +218,11 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
     }
   };
 
-  const previewText = rosterFile ? (filePreview?.file === rosterFile ? filePreview.text : '') : csvText;
+  const previewText = rosterFile
+    ? filePreview?.file === rosterFile
+      ? filePreview.text
+      : ''
+    : csvText;
   const parsedRows = parseCompanyRows(previewText);
   const validCount = parsedRows.filter((r) => r.isValidContact).length;
   const invalidCount = parsedRows.length - validCount;
@@ -214,7 +236,10 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
     setErrorMessage('');
     e.currentTarget.value = '';
     if (/\.csv$/i.test(file.name) && file.size <= 256 * 1024) {
-      void file.text().then((text) => setFilePreview({ file, text })).catch(() => {});
+      void file
+        .text()
+        .then((text) => setFilePreview({ file, text }))
+        .catch(() => {});
     }
   };
 
@@ -350,8 +375,8 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
               <h3 className="text-base font-bold text-emerald-950">{t('batchSuccess')}</h3>
               <p className="text-xs text-emerald-800">
                 Batch ID:{' '}
-                <span className="font-mono font-bold text-emerald-900">{batchResult.batchId}</span> ·
-                Submitted at {batchResult.createdAt}
+                <span className="font-mono font-bold text-emerald-900">{batchResult.batchId}</span>{' '}
+                · Submitted at {batchResult.createdAt}
               </p>
             </div>
           </div>
@@ -373,11 +398,18 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
 
           <div className="pt-2 flex items-center justify-between">
             <span className="text-xs text-emerald-900">{t('queuedDescription')}</span>
-            <Button variant="outline" size="sm" disabled={waveStatus === 'pending'} onClick={() => setBatchResult(null)}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={waveStatus === 'pending'}
+              onClick={() => setBatchResult(null)}
+            >
               {t('uploadAnother')}
             </Button>
           </div>
-          {(batchStatus === 'failed' || batchStatus === 'cancelled') && <p role="alert">{invite('rosterImportFailure')}</p>}
+          {(batchStatus === 'failed' || batchStatus === 'cancelled') && (
+            <p role="alert">{invite('rosterImportFailure')}</p>
+          )}
           {batchStatus === 'unavailable' && <p role="alert">{invite('wavePreviewFailed')}</p>}
           {waveStatus === 'error' && <p role="alert">{invite('waveQueueFailed')}</p>}
           {waveStatus === 'queued' && <p role="status">{invite('waveScheduleSuccess')}</p>}
@@ -386,8 +418,13 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
               <h4 className="font-bold text-gray-900">{invite('waveHeading')}</h4>
               <p>{invite('maximumWaveRecipients', { count: quote.waveSize })}</p>
               <p>{invite('maximumWaveCost', { cost: quote.totalCostInr.toFixed(2) })}</p>
-              <Button type="button" variant="primary" size="sm" onClick={scheduleWave}
-                disabled={!quote.waveSize || waveStatus === 'pending' || isSubmitting}>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={scheduleWave}
+                disabled={!quote.waveSize || waveStatus === 'pending' || isSubmitting}
+              >
                 {invite('btnDispatchWave')}
               </Button>
             </div>
@@ -450,7 +487,9 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
               variant="primary"
               size="md"
               className="w-full justify-center font-semibold mt-2"
-              disabled={isSubmitting || waveStatus === 'pending' || !sourceName.trim() || !hasRoster}
+              disabled={
+                isSubmitting || waveStatus === 'pending' || !sourceName.trim() || !hasRoster
+              }
             >
               {isSubmitting ? '...' : t('queueButton')}
             </Button>
@@ -462,8 +501,7 @@ export function BulkEmployerOnboardPanel({ headingLevel = 'h2' }: BulkEmployerOn
             <div className="space-y-1">
               <p className="font-bold">{t('assistedTitle')}</p>
               <p className="text-[11px] text-orange-900 leading-relaxed">
-                {t('assistedDesc')}{' '}
-                <span className="font-semibold">support@jobsclick.in</span>.
+                {t('assistedDesc')} <span className="font-semibold">support@jobsclick.live</span>.
               </p>
             </div>
           </div>

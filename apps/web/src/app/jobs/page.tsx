@@ -13,13 +13,13 @@ import {
   Palette,
   Search,
   ShoppingBag,
-  SlidersHorizontal,
   Truck,
   Wrench,
   X,
 } from 'lucide-react';
-import { Navbar } from '../../components/layout/Navbar';
-import { Footer } from '../../components/layout/Footer';
+import { AdaptiveHeader, AdaptiveFooter } from '../../components/layout/AdaptiveShell';
+import { HeroSkylineArt } from '../../components/common/HeroSkylineArt';
+import { InlineJobsFilters } from '../../components/jobs/InlineJobsFilters';
 import { SaveSearchAlertModal } from '../../components/jobs/SaveSearchAlertModal';
 import type { JobItem } from '../../data/sampleJobs';
 import { mapApiJobToJobItem, type ApiJobPayload } from '../../lib/job-mapper';
@@ -59,9 +59,6 @@ const GENERIC_COMPANY_FALLBACKS = new Set([
 
 const focusClass =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
-const fieldClass =
-  'min-h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-3 text-sm text-charcoal sm:text-[15px] ' +
-  focusClass;
 
 function param(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
@@ -178,7 +175,7 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
 
   return (
     <div className="min-h-screen bg-[#F9FAFB] text-charcoal flex flex-col">
-      <Navbar />
+      <AdaptiveHeader activeNav="jobs" />
       <a
         href="#job-results"
         className={
@@ -189,17 +186,22 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
         {t('skipToResults')}
       </a>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6">
-        {/* Compact Search-First Header */}
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6">
+        {/* Sunset Search-First Header */}
         <form
           action={jobsPath}
           method="GET"
           role="search"
-          className="rounded-2xl border border-gray-200 bg-white p-2.5 shadow-xs sm:p-3"
+          className="relative overflow-hidden rounded-2xl border border-[#F5DCC5] bg-gradient-to-r from-[#FFF5EC] via-[#FFEADB] to-[#FFDCC0] p-5 sm:px-7 sm:py-6"
         >
-          <h1 className="sr-only">{t('heading')}</h1>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-[#F9FAFB] px-3 focus-within:border-[#C2410C] focus-within:bg-white">
+          <HeroSkylineArt />
+
+          <h1 className="relative z-10 text-xl font-bold tracking-tight text-[#111827] sm:text-2xl">
+            {t('heading')}
+          </h1>
+
+          <div className="relative z-10 mt-3.5 flex flex-col gap-1 rounded-2xl border border-white/80 bg-white p-1.5 shadow-[0_6px_24px_-8px_rgba(124,45,18,0.16)] transition-shadow focus-within:shadow-[0_6px_28px_-6px_rgba(194,65,12,0.22)] focus-within:ring-2 focus-within:ring-[#C2410C]/20 sm:flex-row sm:items-center sm:gap-0 lg:max-w-[74%]">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 px-3">
               <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-400" />
               <label htmlFor="jobs-keyword" className="sr-only">
                 {t('keywordLabel')}
@@ -211,12 +213,14 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
                 defaultValue={keyword}
                 placeholder={t('searchPlaceholder')}
                 enterKeyHint="search"
-                className="h-11 w-full min-w-0 bg-transparent text-sm text-charcoal placeholder:text-gray-400 focus:outline-none sm:text-[15px]"
+                className="h-11 w-full min-w-0 bg-transparent text-sm text-charcoal placeholder:text-gray-500 focus:outline-none sm:text-[15px]"
               />
             </div>
 
-            <div className="flex items-center gap-2 sm:flex-[0.65]">
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-[#F9FAFB] px-3 focus-within:border-[#C2410C] focus-within:bg-white">
+            <div className="mx-3 h-px bg-gray-200 sm:mx-0 sm:h-7 sm:w-px" aria-hidden="true" />
+
+            <div className="flex items-center gap-2 sm:min-w-[200px] sm:flex-[0.65]">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 px-3">
                 <MapPin aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-400" />
                 <label htmlFor="jobs-city" className="sr-only">
                   {t('cityLabel')}
@@ -227,7 +231,7 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
                   defaultValue={city}
                   placeholder={t('cityPlaceholder')}
                   enterKeyHint="search"
-                  className="h-11 w-full min-w-0 bg-transparent text-sm text-charcoal placeholder:text-gray-400 focus:outline-none sm:text-[15px]"
+                  className="h-11 w-full min-w-0 bg-transparent text-sm text-charcoal placeholder:text-gray-500 focus:outline-none sm:text-[15px]"
                 />
               </div>
 
@@ -245,86 +249,42 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
             </div>
           </div>
 
-          {/* Collapsible Advanced Filters (always collapsed by default on mobile) */}
-          <details className="mt-2 border-t border-gray-100 pt-2">
-            <summary
-              className={
-                'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 ' +
-                focusClass
-              }
-            >
-              <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-gray-500" />
-              <span>{t('filterLabel')}</span>
-              {advancedFilterCount > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C2410C] px-1.5 text-[11px] font-bold text-white">
-                  {advancedFilterCount}
-                </span>
-              )}
-            </summary>
-
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="jobs-category" className="mb-1.5 block text-xs font-semibold text-gray-700">
-                  {t('sectorsLabel')}
-                </label>
-                <select id="jobs-category" name="category" defaultValue={category} className={fieldClass}>
-                  <option value="">{t('allCategories')}</option>
-                  {CATEGORIES.map((key) => (
-                    <option key={key} value={key}>
-                      {categoryT(key)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="jobs-type" className="mb-1.5 block text-xs font-semibold text-gray-700">
-                  {t('jobTypeLabel')}
-                </label>
-                <select
-                  id="jobs-type"
-                  name="employmentType"
-                  defaultValue={employmentType}
-                  className={fieldClass}
-                >
-                  <option value="">{t('allTypes')}</option>
-                  {Object.entries(EMPLOYMENT_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {t(label)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="jobs-pay" className="mb-1.5 block text-xs font-semibold text-gray-700">
-                  {t('minimumPay')}
-                </label>
-                <select id="jobs-pay" name="minPay" defaultValue={filters.minPay} className={fieldClass}>
-                  <option value="">{t('anyPay')}</option>
-                  {minPay > 0 && !MIN_PAY_CHOICES.includes(minPay) && (
-                    <option value={minPay}>{t('payFrom', { min: number.format(minPay) })}</option>
-                  )}
-                  {MIN_PAY_CHOICES.map((value) => (
-                    <option key={value} value={value}>
-                      {t('payFrom', { min: number.format(value) })}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <Button type="submit" variant="outline" size="sm">
-                {t('applyFilters')}
-              </Button>
-              {active && (
-                <Link
-                  href={jobsPath}
-                  className={'inline-flex min-h-9 items-center px-2 text-xs font-semibold text-gray-600 hover:text-gray-900 ' + focusClass}
-                >
-                  {t('resetFilters')}
-                </Link>
-              )}
-            </div>
-          </details>
+          {/* Inline Expandable Filter Pills (converts to Apply filters + sequence on click) */}
+          <InlineJobsFilters
+            jobsPath={jobsPath}
+            filterLabel={t('filterLabel')}
+            applyFiltersLabel={t('applyFilters')}
+            resetFiltersLabel={t('resetFilters')}
+            closeFiltersLabel={t('closeFilters')}
+            sectorsLabel={t('sectorsLabel')}
+            allCategoriesLabel={t('allCategories')}
+            jobTypeLabel={t('jobTypeLabel')}
+            allTypesLabel={t('allTypes')}
+            minimumPayLabel={t('minimumPay')}
+            anyPayLabel={t('anyPay')}
+            selectedCategory={category}
+            selectedEmploymentType={employmentType}
+            selectedMinPay={filters.minPay}
+            categoryOptions={CATEGORIES.map((key) => ({
+              value: key,
+              label: categoryT(key),
+            }))}
+            employmentOptions={Object.entries(EMPLOYMENT_LABELS).map(([key, label]) => ({
+              value: key,
+              label: t(label),
+            }))}
+            minPayOptions={[
+              ...(minPay > 0 && !MIN_PAY_CHOICES.includes(minPay)
+                ? [{ value: String(minPay), label: t('payFrom', { min: number.format(minPay) }) }]
+                : []),
+              ...MIN_PAY_CHOICES.map((value) => ({
+                value: String(value),
+                label: t('payFrom', { min: number.format(value) }),
+              })),
+            ]}
+            activeCount={advancedFilterCount}
+            hasActiveFilters={active}
+          />
         </form>
 
         {/* Horizontally Scrollable Quick Filter Chips */}
@@ -604,7 +564,7 @@ export default async function JobsListPage({ searchParams }: JobsPageProps) {
           </div>
         </section>
       </main>
-      <Footer />
+      <AdaptiveFooter />
     </div>
   );
 }

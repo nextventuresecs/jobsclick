@@ -11,18 +11,19 @@ import { AdminWorkspace } from '../../components/workspaces/AdminWorkspace';
 import { resolveWorkspaceKind } from './workspace-role';
 
 function WorkspaceSkeleton() {
+  const t = useTranslations('SeekerWorkspace');
   return (
     <div
-      className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
+      className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-5 lg:px-8"
       role="status"
-      aria-label="Loading workspace"
+      aria-label={t('loading')}
     >
       <div className="rounded-2xl border border-surface-border bg-white p-6 shadow-card sm:p-8">
         <div className="flex items-center gap-4">
           <div className="h-16 w-16 animate-pulse rounded-2xl bg-gray-soft" />
           <div className="space-y-2.5">
             <div className="h-6 w-52 animate-pulse rounded-lg bg-gray-soft" />
-            <div className="h-4 w-72 animate-pulse rounded-lg bg-gray-surface" />
+            <div className="h-4 w-40 sm:w-72 animate-pulse rounded-lg bg-gray-surface" />
           </div>
         </div>
       </div>
@@ -77,14 +78,11 @@ export default function WorkspacePage() {
   let workspaceContent: React.ReactNode;
   switch (resolveWorkspaceKind(user.role)) {
     case 'seeker':
-      workspaceContent = <SeekerWorkspace key={user.id} />;
-      break;
+      return <SeekerWorkspace key={user.id} />;
     case 'employer':
-      workspaceContent = <EmployerWorkspace />;
-      break;
+      return <EmployerWorkspace key={user.id} />;
     case 'institution':
-      workspaceContent = <InstitutionWorkspace />;
-      break;
+      return <InstitutionWorkspace key={user.id} />;
     case 'msme_admin':
       workspaceContent = <AdminWorkspace isMsmeDept />;
       break;
@@ -94,7 +92,7 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
       {workspaceContent}
     </div>
   );

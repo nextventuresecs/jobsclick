@@ -19,7 +19,7 @@ interface SeekerHomeSidebarProps {
   readonly isOnboardingComplete: boolean;
   readonly canEditProfile?: boolean;
   readonly applicationsUnavailable?: boolean;
-  readonly onOpenProfile: () => void;
+  readonly onOpenProfile: (step?: 0 | 1 | 2) => void;
   readonly onOpenActivity: (section: 'applied' | 'saved' | 'interviews') => void;
 }
 
@@ -89,9 +89,15 @@ export function SeekerHomeSidebar({
           </div>
         </div>
 
+        {canEditProfile && !profile.skills.length && (
+          <button type="button" onClick={() => onOpenProfile(2)}
+            className="mt-1 min-h-11 text-left text-sm font-medium text-[#C2410C] hover:underline">
+            {t('addSkillsPrompt')}
+          </button>
+        )}
         <button
           type="button"
-          onClick={onOpenProfile}
+          onClick={() => onOpenProfile()}
           disabled={!canEditProfile}
           aria-disabled={!canEditProfile}
           className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-[#C2410C] transition-colors hover:border-[#C2410C]/40 hover:bg-orange-50/50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"

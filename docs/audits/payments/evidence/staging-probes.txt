@@ -1,0 +1,33 @@
+# Staging API Non-Destructive Probe Results (2026-12-07T22:14+05:30)
+
+Target: https://api-staging.jobsclick.live & https://staging.jobsclick.live
+
+1. GET https://api-staging.jobsclick.live/health
+   -> 200 {"status":"ok","timestamp":"2026-12-07T16:39:56.898Z","uptime":20116.869431969,"deploymentId":"7637ab66-7..."}
+
+2. GET https://staging.jobsclick.live/api/health
+   -> 200 {"status":"ok","deploymentId":"bd7c003f-ffbb-4c4c-a44a-2d2df080649f"}
+
+3. GET https://api-staging.jobsclick.live/wallet/balance (unauthenticated)
+   -> 401 {"message":"Authentication required","error":"Unauthorized","statusCode":401}
+
+4. GET https://staging.jobsclick.live/api/wallet/balance (unauthenticated)
+   -> 401
+
+5. GET https://api-staging.jobsclick.live/wallet/packs
+   -> 404 {"statusCode":404,"code":"FEATURE_DISABLED","message":"Endpoint disabled: Feature flag 'ENABLE_P2_WALLET_RECHARGE' is inactive."}
+
+6. GET https://api-staging.jobsclick.live/wallet/invoices
+   -> 404 {"statusCode":404,"code":"FEATURE_DISABLED","message":"Endpoint disabled: Feature flag 'ENABLE_P2_PAYMENTS' is inactive."}
+
+7. POST https://api-staging.jobsclick.live/wallet/recharge/create-order
+   -> 404 {"statusCode":404,"code":"FEATURE_DISABLED","message":"Endpoint disabled: Feature flag 'ENABLE_P2_PAYMENTS' is inactive."}
+
+8. POST https://api-staging.jobsclick.live/webhooks/razorpay (invalid sig, valid JSON)
+   -> 404 {"statusCode":404,"code":"FEATURE_DISABLED","message":"Endpoint disabled: Feature flag 'ENABLE_P2_PAYMENTS' is inactive."}
+
+9. GET https://api-staging.jobsclick.live/wallet/costs (unauthenticated)
+   -> 401 {"message":"Authentication required","error":"Unauthorized","statusCode":401}
+
+10. GET https://api-staging.jobsclick.live/institution/sponsorship/tiers (unauthenticated)
+    -> 401 {"message":"Authentication required","error":"Unauthorized","statusCode":401}

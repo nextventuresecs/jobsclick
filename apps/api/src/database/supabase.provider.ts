@@ -28,6 +28,8 @@ export interface DatabasePersistenceState {
   districts: Record<string, unknown>;
   pincodes: Record<string, unknown>;
   privacy_erasure_requests: Record<string, unknown>;
+  seeker_portfolio_items: Record<string, unknown>;
+  seeker_social_posts: Record<string, unknown>;
 }
 
 export class PersistentDatabaseStore {
@@ -56,6 +58,8 @@ export class PersistentDatabaseStore {
     districts: {},
     pincodes: {},
     privacy_erasure_requests: {},
+    seeker_portfolio_items: {},
+    seeker_social_posts: {},
   };
 
   private constructor() {
@@ -133,6 +137,8 @@ export class PersistentDatabaseStore {
           districts: parsed.districts || {},
           pincodes: parsed.pincodes || {},
           privacy_erasure_requests: parsed.privacy_erasure_requests || {},
+          seeker_portfolio_items: parsed.seeker_portfolio_items || {},
+          seeker_social_posts: parsed.seeker_social_posts || {},
         };
       }
     } catch {

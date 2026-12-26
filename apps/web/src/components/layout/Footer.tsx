@@ -2,7 +2,10 @@ import React from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { JobsClickLogo } from '@indian-job-portal/ui';
-import { CircleHelp, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
+import { Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
+
+const SUPPORT_EMAIL = 'help@jobsclick.live';
+const HELPLINE_TEL = '18002948800';
 
 const DESTINATIONS = [
   ['/jobs', 'findJobs'],
@@ -22,7 +25,10 @@ const CATEGORIES = [
 ] as const;
 
 const linkStyle =
-  'inline-flex min-h-11 min-w-0 items-center rounded-md break-words text-sm font-medium text-gray-text underline-offset-4 transition-colors duration-150 hover:text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
+  'inline-flex min-h-11 min-w-0 items-center rounded-md break-words text-sm font-medium text-gray-text underline-offset-4 transition-colors duration-150 hover:text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal lg:min-h-0 lg:py-1.5';
+
+const compactLinkStyle =
+  'inline-flex min-h-11 min-w-0 items-center rounded-md text-xs font-medium text-gray-muted underline-offset-4 transition-colors duration-150 hover:text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal lg:min-h-0 lg:py-1';
 
 export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = false }) => {
   const t = useTranslations('Footer');
@@ -33,17 +39,19 @@ export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = fal
   if (compact) {
     return (
       <footer className="border-t border-surface-border bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-x-8 gap-y-1 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p className="text-sm font-medium text-gray-text">© {new Date().getFullYear()} {t('copyright')}</p>
+        <div className="mx-auto flex max-w-7xl flex-col gap-x-8 gap-y-1 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <p className="text-xs text-gray-muted">
+            © {new Date().getFullYear()} {t('copyright')}
+          </p>
           <nav aria-label={t('workspaceLinks')} className="flex flex-wrap gap-x-5 gap-y-1">
-            <Link href={prefix + '/how-it-works'} className={linkStyle + ' gap-2'}>
-              <CircleHelp aria-hidden="true" className="size-4 shrink-0" />{navT('howItWorks')}
+            <Link href={prefix + '/how-it-works'} className={compactLinkStyle}>
+              {navT('howItWorks')}
             </Link>
-            <a href="mailto:help@jobsclick.in" className={linkStyle + ' gap-2'}>
-              <Mail aria-hidden="true" className="size-4 shrink-0" />{t('contactSupport')}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={compactLinkStyle}>
+              {t('contactSupport')}
             </a>
-            <Link href={prefix + '/privacy'} className={linkStyle + ' gap-2'}>
-              <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />{navT('privacy')}
+            <Link href={prefix + '/privacy'} className={compactLinkStyle}>
+              {navT('privacy')}
             </Link>
           </nav>
         </div>
@@ -53,7 +61,7 @@ export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = fal
 
   return (
     <footer className="mt-12 border-t border-surface-border bg-white">
-      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-12">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {/* Column 1: Brand & Mission */}
           <div className="space-y-4">
@@ -67,9 +75,9 @@ export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = fal
 
           {/* Column 2: Explore */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-charcoal-dark">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-charcoal-dark">
               {t('forCandidates')}
-            </h3>
+            </h2>
             <ul className="space-y-0.5">
               {DESTINATIONS.map(([path, key]) => (
                 <li key={path}>
@@ -83,9 +91,9 @@ export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = fal
 
           {/* Column 3: Industry Categories */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-charcoal-dark">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-charcoal-dark">
               {catT('title')}
-            </h3>
+            </h2>
             <ul className="space-y-0.5">
               {CATEGORIES.map((category) => (
                 <li key={category}>
@@ -99,9 +107,9 @@ export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = fal
 
           {/* Column 4: Trust & Support */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-charcoal-dark">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-charcoal-dark">
               {t('trustSupport')}
-            </h3>
+            </h2>
             <ul className="space-y-3 text-sm text-gray-text">
               <li className="flex items-start gap-2.5">
                 <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
@@ -114,12 +122,22 @@ export const Footer: React.FC<{ readonly compact?: boolean }> = ({ compact = fal
                 <Phone aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
                 <div>
                   <p className="font-semibold text-charcoal-dark">{t('helpline')}</p>
-                  <p className="text-xs text-gray-muted">{t('helplineNumber')}</p>
+                  <a
+                    href={`tel:${HELPLINE_TEL}`}
+                    className="text-xs text-gray-muted underline-offset-4 hover:text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+                  >
+                    {t('helplineNumber')}
+                  </a>
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <Mail aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
-                <p className="text-xs text-gray-muted">{t('supportEmail')}</p>
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}`}
+                  className="text-xs text-gray-muted underline-offset-4 hover:text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+                >
+                  {t('supportEmail')}
+                </a>
               </li>
             </ul>
           </div>

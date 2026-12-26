@@ -4,7 +4,7 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
 import type { StudentRecordData } from '../../../data/sampleWorkspaces';
-import { Search, PlusCircle, Upload, Share2 } from 'lucide-react';
+import { Search, PlusCircle, Upload, Share2, Users } from 'lucide-react';
 
 interface StudentDirectoryTableProps {
   readonly students: readonly StudentRecordData[];
@@ -18,6 +18,7 @@ interface StudentDirectoryTableProps {
   readonly isAddingStudent: boolean;
   readonly onToggleAddStudent: () => void;
   readonly onOpenBulkImport: () => void;
+  readonly onMessage?: (id:string)=>void;
   readonly onShareCandidate: (st: StudentRecordData) => void;
 }
 
@@ -33,26 +34,39 @@ export function StudentDirectoryTable({
   isAddingStudent,
   onToggleAddStudent,
   onOpenBulkImport,
-  onShareCandidate,
+  onShareCandidate, onMessage,
 }: StudentDirectoryTableProps) {
   const t = useTranslations('InstitutionWorkspace');
+  const inboxT=useTranslations('workspaceInbox');
+  const tp = useTranslations('institutionPolish');
+
+  const hasActiveFilters =
+    Boolean(studentSearch.trim()) || streamFilter !== 'all' || statusFilter !== 'all';
+
+  const handleClearFilters = () => {
+    setStudentSearch('');
+    setStreamFilter('all');
+    setStatusFilter('all');
+  };
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-100 gap-4">
+      <div className="flex flex-col justify-between gap-4 border-b border-gray-100 pb-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-base font-bold text-gray-900">{t('studentsHeading')} ({totalStudentsCount})</h2>
-          <p className="text-xs text-gray-500 mt-0.5">{t('studentsSubheading')}</p>
+          <h2 className="text-base font-bold text-charcoal-dark">
+            {t('studentsHeading')} ({totalStudentsCount})
+          </h2>
+          <p className="mt-0.5 text-xs text-gray-muted">{t('studentsSubheading')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onToggleAddStudent}
-            className="inline-flex items-center gap-1.5"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5"
           >
-            <PlusCircle className="w-4 h-4" />
+            <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{isAddingStudent ? t('cancel') : t('btnAddStudent')}</span>
           </Button>
           <Button
@@ -60,97 +74,138 @@ export function StudentDirectoryTable({
             variant="primary"
             size="sm"
             onClick={onOpenBulkImport}
-            className="inline-flex items-center gap-1.5"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5"
           >
-            <Upload className="w-4 h-4" />
+            <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t('btnBulkUploadCsv')}</span>
           </Button>
         </div>
       </div>
 
       {/* Search & Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted" aria-hidden="true" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+        <div className="relative sm:col-span-6">
+          <label htmlFor="student-directory-search" className="sr-only">
+            {tp('searchLabel')}
+          </label>
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-muted"
+            aria-hidden="true"
+          />
           <input
-            type="text"
+            id="student-directory-search"
+            type="search"
             value={studentSearch}
             onChange={(e) => setStudentSearch(e.target.value)}
             placeholder={t('searchStudentPlaceholder')}
-            className="min-h-11 w-full rounded-xl border border-surface-border bg-white pl-10 pr-4 py-2 text-xs text-charcoal placeholder:text-gray-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="min-h-11 w-full rounded-xl border border-surface-border bg-white py-2 pl-10 pr-4 text-xs text-charcoal placeholder:text-gray-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           />
         </div>
 
         <select
-          aria-label="Filter by stream"
+          aria-label={tp('filterStreamLabel')}
           value={streamFilter}
           onChange={(e) => setStreamFilter(e.target.value)}
-          className="min-h-11 rounded-xl border border-surface-border bg-white px-3.5 py-2 text-xs font-medium text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          className="min-h-11 rounded-xl border border-surface-border bg-white px-3.5 py-2 text-xs font-medium text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 sm:col-span-3"
         >
           <option value="all">{t('filterAllStreams')}</option>
-          <option value="mechanical">Mechanical & Automobile</option>
-          <option value="electrical">Electrical & Electronics</option>
-          <option value="machinist">Machinist & Fitter</option>
-          <option value="computer">Computer & IT (COPA/BCA)</option>
-          <option value="civil">Civil & Surveying</option>
+          <option value="mechanical">{tp('streamMechanical')}</option>
+          <option value="electrical">{tp('streamElectrical')}</option>
+          <option value="machinist">{tp('streamMachinist')}</option>
+          <option value="computer">{tp('streamComputer')}</option>
+          <option value="civil">{tp('streamCivil')}</option>
         </select>
 
         <select
-          aria-label="Filter by status"
+          aria-label={tp('filterStatusLabel')}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="min-h-11 rounded-xl border border-surface-border bg-white px-3.5 py-2 text-xs font-medium text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          className="min-h-11 rounded-xl border border-surface-border bg-white px-3.5 py-2 text-xs font-medium text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 sm:col-span-3"
         >
           <option value="all">{t('filterAllStatuses')}</option>
-          <option value="Available">Available for Placement</option>
-          <option value="Placed">Placed</option>
-          <option value="In Process">Interview in Process</option>
+          <option value="Available">{tp('statusAvailable')}</option>
+          <option value="Placed">{tp('statusPlaced')}</option>
+          <option value="In Process">{tp('statusInProcess')}</option>
         </select>
       </div>
+
+      {totalStudentsCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-muted">
+          <span className="tabular-nums">
+            {tp('showingCount', { shown: students.length, total: totalStudentsCount })}
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="font-semibold text-brand-orange hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+            >
+              {tp('clearFilters')}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Students List */}
       <div className="space-y-3">
         {students.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-gray-light bg-gray-surface px-4 py-10 text-center text-xs font-medium text-gray-muted">
-            No students match your active filters or search criteria.
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-light bg-gray-surface px-4 py-10 text-center">
+            <Users className="mb-2 h-8 w-8 text-gray-muted" aria-hidden="true" />
+            <h3 className="text-xs font-bold text-charcoal-dark">
+              {totalStudentsCount === 0 ? tp('emptyRosterTitle') : tp('emptyFilterTitle')}
+            </h3>
+            <p className="mt-1 max-w-sm text-xs text-gray-muted">
+              {totalStudentsCount === 0 ? tp('emptyRosterDesc') : tp('emptyFilterDesc')}
+            </p>
+            {totalStudentsCount > 0 && hasActiveFilters && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleClearFilters}
+                className="mt-4 min-h-11"
+              >
+                {tp('clearFilters')}
+              </Button>
+            )}
           </div>
         ) : (
           students.map((st) => (
             <div
               key={st.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-surface-border bg-gray-surface/70 p-4 transition-colors duration-150 hover:bg-white sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-3 rounded-xl border border-surface-border bg-gray-surface/70 p-4 motion-safe:transition-colors hover:bg-white sm:flex-row sm:items-center"
             >
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-gray-900">{st.studentName}</h3>
-                  <span className="text-[11px] font-mono text-gray-500 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
-                    Roll: {st.rollNumber}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-charcoal-dark">{st.studentName}</h3>
+                  <span className="rounded border border-gray-light bg-gray-soft px-2 py-0.5 font-mono text-[11px] text-gray-muted">
+                    {tp('rollPrefix')} {st.rollNumber}
                   </span>
                 </div>
-                <p className="text-xs text-gray-500 mt-1 flex flex-wrap items-center gap-2">
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-muted">
                   <span>{st.stream}</span>
-                  <span>•</span>
-                  <span>Batch of {st.passingYear}</span>
-                  <span>•</span>
-                  <span className="font-mono text-gray-400">
-                    {st.state === 'invited' ? 'Invited (Pending OTP Claim)' : 'Active Profile'}
+                  <span aria-hidden="true">•</span>
+                  <span>{tp('batchOf', { year: st.passingYear })}</span>
+                  <span aria-hidden="true">•</span>
+                  <span className="font-mono">
+                    {st.state === 'invited' ? tp('stateInvited') : tp('stateActive')}
                   </span>
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <span
-                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                     st.profileCompleted
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      : 'bg-amber-50 text-amber-800 border border-amber-200'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
                   }`}
                 >
-                  {st.profileCompleted ? 'Profile Complete' : 'Profile Pending'}
+                  {st.profileCompleted ? tp('profileComplete') : tp('profilePending')}
                 </span>
 
                 <span
-                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                     st.placementStatus === 'Placed'
                       ? 'bg-emerald-100 text-emerald-900'
                       : st.placementStatus === 'In Process'
@@ -158,16 +213,22 @@ export function StudentDirectoryTable({
                       : 'bg-blue-100 text-blue-900'
                   }`}
                 >
-                  {st.placementStatus}
+                  {st.placementStatus === 'Placed'
+                    ? tp('statusPlaced')
+                    : st.placementStatus === 'In Process'
+                    ? tp('statusInProcess')
+                    : tp('statusAvailable')}
                 </span>
 
+                {onMessage && <Button type="button" variant="outline" size="sm" onClick={()=>onMessage(st.id)}>{inboxT('messages')}</Button>}
                 <button
                   type="button"
                   onClick={() => onShareCandidate(st)}
-                  className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:text-teal-700 hover:bg-gray-100 transition-colors"
-                  title="Share Profile Link to Employer (PII Protected)"
+                  aria-label={tp('shareCandidateAria', { name: st.studentName })}
+                  title={tp('shareCandidateTitle')}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-surface-border text-gray-text motion-safe:transition-colors hover:bg-gray-soft hover:text-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
                 >
-                  <Share2 className="w-3.5 h-3.5" />
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>

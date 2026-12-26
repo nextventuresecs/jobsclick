@@ -20,56 +20,84 @@ export function BulkUploadStep1({
   onParseCsv,
 }: BulkUploadStep1Props) {
   const t = useTranslations('InstitutionWorkspace');
+  const tp = useTranslations('institutionPolish');
 
   return (
-    <div className="space-y-6">
-      <div className="border-2 border-dashed border-teal-300 rounded-2xl p-8 text-center bg-teal-50/30 space-y-4">
+    <div className="space-y-5">
+      <div className="space-y-4 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/30 p-6 text-center sm:p-8">
         <div>
-          <h3 className="text-sm font-bold text-gray-900">{t('labelUploadCsvFile')}</h3>
-          <p className="text-xs text-gray-500 mt-1 max-w-md mx-auto">
-            Columns: {t('colStudentName')}, {t('colRollNumber')}, {t('colPhone')}, {t('colStream')}, {t('colPassingYear')}.
+          <h3 className="text-sm font-bold text-charcoal-dark">{t('labelUploadCsvFile')}</h3>
+          <p className="mx-auto mt-1 max-w-md text-xs text-gray-muted">
+            {t('colStudentName')}, {t('colRollNumber')}, {t('colPhone')}, {t('colStream')}, {t('colPassingYear')}
           </p>
+          <p className="mx-auto mt-1 max-w-md text-[11px] text-gray-muted">{tp('uploadHint')}</p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button type="button" variant="outline" size="sm" onClick={onDownloadTemplate} className="inline-flex items-center gap-1.5">
-            <Download className="w-4 h-4" />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onDownloadTemplate}
+            className="inline-flex min-h-11 items-center gap-1.5"
+          >
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t('btnDownloadTemplate')}</span>
           </Button>
-          <input
-            type="file"
-            accept=".csv,.xlsx"
-            disabled={s.isUploading}
-            id="csv-file-picker"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                s.setSelectedFile(file);
-                onDirectFileUpload(file);
-              }
-            }}
-          />
-          <label
-            htmlFor="csv-file-picker"
-            className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors"
+
+          <div className="relative">
+            <input
+              type="file"
+              accept=".csv,.xlsx"
+              disabled={s.isUploading}
+              id="csv-file-picker"
+              className="peer sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) {
+                  s.setSelectedFile(file);
+                  onDirectFileUpload(file);
+                }
+              }}
+            />
+            <label
+              htmlFor="csv-file-picker"
+              className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-xs motion-safe:transition-colors hover:bg-teal-700 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-charcoal ${
+                s.isUploading ? 'pointer-events-none opacity-60' : ''
+              }`}
+            >
+              <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('btnBulkUploadCsv')}</span>
+            </label>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onParseCsv}
+            disabled={!s.rawCsvText.trim() || s.isUploading}
+            className="inline-flex min-h-11 items-center gap-1.5"
           >
-            <Upload className="w-4 h-4" />
-            <span>{t('btnBulkUploadCsv')}</span>
-          </label>
-          <Button type="button" variant="outline" size="sm" onClick={onParseCsv} disabled={!s.rawCsvText.trim() || s.isUploading} className="inline-flex items-center gap-1.5">
             <span>{t('btnParseValidate')}</span>
           </Button>
         </div>
       </div>
 
-      <details className="text-xs text-gray-500 pt-2">
-        <summary className="font-semibold text-gray-700 cursor-pointer hover:text-teal-700">{t('orPasteCsv')}</summary>
-        <div className="mt-2">
+      <details className="pt-1 text-xs text-gray-muted">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-gray-text hover:text-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal">
+          {t('orPasteCsv')}
+        </summary>
+        <div className="mt-2 space-y-2">
+          <label htmlFor="bulk-raw-csv-textarea" className="block text-xs font-semibold text-gray-text">
+            {tp('pasteCsvLabel')}
+          </label>
           <textarea
+            id="bulk-raw-csv-textarea"
             rows={6}
             value={s.rawCsvText}
             onChange={(e) => s.setRawCsvText(e.target.value)}
-            className="w-full p-2.5 font-mono text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:outline-hidden bg-gray-50"
+            className="w-full rounded-xl border border-gray-300 bg-gray-50 p-3 font-mono text-xs text-charcoal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           />
         </div>
       </details>

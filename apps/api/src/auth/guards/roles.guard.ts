@@ -33,12 +33,15 @@ export class RolesGuard implements CanActivate {
     const user: AuthUser | undefined = request.user;
 
     if (!user || !user.role) {
-      throw new ForbiddenException('User has no assigned role');
+      throw new ForbiddenException({ code: 'ROLE_MISSING', message: 'User has no assigned role' });
     }
 
     const hasRole = requiredRoles.includes(user.role) || user.role === 'admin';
     if (!hasRole) {
-      throw new ForbiddenException(`Requires one of roles: ${requiredRoles.join(', ')}`);
+      throw new ForbiddenException({
+        code: 'ROLE_FORBIDDEN',
+        message: `Requires one of roles: ${requiredRoles.join(', ')}`,
+      });
     }
 
     return true;
