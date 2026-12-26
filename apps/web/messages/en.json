@@ -299,7 +299,13 @@
     "pincodeAmbiguous": "This PIN spans multiple districts. Please choose State and District below.",
     "pincodeSuggested": "Suggested: {district}, {state}",
     "pincodeNotFound": "PIN code not found. Choose State and District manually.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "customLocationPendingReview": "This custom location is saved to your profile or job and can be submitted for review to add to the official list.",
+    "submitForReview": "Submit for review",
+    "submittingForReview": "Submitting...",
+    "submittedForReview": "Submitted for review. Thank you!",
+    "matchedOfficialLocation": "Matched official location in our directory.",
+    "submitForReviewError": "Could not submit right now. Your custom location is still saved."
   },
   "JobDetail": {
     "back": "Back to jobs",

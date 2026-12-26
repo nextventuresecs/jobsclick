@@ -485,6 +485,40 @@ export interface Database {
         ambiguous: boolean;
         candidate_district_ids: string[];
       }>;
+      geo_import_runs: TableDefinition<{
+        id: string;
+        snapshot_date: string;
+        manifest_version: string;
+        sources: Record<string, unknown>;
+        states_count: number;
+        districts_count: number;
+        manual_districts_count: number;
+        pincodes_count: number;
+        ambiguous_pincodes_count: number;
+        hindi_labels_count: number;
+        status: 'running' | 'succeeded' | 'failed';
+        error_summary: string | null;
+        triggered_by: string;
+        started_at: string;
+        finished_at: string | null;
+      }>;
+      location_submissions: TableDefinition<{
+        id: string;
+        normalized_key: string;
+        state_code: number | null;
+        custom_state_name: string | null;
+        custom_district_name: string | null;
+        pincode: string | null;
+        entity_type: 'job_seeker_profile' | 'business_profile' | 'institution_profile' | 'job';
+        occurrence_count: number;
+        status: 'pending' | 'approved' | 'merged' | 'rejected';
+        resolved_district_id: string | null;
+        submitted_by: string | null;
+        reviewed_by: string | null;
+        review_note: string | null;
+        created_at: string;
+        updated_at: string;
+      }>;
       dispatch_outbox: TableDefinition<{
         id: string;
         topic: 'privacy-erasure' | 'bulk-import' | 'invite-wave';
@@ -824,6 +858,8 @@ export type PaymentRefundRow = Database['public']['Tables']['payment_refunds']['
 export type StateRow = Database['public']['Tables']['states']['Row'];
 export type DistrictRow = Database['public']['Tables']['districts']['Row'];
 export type PincodeRow = Database['public']['Tables']['pincodes']['Row'];
+export type GeoImportRunRow = Database['public']['Tables']['geo_import_runs']['Row'];
+export type LocationSubmissionRow = Database['public']['Tables']['location_submissions']['Row'];
 export type LocationNodeRow = Database['public']['Tables']['location_nodes']['Row'];
 export type SearchLogRow = Database['public']['Tables']['search_logs']['Row'];
 export type TaskRow = Database['public']['Tables']['tasks']['Row'];

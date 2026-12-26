@@ -1,0 +1,37 @@
+kind,lgd_code,state_code,name_en,name_hi,review_status
+state,1,1,Jammu And Kashmir,जम्मू और कश्मीर,draft
+state,2,2,Himachal Pradesh,हिमाचल प्रदेश,draft
+state,3,3,Punjab,पंजाब,draft
+state,4,4,Chandigarh,चंडीगढ़,draft
+state,5,5,Uttarakhand,उत्तराखंड,draft
+state,6,6,Haryana,हरियाणा,draft
+state,7,7,Delhi,दिल्ली,draft
+state,8,8,Rajasthan,राजस्थान,draft
+state,9,9,Uttar Pradesh,उत्तर प्रदेश,draft
+state,10,10,Bihar,बिहार,draft
+state,11,11,Sikkim,सिक्किम,draft
+state,12,12,Arunachal Pradesh,अरुणाचल प्रदेश,draft
+state,13,13,Nagaland,नागालैंड,draft
+state,14,14,Manipur,मणिपुर,draft
+state,15,15,Mizoram,मिजोरम,draft
+state,16,16,Tripura,त्रिपुरा,draft
+state,17,17,Meghalaya,मेघालय,draft
+state,18,18,Assam,असम,draft
+state,19,19,West Bengal,पश्चिम बंगाल,draft
+state,20,20,Jharkhand,झारखंड,draft
+state,21,21,Odisha,ओडिशा,draft
+state,22,22,Chhattisgarh,छत्तीसगढ़,draft
+state,23,23,Madhya Pradesh,मध्य प्रदेश,draft
+state,24,24,Gujarat,गुजरात,draft
+state,27,27,Maharashtra,महाराष्ट्र,draft
+state,28,28,Andhra Pradesh,आंध्र प्रदेश,draft
+state,29,29,Karnataka,कर्नाटक,draft
+state,30,30,Goa,गोवा,draft
+state,31,31,Lakshadweep,लक्षद्वीप,draft
+state,32,32,Kerala,केरल,draft
+state,33,33,Tamil Nadu,तमिलनाडु,draft
+state,34,34,Puducherry,पुदुचेरी,draft
+state,35,35,Andaman And Nicobar Islands,अंडमान और निकोबार द्वीप समूह,draft
+state,36,36,Telangana,तेलंगाना,draft
+state,37,37,Ladakh,लद्दाख,draft
+state,38,38,The Dadra And Nagar Haveli And Daman And Diu,दादरा और नगर हवेली और दमन और दीव,draft
