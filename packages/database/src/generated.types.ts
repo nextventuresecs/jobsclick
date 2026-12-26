@@ -2250,7 +2250,7 @@ export type Database = {
       }
       promote_job_with_ledger: {
         Args: {
-          p_cost: number
+          p_cost?: number
           p_duration_days: number
           p_job_id: string
           p_user_id: string

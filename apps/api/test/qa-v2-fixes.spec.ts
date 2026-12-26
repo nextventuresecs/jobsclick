@@ -287,5 +287,48 @@ describe('QA v2 Fixes (TDD)', () => {
       });
       expect(res.cost).toBe(15);
     });
+
+    it('maps PROMOTION_EXCEEDS_EXPIRY, PRICE_MISMATCH, and ACTION_COST_NOT_CONFIGURED from promote_job_with_ledger', async () => {
+      const makeRepo = (msg: string) =>
+        new CreditLedgerRepository({
+          rpc: vi.fn().mockResolvedValue({ data: null, error: { message: msg } }),
+        } as never);
+
+      await expect(
+        makeRepo('PROMOTION_EXCEEDS_EXPIRY').featureJobAtomically({
+          employerId: 'emp-1',
+          jobId: 'job-1',
+          durationDays: 30,
+          cost: 160,
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'PROMOTION_EXCEEDS_EXPIRY' }),
+      });
+
+      await expect(
+        makeRepo('PRICE_MISMATCH').featureJobAtomically({
+          employerId: 'emp-1',
+          jobId: 'job-1',
+          durationDays: 7,
+          cost: 1,
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'PRICE_MISMATCH' }),
+      });
+
+      await expect(
+        makeRepo('ACTION_COST_NOT_CONFIGURED').featureJobAtomically({
+          employerId: 'emp-1',
+          jobId: 'job-1',
+          durationDays: 7,
+          cost: 50,
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: expect.objectContaining({ code: 'ACTION_COST_NOT_CONFIGURED' }),
+      });
+    });
   });
 });

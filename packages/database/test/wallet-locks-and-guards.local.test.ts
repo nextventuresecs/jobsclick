@@ -29,7 +29,7 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
       [userId, randPhone()],
     );
     await pool.query(
-      `INSERT INTO public.credit_ledgers (user_id, amount, reason) VALUES ($1, 10, 'test_seed')`,
+      `INSERT INTO public.credit_ledgers (user_id, amount, reason) VALUES ($1, 50, 'test_seed')`,
       [userId],
     );
     await pool.query(
@@ -44,7 +44,7 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
         [userId, jobId],
       ),
       pool.query(
-        `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 10) AS res`,
+        `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 50) AS res`,
         [userId, jobId],
       ),
     ]);
@@ -59,7 +59,7 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
     expect(ok).toHaveLength(1);
     expect(fail).toHaveLength(1);
     expect(String((fail[0] as PromiseRejectedResult).reason)).toContain('INSUFFICIENT_CREDITS');
-    expect([0, 9]).toContain(bal);
+    expect([0, 49]).toContain(bal);
     expect(bal).toBeGreaterThanOrEqual(0);
   });
 
@@ -95,7 +95,7 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
     );
 
     await expect(
-      pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 10)`, [ownerId, jobId]),
+      pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 50)`, [ownerId, jobId]),
     ).rejects.toThrow(/JOB_NOT_ACTIVE/);
 
     const bal = Number(
@@ -122,7 +122,7 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
     );
 
     await expect(
-      pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 10)`, [ownerId, jobId]),
+      pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 50)`, [ownerId, jobId]),
     ).rejects.toThrow(/JOB_EXPIRED/);
 
     const bal = Number(
@@ -150,7 +150,7 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
 
     for (const badDays of [100000, 0, 8, 31, -7]) {
       await expect(
-        pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, $3::int, 10)`, [
+        pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, $3::int, 50)`, [
           ownerId,
           jobId,
           badDays,
@@ -244,5 +244,132 @@ describe('wallet locks, promotion guards, and deduct_credits idempotency', () =>
         authenticated: false,
       });
     }
+  });
+
+  it('executes wallet and promotion RPCs directly as SET LOCAL ROLE jobsclick_api without private_payments schema USAGE', async () => {
+    const client = await pool.connect();
+    const userId = crypto.randomUUID();
+    const jobId = crypto.randomUUID();
+    try {
+      await client.query('BEGIN');
+      await client.query('GRANT jobsclick_api TO CURRENT_USER WITH SET TRUE');
+      await client.query(
+        `INSERT INTO public.users (id, phone, role, status, source) VALUES ($1, $2, 'employer', 'active', 'test_api_role_exec')`,
+        [userId, randPhone()],
+      );
+      await client.query(
+        `INSERT INTO public.credit_ledgers (user_id, amount, reason) VALUES ($1, 100, 'test_seed')`,
+        [userId],
+      );
+      await client.query(
+        `INSERT INTO public.jobs (id, employer_id, title, description, category, city, district, state, openings, is_active, expiry_date, public_slug, source)
+         VALUES ($1, $2, 'API Role Exec Job', 'Verifying real jobsclick_api execution.', 'white', 'Indore', 'Indore', 'Madhya Pradesh', 1, true, now() + interval '30 days', $3, 'test_api_role_exec')`,
+        [jobId, userId, randSlug()],
+      );
+
+      await client.query('SET LOCAL ROLE jobsclick_api');
+
+      const schemaPriv = await client.query(
+        `SELECT has_schema_privilege('jobsclick_api', 'private_payments', 'USAGE') AS has_usage`,
+      );
+      expect(schemaPriv.rows[0].has_usage).toBe(false);
+
+      const bal1 = await client.query(`SELECT public.rpc_get_balance($1::uuid)::int AS b`, [userId]);
+      expect(bal1.rows[0].b).toBe(100);
+
+      const deduct = await client.query(
+        `SELECT public.rpc_deduct_credits($1::uuid, 10, 'API role deduct', $1::uuid, $2::text) AS res`,
+        [userId, `api-role-${crypto.randomUUID()}`],
+      );
+      expect(deduct.rows[0].res.remaining_balance).toBe(90);
+
+      const charge = await client.query(
+        `SELECT public.rpc_charge_application($1::uuid, $2::uuid) AS res`,
+        [userId, jobId],
+      );
+      expect(charge.rows[0].res.balance).toBe(89);
+
+      const promo = await client.query(
+        `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, NULL) AS res`,
+        [userId, jobId],
+      );
+      expect(promo.rows[0].res.cost).toBe(50);
+      expect(promo.rows[0].res.remaining_balance).toBe(39);
+
+      const bal2 = await client.query(`SELECT public.rpc_get_balance($1::uuid)::int AS b`, [userId]);
+      expect(bal2.rows[0].b).toBe(39);
+    } finally {
+      await client.query('ROLLBACK').catch(() => {});
+      client.release();
+    }
+  });
+
+  it('promote_job_with_ledger enforces DB credit_action_costs price and rejects PRICE_MISMATCH with 0 debit', async () => {
+    const ownerId = crypto.randomUUID();
+    const jobId = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO public.users (id, phone, role, status, source) VALUES ($1, $2, 'employer', 'active', 'test_promo_price')`,
+      [ownerId, randPhone()],
+    );
+    await pool.query(
+      `INSERT INTO public.credit_ledgers (user_id, amount, reason) VALUES ($1, 100, 'test_seed')`,
+      [ownerId],
+    );
+    await pool.query(
+      `INSERT INTO public.jobs (id, employer_id, title, description, category, city, district, state, openings, is_active, expiry_date, public_slug, source)
+       VALUES ($1, $2, 'Price Guard Job', 'Testing DB price authority.', 'white', 'Indore', 'Indore', 'Madhya Pradesh', 1, true, now() + interval '30 days', $3, 'test_promo_price')`,
+      [jobId, ownerId, randSlug()],
+    );
+
+    await expect(
+      pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 1)`, [ownerId, jobId]),
+    ).rejects.toThrow(/PRICE_MISMATCH/);
+
+    const balAfterTamper = Number(
+      (await pool.query(`SELECT private_payments.get_balance($1::uuid)::int AS b`, [ownerId])).rows[0].b,
+    );
+    expect(balAfterTamper).toBe(100);
+
+    // Omitting p_cost (NULL) charges authoritative DB price (50 for 7d)
+    const ok = await pool.query(
+      `SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, NULL) AS res`,
+      [ownerId, jobId],
+    );
+    expect(ok.rows[0].res.cost).toBe(50);
+    expect(ok.rows[0].res.remaining_balance).toBe(50);
+  });
+
+  it('promote_job_with_ledger rejects featured_until past jobs.expiry_date with PROMOTION_EXCEEDS_EXPIRY and 0 debit', async () => {
+    const ownerId = crypto.randomUUID();
+    const jobId = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO public.users (id, phone, role, status, source) VALUES ($1, $2, 'employer', 'active', 'test_promo_expiry_cap')`,
+      [ownerId, randPhone()],
+    );
+    await pool.query(
+      `INSERT INTO public.credit_ledgers (user_id, amount, reason) VALUES ($1, 200, 'test_seed')`,
+      [ownerId],
+    );
+    await pool.query(
+      `INSERT INTO public.jobs (id, employer_id, title, description, category, city, district, state, openings, is_active, expiry_date, public_slug, source)
+       VALUES ($1, $2, 'Short Expiry Job', 'Expires in 2 days.', 'white', 'Indore', 'Indore', 'Madhya Pradesh', 1, true, now() + interval '2 days', $3, 'test_promo_expiry_cap')`,
+      [jobId, ownerId, randSlug()],
+    );
+
+    await expect(
+      pool.query(`SELECT public.promote_job_with_ledger($1::uuid, $2::uuid, 7, 50)`, [ownerId, jobId]),
+    ).rejects.toThrow(/PROMOTION_EXCEEDS_EXPIRY/);
+
+    const bal = Number(
+      (await pool.query(`SELECT private_payments.get_balance($1::uuid)::int AS b`, [ownerId])).rows[0].b,
+    );
+    expect(bal).toBe(200);
+  });
+
+  it('removes legacy flat feature_job row from credit_action_costs', async () => {
+    const res = await pool.query(
+      `SELECT action FROM public.credit_action_costs WHERE action = 'feature_job'`,
+    );
+    expect(res.rows).toEqual([]);
   });
 });
