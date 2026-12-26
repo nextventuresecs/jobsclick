@@ -28,14 +28,16 @@ export function EmployerJobList({
   const t = useTranslations('EmployerWorkspace');
   const tPolish = useTranslations('employerPolish');
   const [action, setAction] = useState<{ id: string; mode: 'edit' | 'close' }>();
-  const [statusView, setStatusView] = useState<'all' | 'active' | 'closed'>('all');
+  const [statusView, setStatusView] = useState<'all' | 'active' | 'expired' | 'closed'>('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const activeCount = jobs.filter((j) => j.status !== 'closed').length;
+  const activeCount = jobs.filter((j) => j.status === 'active').length;
+  const expiredCount = jobs.filter((j) => j.status === 'expired').length;
   const closedCount = jobs.filter((j) => j.status === 'closed').length;
   const visibleJobs = jobs.filter((j) => {
-    if (statusView === 'active') return j.status !== 'closed';
+    if (statusView === 'active') return j.status === 'active';
+    if (statusView === 'expired') return j.status === 'expired';
     if (statusView === 'closed') return j.status === 'closed';
     return true;
   });
@@ -82,6 +84,7 @@ export function EmployerJobList({
                 [
                   { id: 'all', label: `${tPolish('filterStatusAll')} (${jobs.length})` },
                   { id: 'active', label: `${tPolish('filterStatusActive')} (${activeCount})` },
+                  { id: 'expired', label: `${tPolish('filterStatusExpired')} (${expiredCount})` },
                   { id: 'closed', label: `${tPolish('filterStatusClosed')} (${closedCount})` },
                 ] as const
               ).map((pill) => (
@@ -208,7 +211,7 @@ export function EmployerJobList({
                       <Users className="h-3.5 w-3.5 text-gray-muted" aria-hidden="true" />
                       <span>{t('reviewApplicants')} ({job.applicantCount})</span>
                     </Button>
-                    {isUuid(job.id) && job.status !== 'closed' && (
+                    {isUuid(job.id) && job.status === 'active' && (
                       <>
                         <Button
                           type="button"
@@ -234,7 +237,7 @@ export function EmployerJobList({
                         </Button>
                       </>
                     )}
-                    {job.status !== 'closed' && (
+                    {job.status === 'active' && (
                       <PromoteJobModal
                         jobId={job.id}
                         jobTitle={job.title}

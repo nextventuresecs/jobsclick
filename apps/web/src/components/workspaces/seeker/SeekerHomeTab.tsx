@@ -114,7 +114,7 @@ export function SeekerHomeTab({
           <button
             type="button"
             onClick={onRetryProfile}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t('retry')}</span>
@@ -163,7 +163,7 @@ export function SeekerHomeTab({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onSelectFeedFilter(pill.id)}
-                  className={`inline-flex min-h-10 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${
+                  className={`inline-flex min-h-12 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${
                     active
                       ? 'bg-[#111827] text-white'
                       : 'border border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:text-gray-900'

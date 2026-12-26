@@ -101,7 +101,7 @@ interface RawBusinessRecord {
               b.servicesBrief ||
               'Registered MSME employer.',
             udyamNumber: b.udyamNumber || '',
-            verified: Boolean(b.verified ?? b.isMsme),
+            verified: Boolean(b.verified),
             activeJobsCount: b.activeJobsCount || 0,
           }));
       }

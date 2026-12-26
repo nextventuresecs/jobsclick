@@ -66,6 +66,7 @@ describe('Ticket T-21 Web Components: Featured Promotions & Search Alerts', () =
       expect(promoteJobSchema.safeParse({ durationDays: 14 }).success).toBe(true);
       expect(promoteJobSchema.safeParse({ durationDays: 30 }).success).toBe(true);
       expect(promoteJobSchema.safeParse({ durationDays: 10 }).success).toBe(false);
+      expect(promoteJobSchema.safeParse({ durationDays: 7, cost: 1 }).success).toBe(false);
 
       const en = (await import('../messages/en.json')).default;
       const hi = (await import('../messages/hi.json')).default;

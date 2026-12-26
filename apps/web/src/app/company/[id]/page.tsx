@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { Navbar } from '../../../components/layout/Navbar';
 import { Footer } from '../../../components/layout/Footer';
 import type { CompanyItem } from '../../../data/sampleCompanies';
@@ -66,6 +67,7 @@ async function loadCompany(companySlug: string) {
     readonly state?: string;
     readonly description?: string;
     readonly udyamNumber?: string;
+    readonly isMsme?: boolean;
     readonly verified?: boolean;
     readonly activeJobsCount?: number;
   }
@@ -100,6 +102,7 @@ async function loadCompany(companySlug: string) {
     state: data.state || '',
     description: data.description || '',
     udyamNumber: data.udyamNumber || '',
+    isMsme: Boolean(data.isMsme),
     verified: Boolean(data.verified),
     activeJobsCount: data.activeJobsCount || 0,
   };
@@ -119,6 +122,7 @@ export async function generateMetadata({ params }: CompanyPageProps) {
 export default async function PublicCompanyPage({ params }: CompanyPageProps) {
   const { id: companySlug } = await params;
   const company = await loadCompany(companySlug);
+  const tDetail = await getTranslations('CompanyDetail');
   const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
 
   // Active jobs for this enterprise (live from API)
@@ -179,10 +183,21 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
           <div className="relative flex min-h-[11rem] flex-col justify-end bg-gradient-to-r from-charcoal-dark via-slate-800 to-orange-950 p-6 text-white sm:p-8">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200">
-                  <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Verified MSME Enterprise</span>
-                </div>
+                {company.verified && company.isMsme ? (
+                  <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200">
+                    <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>{tDetail('verifiedMsmeEnterprise')}</span>
+                  </div>
+                ) : company.isMsme ? (
+                  <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-100">
+                    <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>{tDetail('msmePendingBadge')}</span>
+                  </div>
+                ) : (
+                  <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold text-gray-100">
+                    <span>{tDetail('registeredEmployer')}</span>
+                  </div>
+                )}
                 <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
                   {company.name}
                 </h1>
@@ -223,7 +238,11 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
               <div className="rounded-xl border border-surface-border bg-surface-muted p-3.5">
                 <span className="block text-xs font-medium text-gray-muted">Udyam Registration</span>
                 <span className="mt-1 block truncate font-mono text-sm font-bold text-charcoal-dark">
-                  {company.udyamNumber || 'Verified In-Process'}
+                  {company.verified && company.isMsme
+                    ? (company.udyamNumber || tDetail('verifiedShort'))
+                    : company.isMsme
+                      ? tDetail('pendingVerification')
+                      : tDetail('notProvided')}
                 </span>
               </div>
             </div>

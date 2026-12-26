@@ -158,7 +158,7 @@ export function SeekerOverviewTab({
             <button
               type="button"
               onClick={() => setIsRechargeOpen(true)}
-              className="mt-2 min-h-9 text-left text-xs font-bold text-sky-700 hover:text-sky-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded"
+              className="mt-2 min-h-12 text-left text-xs font-bold text-sky-700 hover:text-sky-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded"
             >
               + {tWallet('rechargeButton')}
             </button>

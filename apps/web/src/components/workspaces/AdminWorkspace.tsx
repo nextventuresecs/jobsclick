@@ -6,8 +6,13 @@ import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
 import type { AuditLogEntryData } from '../../data/sampleWorkspaces';
 import type { JobItem } from '../../data/sampleJobs';
-import type { PublicBusinessDirectoryItem } from '@indian-job-portal/validation';
+import { toClientRole, type PublicBusinessDirectoryItem } from '@indian-job-portal/validation';
 import { mapApiJobToJobItem, type ApiJobPayload } from '../../lib/job-mapper';
+import {
+  formatFallbackEnumLabel,
+  getEnterpriseSizeKey,
+  getOwnershipTypeKey,
+} from '../../lib/job-enum-labels';
 import { CategoryBadge } from '@indian-job-portal/ui';
 import { MsmeBroadcastConsole } from "./admin/MsmeBroadcastConsole";
 import { DistrictReports } from "./admin/DistrictReports";
@@ -28,6 +33,8 @@ import {
 export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: boolean }) {
   const t = useTranslations('AdminWorkspace');
   const { user } = useApp();
+  const canViewAdminOnly =
+    !isMsmeDept && Boolean(user?.role) && toClientRole(user!.role) === 'platform_admin';
   const [activeTab, setActiveTab] = useState<'overview' | 'broadcast' | 'reports' | 'bulk-onboard' | 'jobs' | 'businesses' | 'audit'>(isMsmeDept ? 'broadcast' : 'overview');
   const [auditLogs, setAuditLogs] = useState<readonly AuditLogEntryData[]>([]);
   const [jobs, setJobs] = useState<readonly JobItem[]>([]);
@@ -51,35 +58,37 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
     const abortCtrl = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || 'http://localhost:3001';
 
-    // 1. Fetch Live Audit Logs via BFF
-    fetch('/api/bff/admin/audit-logs', {
-      credentials: 'include',
-      cache: 'no-store',
-      signal: abortCtrl.signal,
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('AUDIT_LOAD_FAILED'))))
-      .then((logs) => {
-        if (!isMounted || !Array.isArray(logs)) return;
-        const mappedLogs: AuditLogEntryData[] = logs.map((l: {
-          id: string;
-          actorId?: string;
-          action: string;
-          meta?: Record<string, unknown>;
-          createdAt?: string;
-        }) => ({
-          id: l.id,
-          timestamp: (l.createdAt ? l.createdAt.split('T')[0] : '') || new Date().toISOString().split('T')[0] || '2026-10-28',
-          actor: l.actorId || 'system',
-          role: 'admin',
-          action: l.action,
-          details: l.meta ? JSON.stringify(l.meta) : 'System event recorded',
-          status: 'success',
-        }));
-        setAuditLogs(mappedLogs);
+    // 1. Fetch Live Audit Logs via BFF (admin only)
+    if (canViewAdminOnly) {
+      fetch('/api/bff/admin/audit-logs', {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: abortCtrl.signal,
       })
-      .catch((err) => {
-        if (err?.name !== 'AbortError') markError();
-      });
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('AUDIT_LOAD_FAILED'))))
+        .then((logs) => {
+          if (!isMounted || !Array.isArray(logs)) return;
+          const mappedLogs: AuditLogEntryData[] = logs.map((l: {
+            id: string;
+            actorId?: string;
+            action: string;
+            meta?: Record<string, unknown>;
+            createdAt?: string;
+          }) => ({
+            id: l.id,
+            timestamp: (l.createdAt ? l.createdAt.split('T')[0] : '') || new Date().toISOString().split('T')[0] || '2026-10-28',
+            actor: l.actorId || 'system',
+            role: 'admin',
+            action: l.action,
+            details: l.meta ? JSON.stringify(l.meta) : 'System event recorded',
+            status: 'success',
+          }));
+          setAuditLogs(mappedLogs);
+        })
+        .catch((err) => {
+          if (err?.name !== 'AbortError') markError();
+        });
+    }
 
     // 2. Fetch Live Jobs
     fetch(`${apiUrl}/jobs`, { signal: abortCtrl.signal })
@@ -92,20 +101,22 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
         if (err?.name !== 'AbortError') markError();
       });
 
-    // 3. Fetch Live Analytics Reports via BFF
-    fetch('/api/bff/admin/reports/analytics', {
-      credentials: 'include',
-      cache: 'no-store',
-      signal: abortCtrl.signal,
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('ANALYTICS_LOAD_FAILED'))))
-      .then((data) => {
-        if (!isMounted || !data?.signups) return;
-        setAnalytics(data);
+    // 3. Fetch Live Analytics Reports via BFF (admin only)
+    if (canViewAdminOnly) {
+      fetch('/api/bff/admin/reports/analytics', {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: abortCtrl.signal,
       })
-      .catch((err) => {
-        if (err?.name !== 'AbortError') markError();
-      });
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('ANALYTICS_LOAD_FAILED'))))
+        .then((data) => {
+          if (!isMounted || !data?.signups) return;
+          setAnalytics(data);
+        })
+        .catch((err) => {
+          if (err?.name !== 'AbortError') markError();
+        });
+    }
 
     // 4. Fetch Live Public Business Directory
     fetch(`${apiUrl}/profiles/business?limit=100`, { signal: abortCtrl.signal })
@@ -122,7 +133,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       isMounted = false;
       abortCtrl.abort();
     };
-  }, [user?.id, reloadSeq]);
+  }, [user?.id, canViewAdminOnly, reloadSeq]);
 
   const filteredLogs = auditLogs.filter((l) => {
     if (!searchLog.trim()) return true;
@@ -187,7 +198,9 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           { id: 'bulk-onboard', label: t('tabBulkOnboard'), icon: Upload },
           { id: 'jobs', label: `${t('tabJobs')} (${jobs.length})`, icon: Briefcase },
           { id: 'businesses', label: `${t('tabBusinesses')} (${businesses.length})`, icon: Building },
-          { id: 'audit', label: `${t('tabAudit')} (${auditLogs.length})`, icon: History },
+          ...(canViewAdminOnly
+            ? [{ id: 'audit' as const, label: `${t('tabAudit')} (${auditLogs.length})`, icon: History }]
+            : []),
         ]}
       />
 
@@ -321,8 +334,8 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-gray-900 text-sm">{c.companyName}</h3>
                       {c.isMsme && (
-                        <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
-                          {t('badgeUdyamVerified')}
+                        <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
+                          {t('badgeMsmePending')}
                         </span>
                       )}
                     </div>
@@ -331,8 +344,38 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
                     </p>
                   </div>
                   <div className="text-right">
-                    <span className="font-semibold text-gray-700">{c.companySize || '—'} {t('enterprise')}</span>
-                    <span className="block text-gray-400 font-mono mt-0.5">{c.ownershipType || '—'}</span>
+                    <span className="font-semibold text-gray-700">
+                      {(() => {
+                        const sk = getEnterpriseSizeKey(c.companySize);
+                        const map = {
+                          micro: 'sizeMicro',
+                          small: 'sizeSmall',
+                          medium: 'sizeMedium',
+                          large: 'sizeLarge',
+                        } as const;
+                        return sk ? t(map[sk]) : c.companySize || '—';
+                      })()}{' '}
+                      {t('enterprise')}
+                    </span>
+                    <span className="block text-gray-400 font-mono mt-0.5">
+                      {(() => {
+                        const ok = getOwnershipTypeKey(c.ownershipType);
+                        const map = {
+                          proprietorship: 'ownershipProprietorship',
+                          partnership: 'ownershipPartnership',
+                          privateLimited: 'ownershipPrivateLimited',
+                          llp: 'ownershipLlp',
+                          publicLimited: 'ownershipPublicLimited',
+                          cooperative: 'ownershipCooperative',
+                          trust: 'ownershipTrust',
+                        } as const;
+                        return ok
+                          ? t(map[ok])
+                          : c.ownershipType
+                            ? formatFallbackEnumLabel(c.ownershipType)
+                            : '—';
+                      })()}
+                    </span>
                   </div>
                 </div>
               ))
@@ -351,7 +394,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
       {activeTab === 'bulk-onboard' && <BulkEmployerOnboardPanel headingLevel="h2" />}
 
       {/* TAB: AUDIT LOG (Hard Invariant #6) */}
-      {activeTab === 'audit' && (
+      {canViewAdminOnly && activeTab === 'audit' && (
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
             <div>
@@ -382,7 +425,7 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
           <div className="border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-100 text-xs font-mono">
             {filteredLogs.length === 0 ? (
               <div className="p-8 text-center text-gray-400 font-sans text-xs">
-                No audit trail events found.
+                {t('noAuditEvents')}
               </div>
             ) : (
               filteredLogs.map((log) => (
