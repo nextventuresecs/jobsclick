@@ -106,7 +106,8 @@ export class PaymentRepository {
     );
     const payment = isUuid
       ? (await this.findById(paymentIdOrOrderId)) || (await this.findByGatewayOrderId(paymentIdOrOrderId))
-      : await this.findByGatewayOrderId(paymentIdOrOrderId);
+      : (await this.findByGatewayOrderId(paymentIdOrOrderId)) ||
+        (await this.findByGatewayPaymentId(paymentIdOrOrderId));
 
     if (!payment) return null;
     if (!isPlatformAdminContext(verified) && payment.user_id !== verified.actorId) {

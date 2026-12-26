@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { ZodError } from 'zod';
 import { RateLimitException } from './rate-limit.exception.js';
 import { emitAuthorizationAuditEvent } from '../auth/authorization-audit.service.js';
 import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
@@ -20,8 +21,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<FastifyReply>();
     const request = ctx.getRequest<FastifyRequest & { user?: AuthUser }>();
 
-    const status =
-      exception instanceof HttpException
+    const isZodError = exception instanceof ZodError;
+    const status = isZodError
+      ? HttpStatus.BAD_REQUEST
+      : exception instanceof HttpException
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
@@ -30,13 +33,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
       response.header('retry-after', String(exception.retryAfter));
     }
 
-    const resBody =
-      exception instanceof HttpException
+    const resBody = isZodError
+      ? {
+          statusCode: HttpStatus.BAD_REQUEST,
+          code: 'VALIDATION_FAILED',
+          message: 'Validation failed',
+          errors: exception.issues.map((issue) => ({
+            path: issue.path,
+            code: issue.code,
+            message: issue.message,
+          })),
+        }
+      : exception instanceof HttpException
         ? exception.getResponse()
         : {
             statusCode: status,
-            error: 'Internal Server Error',
-            message: (exception as Error)?.message || 'Internal server error',
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Internal server error',
           };
 
     if (status === HttpStatus.UNAUTHORIZED || status === HttpStatus.FORBIDDEN) {

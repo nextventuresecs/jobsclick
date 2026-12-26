@@ -222,23 +222,34 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
 
           <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs">
             <h2 className="text-sm font-bold text-gray-900 mb-3">{t('headingDistrictClusters')}</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <div className="p-4 rounded-xl bg-gray-50 border border-gray-200">
-                <h3 className="font-bold text-gray-900">{t('puneClusterTitle')}</h3>
-                <p className="text-gray-500 mt-1">{t('puneClusterSub')}</p>
-                <p className="text-emerald-700 font-bold mt-2">{t('puneClusterJobs')}</p>
-              </div>
-              <div className="p-4 rounded-xl bg-gray-50 border border-gray-200">
-                <h3 className="font-bold text-gray-900">{t('blrClusterTitle')}</h3>
-                <p className="text-gray-500 mt-1">{t('blrClusterSub')}</p>
-                <p className="text-purple-700 font-bold mt-2">{t('blrClusterJobs')}</p>
-              </div>
-              <div className="p-4 rounded-xl bg-gray-50 border border-gray-200">
-                <h3 className="font-bold text-gray-900">{t('delhiClusterTitle')}</h3>
-                <p className="text-gray-500 mt-1">{t('delhiClusterSub')}</p>
-                <p className="text-blue-700 font-bold mt-2">{t('delhiClusterJobs')}</p>
-              </div>
-            </div>
+            {(() => {
+              const counts = new Map<string, number>();
+              for (const job of jobs) {
+                const label = (job.location || '').trim();
+                if (!label) continue;
+                counts.set(label, (counts.get(label) ?? 0) + 1);
+              }
+              const topLocations = [...counts.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3);
+              if (topLocations.length === 0) {
+                return (
+                  <p className="text-xs text-gray-500">{t('districtClustersEmpty')}</p>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  {topLocations.map(([location, count]) => (
+                    <div key={location} className="p-4 rounded-xl bg-gray-50 border border-gray-200">
+                      <h3 className="font-bold text-gray-900">{location}</h3>
+                      <p className="text-emerald-700 font-bold mt-2">
+                        {t('districtClusterActiveJobs', { count })}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

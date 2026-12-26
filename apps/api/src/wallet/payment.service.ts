@@ -167,7 +167,19 @@ export class PaymentService {
     source: string,
     eventId?: string,
   ): Promise<SettlementOutcome> {
-    const p = await this.gateway.fetchPayment(paymentId);
+    let p: Awaited<ReturnType<RazorpayGateway['fetchPayment']>>;
+    try {
+      p = await this.gateway.fetchPayment(paymentId);
+    } catch (err) {
+      const detail =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'error' in err
+            ? String((err as { error?: { description?: unknown } }).error?.description ?? 'Gateway fetch failed')
+            : 'Gateway fetch failed';
+      this.logger.error(`Gateway fetchPayment failed for ${paymentId}: ${detail}`);
+      throw new InternalServerErrorException('Payment gateway verification failed');
+    }
 
     if (p.orderId !== orderId) {
       throw new BadRequestException({
@@ -424,20 +436,36 @@ export class PaymentService {
     });
   }
 
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   async getInvoiceHtml(paymentId: string, userId: string, isAdmin = false): Promise<string> {
     const inv = await this.getInvoice(paymentId, userId, isAdmin);
+    const invoiceNumber = this.escapeHtml(inv.invoiceNumber);
+    const customerName = this.escapeHtml(inv.customerName || '');
+    const customerGstin = this.escapeHtml(inv.customerGstin || '');
+    const hsnCode = this.escapeHtml(inv.hsnCode || '998311');
+    const taxLines =
+      inv.igstInr > 0
+        ? `  <p>IGST: ₹${inv.igstInr.toFixed(2)}</p>`
+        : `  <p>CGST: ₹${inv.cgstInr.toFixed(2)}</p>\n  <p>SGST: ₹${inv.sgstInr.toFixed(2)}</p>`;
     return `<!DOCTYPE html>
 <html>
-<head><title>TAX INVOICE ${inv.invoiceNumber}</title></head>
+<head><meta charset="utf-8"><title>TAX INVOICE ${invoiceNumber}</title></head>
 <body>
   <h1>TAX INVOICE</h1>
-  <p>Invoice No: ${inv.invoiceNumber}</p>
-  <p>Customer Name: ${inv.customerName || ''}</p>
-  <p>GSTIN: ${inv.customerGstin || ''}</p>
-  <p>SAC Code: ${inv.hsnCode || '998311'}</p>
+  <p>Invoice No: ${invoiceNumber}</p>
+  <p>Customer Name: ${customerName}</p>
+  <p>GSTIN: ${customerGstin}</p>
+  <p>SAC Code: ${hsnCode}</p>
   <p>Base Amount: ₹${inv.baseAmountInr.toFixed(2)}</p>
-  <p>CGST: ₹${inv.cgstInr.toFixed(2)}</p>
-  <p>SGST: ₹${inv.sgstInr.toFixed(2)}</p>
+${taxLines}
   <p>Total: ₹${inv.totalAmountInr.toFixed(2)}</p>
 </body>
 </html>`;
