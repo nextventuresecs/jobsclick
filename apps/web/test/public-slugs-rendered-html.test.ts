@@ -18,6 +18,10 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }));
 
+vi.mock('next-intl/server', () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+
 vi.mock('../src/context/AppContext.js', () => ({
   useApp: () => ({ addToast: vi.fn() }),
   useAppContext: () => ({ addToast: vi.fn() }),
