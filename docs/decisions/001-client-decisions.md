@@ -56,3 +56,7 @@ This document records confirmed client decisions and deployment targets that ove
 - **Dispatch recovery (INFRA-08, INFRA-13):** The startup deadline includes Redis readiness and scheduling. A worker can acknowledge a dispatch only while its attempt still owns the claim, and a completed dispatch remains terminal.
 - **Staging search visibility (JOB-02):** Staging allows crawling so search engines can read `X-Robots-Tag: noindex, nofollow`. Its sitemap contains no URLs.
 - **Institution email registration (AUTH-04/05/07, INT-01, draft for human review):** New institution owners register and sign in with an email OTP, including with their institution-provided email address. Onboarding and profile completion remain mandatory before workspace access. A new email code resumes a saved draft. Existing mobile-based institution accounts continue to use SMS sign-in.
+
+## 3. Email Service: Resend
+- **Transactional & Auth:** Authentication and OTP emails.
+- **Outreach:** Marketing and bulk messaging (email-first).

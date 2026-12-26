@@ -85,14 +85,12 @@ export function validateStagingTripwire(
         const host = parsed.hostname.toLowerCase();
         const isJobsclickHost =
           host === 'jobsclick.live' ||
-          host === 'jobsclick.live' ||
           host === 'jobsclick.com' ||
-          host.endsWith('.jobsclick.live') ||
           host.endsWith('.jobsclick.live') ||
           host.endsWith('.jobsclick.com');
 
         if (isJobsclickHost) {
-          if (host === 'jobsclick.live' || host === 'jobsclick.live' || host === 'jobsclick.com') {
+          if (host === 'jobsclick.live' || host === 'jobsclick.com') {
             errors.push(`${varName} host must not be production domain in staging`);
           } else if (!host.startsWith('staging.') && !host.startsWith('api-staging.')) {
             errors.push(`${varName} host must not be a non-staging subdomain in staging`);

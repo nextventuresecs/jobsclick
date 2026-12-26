@@ -14,7 +14,6 @@ export interface BulkImportJobData {
   entityType?: 'student' | 'employer';
   csvContent?: string;
   storagePath?: string;
-  shouldSimulateFailure?: boolean;
   institutionId?: string | null;
 }
 
@@ -117,11 +116,6 @@ export class ImportProcessor {
     job: Job<BulkImportJobData>,
     streamOverride?: Readable,
   ): Promise<BulkImportJobResult> {
-    // Test fixture for checking BullMQ retry behavior.
-    if (job.data.shouldSimulateFailure && job.attemptsMade < 2) {
-      throw new Error(`Simulated transient import processing error for retry check (attempt ${job.attemptsMade + 1})`);
-    }
-
     try {
       return await this.processImport(job, streamOverride);
     } catch (err: unknown) {

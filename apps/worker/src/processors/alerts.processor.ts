@@ -11,7 +11,6 @@ export interface AlertsJobData {
   timeframeHours?: number;
   candidateId?: string;
   frequency?: 'daily' | 'weekly';
-  shouldSimulateFailure?: boolean;
   alerts?: JobAlertRow[];
   jobs?: JobRow[];
 }
@@ -82,11 +81,7 @@ export class AlertsProcessor {
   }
 
   async process(job: Job<AlertsJobData>): Promise<AlertsJobResult> {
-    const { timeframeHours = 24, candidateId, frequency = 'daily', shouldSimulateFailure } = job.data;
-
-    if (shouldSimulateFailure && job.attemptsMade < 2) {
-      throw new Error(`Simulated transient search alert failure for retry test (attempt ${job.attemptsMade + 1})`);
-    }
+    const { timeframeHours = 24, candidateId, frequency = 'daily' } = job.data;
 
     let activeAlerts: JobAlertRow[] = [];
     let recentJobs: JobRow[] = [];
