@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/nextjs';
 import { scrubVerificationUrls } from '@indian-job-portal/validation';
-import { getClientAppEnv } from './src/lib/client-env';
+import { getClientAppEnv } from './lib/client-env';
 import {
   sanitizeSentryEvent,
   sanitizeBreadcrumb,
@@ -11,7 +11,7 @@ import {
   SENTRY_IGNORE_ERRORS,
   SENTRY_TRACE_PROPAGATION_TARGETS,
   type SentryLogInput,
-} from './src/lib/sentry-scrubber';
+} from './lib/sentry-scrubber';
 
 const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
 
@@ -58,7 +58,9 @@ if (SENTRY_DSN) {
 
   Sentry.init(options as Parameters<typeof Sentry.init>[0]);
   // Replay metadata uses event processors instead of the error and transaction hooks.
-  Sentry.addEventProcessor((event) => event.type === 'replay_event' ? sanitizeSentryEvent(event) : event);
+  Sentry.addEventProcessor((event) =>
+    event.type === 'replay_event' ? sanitizeSentryEvent(event) : event,
+  );
 }
 
-export {};
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

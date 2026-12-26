@@ -382,24 +382,24 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
             <button
               type="button"
               onClick={() => setChannel('email')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+              className={`min-h-12 px-4 rounded-lg text-xs font-semibold border cursor-pointer ${
                 channel === 'email'
                   ? 'bg-orange-600 text-white border-orange-600'
                   : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
               }`}
             >
-              Email (Recommended • ₹0)
+              {t('channelEmail')}
             </button>
             <button
               type="button"
               onClick={() => setChannel('sms')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+              className={`min-h-12 px-4 rounded-lg text-xs font-semibold border cursor-pointer ${
                 channel === 'sms'
                   ? 'bg-orange-600 text-white border-orange-600'
                   : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
               }`}
             >
-              SMS (DLT Required)
+              {t('channelSms')}
             </button>
           </div>
 

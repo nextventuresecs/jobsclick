@@ -5,7 +5,12 @@ import { useLocale, useTranslations } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 import { ArrowLeft, Briefcase, Building2, IndianRupee, MapPin, Share2, ShieldCheck, Users } from 'lucide-react';
 import { CATEGORY_CONFIGS } from '@indian-job-portal/ui';
-import { isIndustryCategory, isUuid, type EmploymentType, type ExperienceLevel } from '@indian-job-portal/validation';
+import { isIndustryCategory, isUuid } from '@indian-job-portal/validation';
+import {
+  formatFallbackEnumLabel,
+  getEmploymentTypeKey,
+  getExperienceLevelKey,
+} from '../../../lib/job-enum-labels';
 import { Navbar } from '../../../components/layout/Navbar';
 import { Footer } from '../../../components/layout/Footer';
 import type { JobItem } from '../../../data/sampleJobs';
@@ -22,21 +27,6 @@ interface JobDetailPageProps {
 interface JobDetailPayload extends ApiJobPayload {
   readonly isActive?: boolean;
 }
-
-const employmentLabels = {
-  'Full-time': 'fullTime',
-  'Part-time': 'partTime',
-  Contract: 'contract',
-  Apprenticeship: 'apprenticeship',
-  'Shift-based': 'shiftBased',
-} as const satisfies Record<EmploymentType, string>;
-
-const experienceLabels = {
-  Fresher: 'fresher',
-  '1-2 Years': 'oneToTwoYears',
-  '3-5 Years': 'threeToFiveYears',
-  '5+ Years': 'fivePlusYears',
-} as const satisfies Record<ExperienceLevel, string>;
 
 const linkStyle =
   'inline-flex min-h-12 items-center gap-2 rounded-md px-2 text-base font-medium text-brand-orange underline underline-offset-4 hover:text-brand-orange-hover active:text-brand-orange-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
@@ -105,8 +95,8 @@ function JobDetailContent({
   const shareUrl = new URL(canonicalUrl);
   shareUrl.pathname = prefix + shareUrl.pathname;
   const companyLabel = companyName || t('employer');
-  const employmentLabel = employmentLabels[job.employmentType];
-  const experienceLabel = experienceLabels[job.experienceLevel];
+  const employmentLabel = getEmploymentTypeKey(job.employmentType);
+  const experienceLabel = getExperienceLevelKey(job.experienceLevel);
   const categoryTheme = isIndustryCategory(job.category) ? CATEGORY_CONFIGS[job.category] : undefined;
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareUrl.toString())}`;
 
@@ -174,7 +164,7 @@ function JobDetailContent({
                   <span>{t('timing')}</span>
                 </dt>
                 <dd className="mt-1 text-base font-semibold text-charcoal-dark">
-                  {employmentLabel ? jobsT(employmentLabel) : job.employmentType}
+                  {employmentLabel ? jobsT(employmentLabel) : formatFallbackEnumLabel(job.employmentType)}
                 </dd>
               </div>
               {openings !== undefined && (
@@ -212,7 +202,9 @@ function JobDetailContent({
               </h2>
               <dl className="inline-flex items-center gap-2 rounded-lg border border-surface-border bg-surface-muted px-3.5 py-2 text-sm">
                 <dt className="font-semibold text-gray-muted">{t('experience')}:</dt>
-                <dd className="font-semibold text-charcoal-dark">{experienceLabel ? t(experienceLabel) : job.experienceLevel}</dd>
+                <dd className="font-semibold text-charcoal-dark">
+                  {experienceLabel ? t(experienceLabel) : formatFallbackEnumLabel(job.experienceLevel)}
+                </dd>
               </dl>
               {job.requirements.length > 0 && (
                 <ul className="list-disc space-y-1.5 ps-6 text-gray-text">

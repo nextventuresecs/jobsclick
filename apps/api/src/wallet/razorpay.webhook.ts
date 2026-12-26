@@ -141,6 +141,32 @@ export class RazorpayWebhookController {
       }
 
       const outcome = await this.paymentService.settleFromGateway(orderId, paymentId, 'webhook', effectiveEventId);
+      if (
+        outcome.status === 'unknown_order' ||
+        outcome.status === 'amount_mismatch' ||
+        outcome.status === 'duplicate_capture' ||
+        outcome.status === 'precondition_failed'
+      ) {
+        this.logger.warn(
+          `Razorpay webhook acknowledged unrecoverable outcome=${outcome.status} order=${orderId} payment=${paymentId} [${effectiveEventId}]`,
+        );
+        await this.auditLogRepo.append({
+          id: crypto.randomUUID(),
+          actor_id: null,
+          action: 'RAZORPAY_WEBHOOK_SETTLEMENT_ANOMALY',
+          meta: { event, eventId: effectiveEventId, orderId, paymentId, outcome: outcome.status },
+          created_at: new Date().toISOString(),
+        });
+        return {
+          status: 'ok',
+          received: true,
+          ignored: true,
+          reason: outcome.status,
+          orderId,
+          paymentId,
+        };
+      }
+
       return {
         status: 'ok',
         received: true,

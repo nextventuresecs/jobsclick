@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
 import type { CompanyItem } from '../../data/sampleCompanies';
+import { formatLocationPair } from '../../lib/format-location';
 import { Button } from '@indian-job-portal/ui';
 import {
   MapPin,
@@ -23,13 +24,6 @@ function formatOwnershipLabel(value: string): string {
     .join(' ');
 }
 
-function formatLocationPair(city: string, district: string): string {
-  const parts = [city, district]
-    .map((v) => v.trim())
-    .filter((v) => v.length > 0 && v.toLowerCase() !== 'national');
-  return [...new Set(parts)].join(', ');
-}
-
 interface CompanyPageProps {
   readonly searchParams?: Promise<{
     readonly query?: string;
@@ -46,9 +40,15 @@ export default async function CompaniesDirectoryPage({ searchParams }: CompanyPa
   const prefix = locale === 'hi' ? '/hi' : '';
   const query = resolvedSearchParams?.query?.trim() || '';
   const sector = resolvedSearchParams?.sector?.trim() || '';
+  const retryParams = new URLSearchParams();
+  if (query) retryParams.set('query', query);
+  if (sector) retryParams.set('sector', sector);
+  const retryQuery = retryParams.toString();
+  const retryHref = retryQuery ? `${prefix}/company?${retryQuery}` : `${prefix}/company`;
   const apiUrl = process.env['API_URL'] || 'http://localhost:3001';
 
   let companies: CompanyItem[] = [];
+  let fetchError = false;
 
 interface RawBusinessRecord {
   readonly id?: string;
@@ -100,13 +100,16 @@ interface RawBusinessRecord {
               b.servicesBrief ||
               'Registered MSME employer.',
             udyamNumber: b.udyamNumber || '',
-            verified: Boolean(b.verified ?? b.isMsme),
+            verified: Boolean(b.verified),
             activeJobsCount: b.activeJobsCount || 0,
           }));
       }
+    } else {
+      fetchError = true;
     }
   } catch {
     companies = [];
+    fetchError = true;
   }
 
   const filteredCompanies = companies.filter((c) => {
@@ -201,14 +204,38 @@ interface RawBusinessRecord {
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-7 sm:px-6 sm:py-8">
         {/* Directory Counter */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-gray-text">
-          <span role="status" aria-live="polite">
-            {t('showingCount', { count: filteredCompanies.length })}
-          </span>
-        </div>
+        {!fetchError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-gray-text">
+            <span role="status" aria-live="polite">
+              {t('showingCount', { count: filteredCompanies.length })}
+            </span>
+          </div>
+        )}
 
         {/* Company Cards Grid */}
-        {filteredCompanies.length > 0 ? (
+        {fetchError ? (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-200 bg-red-50/70 p-10 text-center shadow-card"
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-700">
+              <Building2 aria-hidden="true" className="h-6 w-6" />
+            </div>
+            <h2 className="text-lg font-bold text-charcoal-dark">{t('loadErrorTitle')}</h2>
+            <p className="mx-auto mt-1.5 max-w-md text-sm text-gray-text">
+              {t('loadErrorDesc')}
+            </p>
+            <div className="mt-5 flex justify-center">
+              <Link
+                href={retryHref}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-red-200 bg-white px-5 text-sm font-semibold text-red-700 shadow-xs hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+              >
+                <RotateCcw aria-hidden="true" className="h-4 w-4" />
+                <span>{t('retry')}</span>
+              </Link>
+            </div>
+          </div>
+        ) : filteredCompanies.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {filteredCompanies.map((comp) => (
               <div

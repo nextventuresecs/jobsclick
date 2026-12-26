@@ -13,6 +13,17 @@ export const publicSlugSchema = z
   .regex(/^[0-9a-km-np-tv-z]{12}$/, 'Must be a 12-character Crockford base32 slug');
 
 /**
+ * Public directory slug schema (read compatibility): accepts both opaque 12-char
+ * Crockford base32 slugs and legacy lowercase hyphenated slugs while rejecting UUIDs.
+ */
+export const publicDirectorySlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9-]{1,63}$/, 'Invalid public directory slug')
+  .refine((value) => !isUuid(value), 'UUIDs are not permitted as public slugs');
+
+/**
  * Generates an opaque, non-guessable 12-character Crockford base32 public slug
  * using cryptographic random bytes (ID-02).
  * Universal implementation using standard Web Crypto API (Node.js 18+, Edge runtime, browser).

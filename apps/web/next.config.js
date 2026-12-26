@@ -6,10 +6,6 @@ const withNextIntl = createNextIntlPlugin('./i18n.ts');
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   ...(process.env.NEXT_OUTPUT_STANDALONE === '1' ? { output: 'standalone' } : {}),
-  experimental: {
-    // Required in Next.js 14 to enable instrumentation.ts lifecycle hooks
-    instrumentationHook: true,
-  },
   async rewrites() {
     // Keep the Hindi route in this request even when Next normalizes a bind hostname,
     // while excluding /hi/api/* and /hi/_next/* so they never resolve as localized pages.
@@ -146,7 +142,11 @@ const sentryWebpackPluginOptions = {
   tunnelRoute: '/monitoring',
 
   // Automatically tree-shake Sentry logger statements to minimize client bundle size
-  disableLogger: true,
+  webpack: {
+    treeshake: {
+      removeDebugLogging: true,
+    },
+  },
 };
 
 module.exports = withSentryConfig(withNextIntl(nextConfig), sentryWebpackPluginOptions);

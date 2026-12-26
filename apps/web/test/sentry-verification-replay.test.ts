@@ -5,6 +5,7 @@ const sentry = vi.hoisted(() => ({
   addEventProcessor: vi.fn(),
   replayIntegration: vi.fn(),
   consoleLoggingIntegration: vi.fn(),
+  captureRouterTransitionStart: vi.fn(),
 }));
 vi.mock('@sentry/nextjs', () => sentry);
 
@@ -17,7 +18,7 @@ describe('Sentry Replay email verification privacy', () => {
 
   it('strips tokens from recordings and replay metadata before transmission', async () => {
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.test/1');
-    await import('../sentry.client.config.js');
+    await import('../src/instrumentation-client.js');
 
     const href = '/auth/verify-email?token=fixture#token=fragment';
     const recording = { type: 4, timestamp: 123, data: { href, width: 1024, height: 768 } };

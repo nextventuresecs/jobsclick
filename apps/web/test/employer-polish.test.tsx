@@ -117,6 +117,7 @@ const employerPolishTestCopy: Record<string, string> = {
   publishingJob: 'POLISH_PUBLISHING_JOB',
   filterStatusAll: 'POLISH_JOB_FILTER_ALL',
   filterStatusActive: 'POLISH_JOB_FILTER_ACTIVE',
+  filterStatusExpired: 'POLISH_JOB_FILTER_EXPIRED',
   filterStatusClosed: 'POLISH_JOB_FILTER_CLOSED',
   markUnderReview: 'POLISH_MARK_UNDER_REVIEW',
   markSelected: 'POLISH_MARK_SELECTED',

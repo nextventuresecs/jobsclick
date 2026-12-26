@@ -8,6 +8,13 @@ import type { CompanyItem } from '../../../data/sampleCompanies';
 import { useWalletBalance } from '../../wallet/useWalletBalance';
 import { RechargeModal } from '../../wallet/RechargeModal';
 import {
+  ENTERPRISE_SIZE_ADMIN_KEYS,
+  OWNERSHIP_TYPE_ADMIN_KEYS,
+  formatFallbackEnumLabel,
+  getEnterpriseSizeKey,
+  getOwnershipTypeKey,
+} from '../../../lib/job-enum-labels';
+import {
   Building2,
   CheckCircle2,
   Award,
@@ -36,6 +43,7 @@ export function EmployerHeader({
   onOpenQrPoster,
 }: EmployerHeaderProps) {
   const t = useTranslations('EmployerWorkspace');
+  const tAdmin = useTranslations('AdminWorkspace');
   const tPolish = useTranslations('employerPolish');
   const tWallet = useTranslations('wallet');
   const { balance, isLoading: isBalanceLoading } = useWalletBalance();
@@ -46,9 +54,16 @@ export function EmployerHeader({
   const locationText = locationParts.join(', ');
   const publicSlug = company.slug?.trim() || '';
 
-  const sizeLabel = company.enterpriseSize
-    ? `${company.enterpriseSize} ${t('enterprise')}`
-    : '';
+  const sizeKey = getEnterpriseSizeKey(company.enterpriseSize);
+  const sizeText = sizeKey ? tAdmin(ENTERPRISE_SIZE_ADMIN_KEYS[sizeKey]) : company.enterpriseSize;
+  const sizeLabel = sizeText ? `${sizeText} ${t('enterprise')}` : '';
+
+  const ownershipKey = getOwnershipTypeKey(company.ownershipType);
+  const ownershipText = ownershipKey
+    ? tAdmin(OWNERSHIP_TYPE_ADMIN_KEYS[ownershipKey])
+    : company.ownershipType
+      ? formatFallbackEnumLabel(company.ownershipType)
+      : '';
 
   const metadataItems: Array<{ key: string; content: React.ReactNode }> = [];
   if (company.udyamNumber?.trim()) {
@@ -60,8 +75,8 @@ export function EmployerHeader({
   if (sizeLabel) {
     metadataItems.push({ key: 'size', content: <span>{sizeLabel}</span> });
   }
-  if (company.ownershipType) {
-    metadataItems.push({ key: 'ownership', content: <span>{company.ownershipType}</span> });
+  if (ownershipText) {
+    metadataItems.push({ key: 'ownership', content: <span>{ownershipText}</span> });
   }
   if (locationText) {
     metadataItems.push({
@@ -139,10 +154,10 @@ export function EmployerHeader({
               {metadataItems.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-muted">
                   {metadataItems.map((item, idx) => (
-                    <React.Fragment key={item.key}>
+                    <span key={item.key} className="inline-flex items-center gap-x-2">
                       {idx > 0 && <span aria-hidden="true" className="text-gray-light">•</span>}
                       {item.content}
-                    </React.Fragment>
+                    </span>
                   ))}
                 </div>
               )}
@@ -159,7 +174,7 @@ export function EmployerHeader({
                 <button
                   type="button"
                   onClick={() => setIsRechargeOpen(true)}
-                  className="inline-flex min-h-8 items-center rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 cursor-pointer"
+                  className="inline-flex min-h-12 items-center rounded-lg bg-sky-600 px-3 py-1 text-[11px] font-bold text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 cursor-pointer"
                 >
                   {tWallet('rechargeButton')}
                 </button>

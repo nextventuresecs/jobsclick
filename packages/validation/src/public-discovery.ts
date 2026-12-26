@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { institutionCmsSchema, departmentSchema } from './institution-cms';
-import { publicSlugSchema } from './public-slug';
+import { publicDirectorySlugSchema } from './public-slug';
 
 export const publicDirectoryQuerySchema = z.object({
   query: z.string().trim().max(100).optional(),
@@ -13,7 +13,7 @@ export const publicDirectoryQuerySchema = z.object({
 export type PublicDirectoryQuery = z.infer<typeof publicDirectoryQuerySchema>;
 
 export const publicBusinessDirectoryItemSchema = z.object({
-  slug: publicSlugSchema,
+  slug: publicDirectorySlugSchema,
   companyName: z.string(),
   ownershipType: z.string().nullish(),
   companySize: z.string().nullish(),
@@ -33,7 +33,7 @@ export const publicBusinessDirectoryItemSchema = z.object({
 export type PublicBusinessDirectoryItem = z.infer<typeof publicBusinessDirectoryItemSchema>;
 
 export const publicInstitutionDirectoryItemSchema = z.object({
-  slug: publicSlugSchema,
+  slug: publicDirectorySlugSchema,
   institutionName: z.string(),
   institutionType: z.string(),
   affiliation: z.string().nullish(),

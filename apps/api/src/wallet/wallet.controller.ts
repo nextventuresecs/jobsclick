@@ -5,13 +5,14 @@ import {
   Put,
   Body,
   Param,
-  Header,
+  Res,
   UsePipes,
   UseGuards,
   Inject,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { Throttle } from '@nestjs/throttler';
 import { WalletService } from './wallet.service.js';
@@ -162,12 +163,15 @@ export class WalletController {
   // Render downloadable HTML GST Tax Invoice
   @Get('invoice/:paymentId/html')
   @RequireFeatureFlag('ENABLE_P2_PAYMENTS')
-  @Header('Content-Type', 'text/html')
   async getInvoiceHtml(
     @CurrentUser() user: AuthUser,
     @Param('paymentId') paymentId: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    return this.paymentService.getInvoiceHtml(paymentId, user.id, user.role === 'admin');
+    const html = await this.paymentService.getInvoiceHtml(paymentId, user.id, user.role === 'admin');
+    reply.header('Content-Type', 'text/html; charset=utf-8');
+    reply.header('Cache-Control', 'no-store');
+    return html;
   }
 
   // Admin or platform grants credits

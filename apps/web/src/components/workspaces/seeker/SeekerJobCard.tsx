@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import type { JobItem } from '../../../data/sampleJobs';
 import {
+  formatFallbackEnumLabel,
+  getEmploymentTypeKey,
+  getExperienceLevelKey,
+} from '../../../lib/job-enum-labels';
+import {
   Banknote,
   Bookmark,
   Briefcase,
@@ -68,6 +73,8 @@ export function SeekerJobCard({
   onToggleSave,
 }: SeekerJobCardProps) {
   const t = useTranslations('SeekerWorkspace');
+  const jobsT = useTranslations('JobsPage');
+  const jobDetailT = useTranslations('JobDetail');
   const locale = useLocale();
   const number = new Intl.NumberFormat(`${locale}-IN`);
 
@@ -85,14 +92,24 @@ export function SeekerJobCard({
         })
       : t('monthlyPayUnlisted');
 
+  const expKey = getExperienceLevelKey(job.experienceLevel);
   const experienceText =
-    !job.experienceLevel || job.experienceLevel === 'Fresher'
+    !job.experienceLevel || expKey === 'fresher'
       ? t('experienceFresher')
-      : job.experienceLevel;
+      : expKey
+        ? jobDetailT(expKey)
+        : formatFallbackEnumLabel(job.experienceLevel);
+
+  const empKey = getEmploymentTypeKey(job.employmentType);
+  const employmentText = empKey
+    ? jobsT(empKey)
+    : job.employmentType
+      ? formatFallbackEnumLabel(job.employmentType)
+      : '';
 
   const postedText = formatRelativePosted(job.postedDate, t, locale);
   const primaryTags = [
-    job.employmentType,
+    employmentText,
     ...job.skills.slice(0, 2),
   ].filter(Boolean);
 
