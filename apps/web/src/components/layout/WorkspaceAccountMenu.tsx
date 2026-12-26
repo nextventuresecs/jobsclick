@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ChevronDown, LogOut, Settings, ShieldCheck, UserRound } from 'lucide-react';
 
-const row = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-colors hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal cursor-pointer';
+const row = 'flex min-h-12 min-w-12 w-full items-center gap-2 rounded-lg px-3 text-left text-base font-medium transition-colors hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal cursor-pointer';
 const activeRow = ' bg-orange-50 text-[#C2410C] font-semibold hover:bg-orange-50';
 
 export function WorkspaceAccountMenu({ avatar, roleLabel, onProfile, profileHref, profileLabel, profileCurrent = false, settingsHref, settingsCurrent, busy, onSignOut, onSignOutAll }: {
@@ -25,6 +25,18 @@ export function WorkspaceAccountMenu({ avatar, roleLabel, onProfile, profileHref
   const disclosure = useRef<HTMLDetailsElement>(null);
   const trigger = useRef<HTMLElement>(null);
 
+  useEffect(() => {
+    function dismissOutsidePointer(event: PointerEvent) {
+      const menu = disclosure.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    }
+
+    document.addEventListener('pointerdown', dismissOutsidePointer, true);
+    return () => document.removeEventListener('pointerdown', dismissOutsidePointer, true);
+  }, []);
+
   const close = () => {
     if (disclosure.current) disclosure.current.open = false;
   };
@@ -33,7 +45,11 @@ export function WorkspaceAccountMenu({ avatar, roleLabel, onProfile, profileHref
     <details
       ref={disclosure}
       className="relative"
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
+      onBlur={(event) => {
+        // Safari may leave focus unset when an action inside the menu is clicked.
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next)) close();
+      }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !event.currentTarget.open) return;
         event.stopPropagation();
@@ -44,7 +60,7 @@ export function WorkspaceAccountMenu({ avatar, roleLabel, onProfile, profileHref
       <summary
         ref={trigger}
         aria-label={t('accountMenu')}
-        className={avatar ? "grid size-11 cursor-pointer list-none place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal" : "flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center gap-2 rounded-lg border border-surface-border px-2 text-sm font-semibold text-charcoal-dark hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal sm:px-3"}
+        className={avatar ? "grid size-12 cursor-pointer list-none place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal" : "flex min-h-12 min-w-12 cursor-pointer list-none items-center justify-center gap-2 rounded-lg border border-surface-border px-2 text-base font-semibold text-charcoal-dark hover:bg-gray-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal sm:px-3"}
       >
         {avatar ?? <>
         <UserRound aria-hidden="true" className="size-4" />
