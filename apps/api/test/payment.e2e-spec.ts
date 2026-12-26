@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { AppModule } from '../src/app.module.js';
 import { WalletService } from '../src/wallet/wallet.service.js';
 import { PaymentService } from '../src/wallet/payment.service.js';
+import { RAZORPAY_GATEWAY, type FakeRazorpayGateway } from '../src/wallet/razorpay.gateway.js';
 import { PaymentRepository } from '../src/database/repositories/payment.repository.js';
 import { CreditLedgerRepository } from '../src/database/repositories/credit-ledger.repository.js';
 import { AuditLogRepository } from '../src/database/repositories/audit-log.repository.js';
@@ -15,6 +16,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
   let app: NestFastifyApplication;
   let walletService: WalletService;
   let paymentService: PaymentService;
+  let fakeGateway: FakeRazorpayGateway;
   let paymentRepo: PaymentRepository;
   let ledgerRepo: CreditLedgerRepository;
 
@@ -37,6 +39,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
 
     walletService = app.get(WalletService);
     paymentService = app.get(PaymentService);
+    fakeGateway = app.get(RAZORPAY_GATEWAY) as FakeRazorpayGateway;
     paymentRepo = app.get(PaymentRepository);
     ledgerRepo = app.get(CreditLedgerRepository);
 
@@ -157,6 +160,14 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     });
 
     const paymentId = `pay_${Date.now()}_razorpay_success`;
+    fakeGateway.seedPayment({
+      id: paymentId,
+      orderId: order.orderId,
+      status: 'captured',
+      amountPaise: 59000,
+      currency: 'INR',
+      method: 'upi',
+    });
     const webhookPayloadObj = {
       event: 'payment.captured',
       payload: {
@@ -249,6 +260,14 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     });
 
     const paymentId = `pay_${Date.now()}_idempotency_test`;
+    fakeGateway.seedPayment({
+      id: paymentId,
+      orderId: order.orderId,
+      status: 'captured',
+      amountPaise: 59000,
+      currency: 'INR',
+      method: 'upi',
+    });
     const payload = JSON.stringify({
       event: 'payment.captured',
       payload: {
@@ -360,6 +379,14 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     });
 
     const paymentId = `pay_concurrent_${Date.now()}`;
+    fakeGateway.seedPayment({
+      id: paymentId,
+      orderId: order.orderId,
+      status: 'captured',
+      amountPaise: 59000,
+      currency: 'INR',
+      method: 'upi',
+    });
     const payload = JSON.stringify({
       event: 'payment.captured',
       payload: {
