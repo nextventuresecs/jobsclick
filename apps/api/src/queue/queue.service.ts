@@ -270,7 +270,6 @@ export class QueueService implements OnModuleDestroy {
     entityType?: 'student' | 'employer';
     csvContent?: string;
     storagePath?: string;
-    shouldSimulateFailure?: boolean;
     institutionId?: string | null;
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
     jobId?: string;
@@ -294,7 +293,6 @@ export class QueueService implements OnModuleDestroy {
     batchId: string;
     waveSize: number;
     costPerSmsInr?: number;
-    shouldSimulateFailure?: boolean;
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
     jobId?: string;
   }) {
@@ -318,7 +316,6 @@ export class QueueService implements OnModuleDestroy {
     city: string;
     skills: string[];
     updatedAt?: number;
-    shouldSimulateFailure?: boolean;
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
   }) {
     const jobData = this.enrichJobData(data);
@@ -360,7 +357,6 @@ export class QueueService implements OnModuleDestroy {
     }>;
     templateId: string;
     variables: Record<string, string>;
-    shouldSimulateFailure?: boolean;
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
   }) {
     const jobData = this.enrichJobData(data);

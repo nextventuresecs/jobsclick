@@ -4,6 +4,7 @@ import type { Database } from '@indian-job-portal/database';
 import { QueueEvents, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { importProcessor } from '../src/processors/import.processor.js';
 import { startWorkerCluster, type WorkerInstanceRegistry } from '../src/main.js';
 import { WorkerSmsService } from '../src/sms/sms.service.js';
 
@@ -90,11 +91,13 @@ describe.skipIf(process.env['RUN_LIVE_REDIS'] !== 'true')('Worker Cluster & Bull
       if (job?.id === jobId) failedAttempts.push(job.attemptsMade);
     });
 
+    const processImport = vi
+      .spyOn(importProcessor as unknown as { processImport: () => Promise<unknown> }, 'processImport')
+      .mockRejectedValueOnce(new Error('transient import dependency failure'))
+      .mockRejectedValueOnce(new Error('transient import dependency failure'));
+
     await withImportBatch(['Ravi'], async (fixture) => {
-      const job = await reg.importQueue.add('fail-test-recover', {
-        ...fixture,
-        shouldSimulateFailure: true,
-      }, {
+      const job = await reg.importQueue.add('fail-test-recover', fixture, {
         jobId,
         attempts: 3,
         backoff: { type: 'fixed', delay: 100 },
@@ -104,6 +107,7 @@ describe.skipIf(process.env['RUN_LIVE_REDIS'] !== 'true')('Worker Cluster & Bull
       const completed = await reg.importQueue.getJob(jobId);
       expect(completed?.attemptsMade).toBe(3);
       expect(failedAttempts).toEqual([1, 2]);
+      expect(processImport).toHaveBeenCalledTimes(3);
     });
   });
 
