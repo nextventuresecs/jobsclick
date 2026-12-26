@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -85,6 +86,67 @@ function extractHindiOrNull(localName) {
   return /[\u0900-\u097F]/.test(trimmed) ? trimmed : null;
 }
 
+export function sha256File(filePath) {
+  const hash = createHash('sha256');
+  hash.update(readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+export function verifyManifestChecksums({ manifestPath, statesCsvPath, districtsCsvPath, postCsvPath }) {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const fileMap = [
+    ['states', statesCsvPath],
+    ['districts', districtsCsvPath],
+    ['pincodes', postCsvPath],
+  ];
+  const verifiedSources = {};
+  for (const [key, filePath] of fileMap) {
+    const expected = manifest.files?.[key]?.sha256;
+    assert.ok(typeof expected === 'string' && /^[a-f0-9]{64}$/.test(expected), `Manifest missing valid sha256 for ${key}`);
+    const actual = sha256File(filePath);
+    assert.equal(actual, expected, `SHA-256 mismatch for ${key} (${filePath}): expected ${expected}, got ${actual}`);
+    verifiedSources[key] = {
+      filename: manifest.files[key].filename,
+      sourceUrl: manifest.files[key].sourceUrl,
+      publisher: manifest.files[key].publisher,
+      sha256: actual,
+    };
+  }
+  return {
+    manifestVersion: String(manifest.manifestVersion ?? '1.0.0'),
+    snapshotDate: String(manifest.snapshotDate ?? ''),
+    expectedCounts: manifest.expectedCounts ?? null,
+    sources: verifiedSources,
+  };
+}
+
+export function loadVerifiedHindiLabels(labelsHiCsvPath) {
+  const byState = new Map();
+  const byDistrict = new Map();
+  const byManual = new Map();
+  if (!labelsHiCsvPath || !existsSync(labelsHiCsvPath)) {
+    return { byState, byDistrict, byManual, appliedCount: 0 };
+  }
+  const rows = readCsvFile(labelsHiCsvPath, ['kind', 'lgd_code', 'state_code', 'name_en', 'name_hi', 'review_status']);
+  for (const row of rows) {
+    if (String(row.review_status ?? '').trim().toLowerCase() !== 'verified') continue;
+    const hindi = extractHindiOrNull(row.name_hi);
+    assert.ok(hindi, `Verified labels-hi row for ${row.kind} "${row.name_en}" must contain Devanagari text`);
+    const kind = String(row.kind ?? '').trim().toLowerCase();
+    if (kind === 'state') {
+      assert.match(row.lgd_code, /^[1-9]\d*$/, `Invalid state lgd_code in labels-hi.csv: ${row.lgd_code}`);
+      byState.set(Number(row.lgd_code), hindi);
+    } else if (kind === 'district') {
+      assert.match(row.lgd_code, /^[1-9]\d*$/, `Invalid district lgd_code in labels-hi.csv: ${row.lgd_code}`);
+      byDistrict.set(Number(row.lgd_code), hindi);
+    } else if (kind === 'manual-gazette') {
+      assert.match(row.state_code, /^[1-9]\d*$/, `Invalid manual state_code in labels-hi.csv: ${row.state_code}`);
+      byManual.set(`${Number(row.state_code)}:${normalized(row.name_en)}`, hindi);
+    }
+  }
+  return { byState, byDistrict, byManual, appliedCount: 0 };
+}
+
 function readCsvFile(filePath, requiredColumns) {
   const bytes = readFileSync(filePath);
   const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF+/, '');
@@ -109,10 +171,13 @@ export function buildLocationSeedData({
   districtsCsvPath,
   postCsvPath,
   reviewCsvPath,
+  labelsHiCsvPath,
   expectedStatesCount = 36,
   expectedLgdDistrictsCount = 785,
   expectedDistinctPinsCount = 19586,
 }) {
+  const hindiLabels = loadVerifiedHindiLabels(labelsHiCsvPath);
+  let hindiLabelsCount = 0;
   const stateRows = readCsvFile(statesCsvPath, [
     'state_code',
     'state_name_english',
@@ -146,10 +211,12 @@ export function buildLocationSeedData({
     assert.ok(!stateByCode.has(lgdCode), `Duplicate state_code ${lgdCode}`);
     const nameEn = row.state_name_english.trim();
     assert.ok(nameEn.length > 0, `Empty state_name_english for ${lgdCode}`);
+    const nameHi = hindiLabels.byState.get(lgdCode) ?? extractHindiOrNull(row.state_name_local);
+    if (nameHi) hindiLabelsCount += 1;
     const record = {
       lgd_code: lgdCode,
       name_en: nameEn,
-      name_hi: extractHindiOrNull(row.state_name_local),
+      name_hi: nameHi,
       is_ut: normalized(row.state_or_ut) === 'U',
     };
     states.push(record);
@@ -171,11 +238,13 @@ export function buildLocationSeedData({
     const nameEn = row.district_name_english.trim();
     assert.ok(nameEn.length > 0, `Empty district_name_english for ${lgdCode}`);
 
+    const nameHi = hindiLabels.byDistrict.get(lgdCode) ?? extractHindiOrNull(row.district_name_local);
+    if (nameHi) hindiLabelsCount += 1;
     const record = {
       lgd_code: lgdCode,
       state_code: stateCode,
       name_en: nameEn,
-      name_hi: extractHindiOrNull(row.district_name_local),
+      name_hi: nameHi,
       is_active: true,
       source: 'lgd',
       effective_from: null,
@@ -191,9 +260,12 @@ export function buildLocationSeedData({
     `Expected ${expectedLgdDistrictsCount} LGD districts, got ${lgdDistricts.length}`,
   );
 
-  for (const manual of MANUAL_GAZETTE_DISTRICTS) {
+  const manualDistricts = MANUAL_GAZETTE_DISTRICTS.map((manual) => {
     assert.ok(stateByCode.has(manual.state_code), `Manual district ${manual.name_en} references unknown state ${manual.state_code}`);
-  }
+    const overrideHi = hindiLabels.byManual.get(`${manual.state_code}:${normalized(manual.name_en)}`) ?? manual.name_hi;
+    if (overrideHi) hindiLabelsCount += 1;
+    return overrideHi !== manual.name_hi ? { ...manual, name_hi: overrideHi } : manual;
+  });
 
   const reviewByPair = new Map();
   for (const row of reviewRows) {
@@ -288,20 +360,21 @@ export function buildLocationSeedData({
   return {
     states,
     lgdDistricts,
-    manualDistricts: MANUAL_GAZETTE_DISTRICTS,
+    manualDistricts,
     pincodes,
     counts: {
       states: states.length,
       lgdDistricts: lgdDistricts.length,
-      manualDistricts: MANUAL_GAZETTE_DISTRICTS.length,
+      manualDistricts: manualDistricts.length,
       pincodes: pincodes.length,
       ambiguousPincodes: pincodes.filter((p) => p.ambiguous).length,
       unambiguousPincodes: pincodes.filter((p) => !p.ambiguous).length,
+      hindiLabels: hindiLabelsCount,
     },
   };
 }
 
-async function seedDatabase(seedData) {
+async function seedDatabase(seedData, provenance = null) {
   const supabaseUrl = process.env['SUPABASE_URL'];
   const serviceRoleKey = process.env['SUPABASE_SERVICE_ROLE_KEY'];
   assert.ok(supabaseUrl && serviceRoleKey, 'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required to seed');
@@ -309,6 +382,32 @@ async function seedDatabase(seedData) {
   const db = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  let runId = null;
+  if (provenance) {
+    const { data: runRow, error: runErr } = await db
+      .from('geo_import_runs')
+      .insert({
+        snapshot_date: provenance.snapshotDate || new Date().toISOString().slice(0, 10),
+        manifest_version: provenance.manifestVersion,
+        sources: provenance.sources,
+        states_count: seedData.counts.states,
+        districts_count: seedData.counts.lgdDistricts + seedData.counts.manualDistricts,
+        manual_districts_count: seedData.counts.manualDistricts,
+        pincodes_count: seedData.counts.pincodes,
+        ambiguous_pincodes_count: seedData.counts.ambiguousPincodes,
+        hindi_labels_count: seedData.counts.hindiLabels ?? 0,
+        status: 'running',
+        triggered_by: process.env['CI'] ? 'ci' : 'cli',
+      })
+      .select('id')
+      .single();
+    if (!runErr && runRow?.id) {
+      runId = runRow.id;
+    }
+  }
+
+  try {
 
   // 1. Upsert states
   const { error: statesErr } = await db
@@ -398,6 +497,29 @@ async function seedDatabase(seedData) {
     const { error } = await db.from('pincodes').upsert(batch, { onConflict: 'pincode' });
     if (error) throw new Error(`Failed upserting pincodes batch ${i}: ${error.message}`);
   }
+
+  if (runId) {
+    await db
+      .from('geo_import_runs')
+      .update({
+        status: 'succeeded',
+        finished_at: new Date().toISOString(),
+      })
+      .eq('id', runId);
+  }
+  } catch (err) {
+    if (runId) {
+      await db
+        .from('geo_import_runs')
+        .update({
+          status: 'failed',
+          error_summary: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+          finished_at: new Date().toISOString(),
+        })
+        .eq('id', runId);
+    }
+    throw err;
+  }
 }
 
 async function main() {
@@ -405,23 +527,52 @@ async function main() {
     options: {
       'geo-dir': { type: 'string', default: '.scratch/jobsclick-geo' },
       review: { type: 'string', default: 'data/geo/district-label-review.csv' },
+      manifest: { type: 'string', default: 'data/geo/manifest.json' },
+      'labels-hi': { type: 'string', default: 'data/geo/labels-hi.csv' },
+      'skip-hash-check': { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
     },
   });
 
   const geoDir = resolve(process.cwd(), values['geo-dir']);
+  const statesCsvPath = resolve(geoDir, 'states-publisher-api.csv');
+  const districtsCsvPath = resolve(geoDir, 'district-publisher-api.csv');
+  const postCsvPath = resolve(geoDir, 'post-publisher-api-full.csv');
+
+  let provenance = null;
+  if (!values['skip-hash-check']) {
+    provenance = verifyManifestChecksums({
+      manifestPath: resolve(process.cwd(), values.manifest),
+      statesCsvPath,
+      districtsCsvPath,
+      postCsvPath,
+    });
+  }
+
   const seedData = buildLocationSeedData({
-    statesCsvPath: resolve(geoDir, 'states-publisher-api.csv'),
-    districtsCsvPath: resolve(geoDir, 'district-publisher-api.csv'),
-    postCsvPath: resolve(geoDir, 'post-publisher-api-full.csv'),
+    statesCsvPath,
+    districtsCsvPath,
+    postCsvPath,
     reviewCsvPath: resolve(process.cwd(), values.review),
+    labelsHiCsvPath: resolve(process.cwd(), values['labels-hi']),
   });
 
   if (!values['dry-run']) {
-    await seedDatabase(seedData);
+    await seedDatabase(seedData, provenance);
   }
 
-  console.log(JSON.stringify({ dryRun: values['dry-run'], ...seedData.counts }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        dryRun: values['dry-run'],
+        hashVerified: !values['skip-hash-check'],
+        manifestVersion: provenance?.manifestVersion ?? null,
+        ...seedData.counts,
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 const isEntrypoint =

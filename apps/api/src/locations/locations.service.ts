@@ -1,10 +1,27 @@
-import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import type { DistrictRow, StateRow } from '@indian-job-portal/database';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import type {
+  DistrictRow,
+  GeoImportRunRow,
+  LocationSubmissionRow,
+  StateRow,
+} from '@indian-job-portal/database';
 import type {
   LocationDistrict,
   LocationPincodeResponse,
   LocationState,
+  LocationSubmissionStatus,
+  ReviewLocationSubmissionInput,
+  SubmitCustomLocationInput,
 } from '@indian-job-portal/validation';
+import { AuditLogRepository } from '../database/repositories/audit-log.repository.js';
 import { LocationRepository } from '../database/repositories/location.repository.js';
 import { CacheService } from '../cache/cache.service.js';
 import { CacheInvalidationService } from '../cache/cache-invalidation.service.js';
@@ -41,6 +58,7 @@ export class LocationsService {
 
   constructor(
     @Inject(LocationRepository) private readonly locationRepository: LocationRepository,
+    @Optional() @Inject(AuditLogRepository) private readonly auditLogRepo?: AuditLogRepository,
     @Optional() @Inject(CacheService) private readonly cacheService?: CacheService,
     @Optional() @Inject(CacheInvalidationService) private readonly invalidation?: CacheInvalidationService,
   ) {}
@@ -173,5 +191,140 @@ export class LocationsService {
       keys.push(buildCacheKey({ domain: 'loc', version: ns, id: `pin:${target.pincode}` }));
     }
     await (this.invalidation ? this.invalidation.invalidateKeys(keys) : this.cacheService.del(...keys));
+  }
+
+  async submitCustomLocation(
+    input: SubmitCustomLocationInput,
+    actorId: string,
+  ): Promise<
+    | { status: 'matched_canonical'; stateCode: number | null; districtId: string | null }
+    | { status: 'submitted'; submissionId: string; deduplicated: boolean }
+  > {
+    if (input.stateCode != null) {
+      const state = await this.locationRepository.findStateByCode(input.stateCode);
+      if (!state) {
+        throw new BadRequestException('INVALID_STATE_CODE');
+      }
+    }
+
+    // Intercept exact matches against canonical states/districts (no duplicate pending rows)
+    const canonicalMatch = await this.locationRepository.findCanonicalMatch(
+      input.stateCode,
+      input.customStateName,
+      input.customDistrictName,
+    );
+    if (canonicalMatch) {
+      return {
+        status: 'matched_canonical',
+        stateCode: canonicalMatch.stateCode,
+        districtId: canonicalMatch.districtId,
+      };
+    }
+
+    // Per-user daily cap to prevent table-bloat flooding (Hard Invariant / S4)
+    const oneDayAgoIso = new Date(Date.now() - 86_400_000).toISOString();
+    const recentCount = await this.locationRepository.countRecentSubmissionsByUser(actorId, oneDayAgoIso);
+    if (recentCount >= 10) {
+      throw new HttpException('LOCATION_SUBMISSION_DAILY_LIMIT', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const { row, deduplicated } = await this.locationRepository.recordCustomSubmission(input, actorId);
+    return {
+      status: 'submitted',
+      submissionId: row.id,
+      deduplicated,
+    };
+  }
+
+  async listSubmissions(
+    status: LocationSubmissionStatus,
+    limit: number,
+    offset: number,
+  ): Promise<{ submissions: LocationSubmissionRow[] }> {
+    const submissions = await this.locationRepository.listSubmissions(status, limit, offset);
+    return { submissions };
+  }
+
+  async reviewSubmission(
+    id: string,
+    input: ReviewLocationSubmissionInput,
+    adminUserId: string,
+  ): Promise<{ submission: LocationSubmissionRow }> {
+    const existing = await this.locationRepository.findSubmissionById(id);
+    if (!existing) {
+      throw new NotFoundException('LOCATION_SUBMISSION_NOT_FOUND');
+    }
+
+    let resolvedDistrictId: string | null = null;
+    let nextStatus: LocationSubmissionStatus = 'rejected';
+
+    if (input.action === 'approve') {
+      if (existing.state_code == null || !existing.custom_district_name) {
+        throw new BadRequestException('LOCATION_APPROVAL_REQUIRES_CANONICAL_STATE');
+      }
+      const createdDistrict = await this.locationRepository.createManualDistrict({
+        stateCode: existing.state_code,
+        nameEn: existing.custom_district_name,
+        notes: input.reviewNote ?? `Promoted from location submission ${existing.id}`,
+      });
+      resolvedDistrictId = createdDistrict.id;
+      nextStatus = 'approved';
+      await this.invalidateReferenceCache({ stateCode: existing.state_code });
+    } else if (input.action === 'merge') {
+      if (!input.resolvedDistrictId) {
+        throw new BadRequestException('RESOLVED_DISTRICT_ID_REQUIRED');
+      }
+      const targetDistrict = await this.locationRepository.findDistrictById(input.resolvedDistrictId);
+      if (!targetDistrict || !targetDistrict.is_active) {
+        throw new BadRequestException('INVALID_DISTRICT_ID');
+      }
+      resolvedDistrictId = targetDistrict.id;
+      nextStatus = 'merged';
+    }
+
+    const updated = await this.locationRepository.updateSubmissionReview(id, {
+      status: nextStatus,
+      resolvedDistrictId,
+      reviewedBy: adminUserId,
+      reviewNote: input.reviewNote ?? null,
+    });
+
+    await this.auditLogRepo?.append({
+      id: crypto.randomUUID(),
+      actor_id: adminUserId,
+      action: `location_submission_${nextStatus}`,
+      meta: {
+        submissionId: existing.id,
+        normalizedKey: existing.normalized_key,
+        resolvedDistrictId,
+        reviewNote: input.reviewNote ?? null,
+      },
+      created_at: new Date().toISOString(),
+    });
+
+    return { submission: updated };
+  }
+
+  async getHealth(): Promise<{
+    statesCount: number;
+    activeDistrictsCount: number;
+    pincodesCount: number;
+    ambiguousPincodesCount: number;
+    latestImportRun: GeoImportRunRow | null;
+    healthy: boolean;
+  }> {
+    const [counts, latestImportRun] = await Promise.all([
+      this.locationRepository.getReferenceCounts(),
+      this.locationRepository.getLatestImportRun(),
+    ]);
+    const healthy =
+      counts.statesCount >= 36 &&
+      counts.activeDistrictsCount >= 785 &&
+      counts.pincodesCount >= 19000;
+    return {
+      ...counts,
+      latestImportRun,
+      healthy,
+    };
   }
 }

@@ -1,0 +1,31 @@
+{
+  "manifestVersion": "1.0.0",
+  "snapshotDate": "2026-11-26",
+  "license": "GODL-India",
+  "expectedCounts": {
+    "states": 36,
+    "lgdDistricts": 785,
+    "manualDistricts": 7,
+    "distinctPincodes": 19586
+  },
+  "files": {
+    "states": {
+      "filename": "states-publisher-api.csv",
+      "sha256": "a897f9bb1a7b7018ef8ced59e878168b061b5e6d40389bf2df9e3d63068a31b2",
+      "sourceUrl": "https://data.gov.in/resource/local-government-directory-lgd-states",
+      "publisher": "Ministry of Panchayati Raj (LGD)"
+    },
+    "districts": {
+      "filename": "district-publisher-api.csv",
+      "sha256": "b8901c98350a4057d3371ce14228181e4bb12cc447f847490efee599a0e38b59",
+      "sourceUrl": "https://data.gov.in/resource/local-government-directory-lgd-districts",
+      "publisher": "Ministry of Panchayati Raj (LGD)"
+    },
+    "pincodes": {
+      "filename": "post-publisher-api-full.csv",
+      "sha256": "701ee84ba125a914e7ffc979c0308b3a041b8adffa85ec9d5f4e0579ecf062e5",
+      "sourceUrl": "https://data.gov.in/resource/all-india-pincode-directory-till-last-month",
+      "publisher": "Department of Posts (India Post)"
+    }
+  }
+}

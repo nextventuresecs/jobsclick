@@ -27,6 +27,8 @@ export interface DatabasePersistenceState {
   states: Record<string, unknown>;
   districts: Record<string, unknown>;
   pincodes: Record<string, unknown>;
+  geo_import_runs: Record<string, unknown>;
+  location_submissions: Record<string, unknown>;
   privacy_erasure_requests: Record<string, unknown>;
   seeker_portfolio_items: Record<string, unknown>;
   seeker_social_posts: Record<string, unknown>;
@@ -57,6 +59,8 @@ export class PersistentDatabaseStore {
     states: {},
     districts: {},
     pincodes: {},
+    geo_import_runs: {},
+    location_submissions: {},
     privacy_erasure_requests: {},
     seeker_portfolio_items: {},
     seeker_social_posts: {},
@@ -136,6 +140,8 @@ export class PersistentDatabaseStore {
           states: parsed.states || {},
           districts: parsed.districts || {},
           pincodes: parsed.pincodes || {},
+          geo_import_runs: parsed.geo_import_runs || {},
+          location_submissions: parsed.location_submissions || {},
           privacy_erasure_requests: parsed.privacy_erasure_requests || {},
           seeker_portfolio_items: parsed.seeker_portfolio_items || {},
           seeker_social_posts: parsed.seeker_social_posts || {},

@@ -6,6 +6,7 @@ import type {
   LocationDistrict,
   LocationPincodeResponse,
   LocationState,
+  LocationSubmissionEntityType,
 } from '@indian-job-portal/validation';
 
 const NOT_LISTED_VALUE = '__other__';
@@ -27,6 +28,7 @@ export interface StateDistrictPickerProps {
   readonly showPincode?: boolean;
   readonly required?: boolean;
   readonly onChange: (next: StateDistrictSelection) => void;
+  readonly entityType?: LocationSubmissionEntityType;
   readonly initialStates?: readonly LocationState[];
   readonly initialDistricts?: readonly LocationDistrict[];
 }
@@ -88,6 +90,7 @@ export function StateDistrictPicker({
   showPincode = true,
   required = false,
   onChange,
+  entityType,
   initialStates,
   initialDistricts,
 }: StateDistrictPickerProps) {
@@ -109,6 +112,7 @@ export function StateDistrictPicker({
   const [pinStatus, setPinStatus] = useState<'idle' | 'checking' | 'ambiguous' | 'suggested' | 'not-found'>('idle');
   const [pinSummary, setPinSummary] = useState<{ district: string; state: string } | null>(null);
   const [isLoadingDistricts, setIsLoadingDistricts] = useState(false);
+  const [submissionStatus, setSubmissionStatus] = useState<'idle' | 'submitting' | 'submitted' | 'matched' | 'error'>('idle');
 
   const hasUserSelectionRef = useRef(stateCode !== null || districtId !== null);
   const onChangeRef = useRef(onChange);
@@ -337,6 +341,53 @@ export function StateDistrictPicker({
     });
   };
 
+  const handleSubmitCustomLocation = async () => {
+    if (!entityType) return;
+    const trimmedState = stateName.trim();
+    const trimmedDistrict = districtName.trim();
+    if (!trimmedDistrict && (!customStateMode || !trimmedState)) return;
+    setSubmissionStatus('submitting');
+    try {
+      const res = await fetch('/api/bff/locations/submissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          ...(customStateMode ? { customStateName: trimmedState || null } : { stateCode }),
+          ...(trimmedDistrict ? { customDistrictName: trimmedDistrict } : {}),
+          ...(showPincode && /^[1-9]\d{5}$/.test(pincode.trim()) ? { pincode: pincode.trim() } : {}),
+          entityType,
+        }),
+      });
+      if (!res.ok) {
+        setSubmissionStatus('error');
+        return;
+      }
+      const data = (await res.json()) as {
+        status?: 'submitted' | 'matched_canonical';
+        stateCode?: number | null;
+        districtId?: string | null;
+      };
+      if (data.status === 'matched_canonical') {
+        setSubmissionStatus('matched');
+        if (data.districtId) {
+          setCustomDistrictMode(false);
+          setCustomStateMode(false);
+          onChange({
+            stateCode: data.stateCode ?? stateCode,
+            districtId: data.districtId,
+            stateName,
+            districtName: trimmedDistrict,
+            ...(showPincode ? { pincode } : {}),
+          });
+        }
+        return;
+      }
+      setSubmissionStatus('submitted');
+    } catch {
+      setSubmissionStatus('error');
+    }
+  };
+
   return (
     <div className="space-y-3 sm:col-span-3">
       <div className={`grid grid-cols-1 gap-4 ${showPincode ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
@@ -412,24 +463,54 @@ export function StateDistrictPicker({
       </div>
 
       {(customStateMode || customDistrictMode) && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {customStateMode && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {customStateMode && (
+              <div>
+                <label htmlFor={`${baseId}-custom-state`} className="mb-1 block text-base font-semibold text-gray-700">
+                  {t('customStateLabel')} {required && <span className="text-red-500">*</span>}
+                </label>
+                <input
+                  id={`${baseId}-custom-state`}
+                  autoComplete="address-level1"
+                  type="text"
+                  maxLength={80}
+                  value={stateName}
+                  onChange={(e) => {
+                    hasUserSelectionRef.current = true;
+                    setSubmissionStatus('idle');
+                    onChange({
+                      stateCode: null,
+                      districtId: null,
+                      stateName: e.target.value,
+                      districtName,
+                      ...(showPincode ? { pincode } : {}),
+                    });
+                  }}
+                  className={controlClass}
+                  required={required}
+                />
+              </div>
+            )}
+
             <div>
-              <label htmlFor={`${baseId}-custom-state`} className="mb-1 block text-base font-semibold text-gray-700">
-                {t('customStateLabel')} {required && <span className="text-red-500">*</span>}
+              <label htmlFor={`${baseId}-custom-district`} className="mb-1 block text-base font-semibold text-gray-700">
+                {t('customDistrictLabel')} {required && <span className="text-red-500">*</span>}
               </label>
               <input
-                id={`${baseId}-custom-state`}
-                autoComplete="address-level1"
+                id={`${baseId}-custom-district`}
+                autoComplete="address-level3"
                 type="text"
-                value={stateName}
+                maxLength={80}
+                value={districtName}
                 onChange={(e) => {
                   hasUserSelectionRef.current = true;
+                  setSubmissionStatus('idle');
                   onChange({
-                    stateCode: null,
+                    stateCode,
                     districtId: null,
-                    stateName: e.target.value,
-                    districtName,
+                    stateName,
+                    districtName: e.target.value,
                     ...(showPincode ? { pincode } : {}),
                   });
                 }}
@@ -437,30 +518,30 @@ export function StateDistrictPicker({
                 required={required}
               />
             </div>
-          )}
+          </div>
 
-          <div>
-            <label htmlFor={`${baseId}-custom-district`} className="mb-1 block text-base font-semibold text-gray-700">
-              {t('customDistrictLabel')} {required && <span className="text-red-500">*</span>}
-            </label>
-            <input
-              id={`${baseId}-custom-district`}
-              autoComplete="address-level3"
-              type="text"
-              value={districtName}
-              onChange={(e) => {
-                hasUserSelectionRef.current = true;
-                onChange({
-                  stateCode,
-                  districtId: null,
-                  stateName,
-                  districtName: e.target.value,
-                  ...(showPincode ? { pincode } : {}),
-                });
-              }}
-              className={controlClass}
-              required={required}
-            />
+          <div className="flex flex-wrap items-center gap-3 text-sm text-gray-text">
+            <p role="status">{t('customLocationPendingReview')}</p>
+            {entityType &&
+              (districtName.trim().length >= 2 || (customStateMode && stateName.trim().length >= 2)) && (
+                <button
+                  type="button"
+                  disabled={submissionStatus === 'submitting' || submissionStatus === 'submitted'}
+                  onClick={handleSubmitCustomLocation}
+                  className="min-h-12 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-gray-50 disabled:opacity-60"
+                >
+                  {submissionStatus === 'submitting' ? t('submittingForReview') : t('submitForReview')}
+                </button>
+              )}
+            {submissionStatus === 'submitted' && (
+              <span role="status" className="text-emerald-700">{t('submittedForReview')}</span>
+            )}
+            {submissionStatus === 'matched' && (
+              <span role="status" className="text-emerald-700">{t('matchedOfficialLocation')}</span>
+            )}
+            {submissionStatus === 'error' && (
+              <span role="status" className="text-amber-800">{t('submitForReviewError')}</span>
+            )}
           </div>
         </div>
       )}
