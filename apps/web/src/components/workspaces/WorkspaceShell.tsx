@@ -10,6 +10,7 @@ import { JobsClickLogo } from '@indian-job-portal/ui';
 import { Bell, Menu, type LucideIcon } from 'lucide-react';
 import type { ClientRole } from '@indian-job-portal/validation';
 import { LanguageSwitcher } from '../language-switcher';
+import { getAvatarInitial } from '../../lib/display-identity';
 
 const ROLE_LABEL_KEYS: Record<ClientRole, 'jobseeker' | 'employer' | 'institution' | 'msmeDept' | 'admin'> = {
   jobseeker: 'jobseeker',
@@ -58,7 +59,7 @@ export function WorkspaceShell<T extends string>({
   const { signingOutAll, handleSignOutAll } = useWorkspaceSignOut(app);
   const locale = useLocale();
   const homeHref = locale === 'hi' ? '/hi' : '/';
-  const initial = (userName?.trim().charAt(0) || 'U').toUpperCase();
+  const initial = getAvatarInitial(userName, app.currentUserRole);
 
   const focusRing =
     'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';

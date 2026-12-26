@@ -9,6 +9,7 @@ import type { JobItem } from '../../../data/sampleJobs';
 import { mapApiJobToJobItem, type ApiJobPayload } from '../../../lib/job-mapper';
 import { safeJsonLd } from '../../../lib/safe-json-ld';
 import { publicPageMetadata } from '../../../lib/public-page-metadata';
+import { formatAddressLine, formatLocationPair } from '../../../lib/format-location';
 import {
   CategoryBadge,
   getCategoryCardBorderClass,
@@ -33,13 +34,6 @@ function formatOwnershipLabel(value: string): string {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
     .join(' ');
-}
-
-function formatLocationPair(city: string, district: string): string {
-  const parts = [city, district]
-    .map((v) => v.trim())
-    .filter((v) => v.length > 0 && v.toLowerCase() !== 'national');
-  return [...new Set(parts)].join(', ');
 }
 
 interface CompanyPageProps {
@@ -262,7 +256,7 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
               </h2>
               <p className="flex items-start gap-2 text-sm text-gray-text">
                 <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
-                <span>{company.address}, {company.city}, {company.district}, {company.state}</span>
+                <span>{formatAddressLine([company.address, company.city, company.district, company.state]) || 'India'}</span>
               </p>
             </div>
 
@@ -278,7 +272,7 @@ export default async function PublicCompanyPage({ params }: CompanyPageProps) {
                 isMsme={Boolean(company.isMsme)}
                 udyamVerified={Boolean(company.verified && company.isMsme)}
                 udyamOrAffiliation={company.udyamNumber}
-                locationText={`${company.city}, ${company.district}`}
+                locationText={formatLocationPair(company.city, company.district)}
               />
             </div>
           </div>

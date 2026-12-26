@@ -1,14 +1,46 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useAppContext } from '@/context/AppContext';
-import { SeekerWorkspace } from '../../components/workspaces/SeekerWorkspace';
-import { EmployerWorkspace } from '../../components/workspaces/EmployerWorkspace';
-import { InstitutionWorkspace } from '../../components/workspaces/InstitutionWorkspace';
-import { AdminWorkspace } from '../../components/workspaces/AdminWorkspace';
 import { resolveWorkspaceKind } from './workspace-role';
+
+const SeekerWorkspace = dynamic(
+  () =>
+    // @ts-expect-error Next.js resolves extensionless TSX modules under NodeNext
+    import('../../components/workspaces/SeekerWorkspace').then(
+      (m: { readonly SeekerWorkspace: React.ComponentType }) => m.SeekerWorkspace,
+    ),
+  { ssr: false, loading: () => <WorkspaceSkeleton /> },
+);
+const EmployerWorkspace = dynamic(
+  () =>
+    // @ts-expect-error Next.js resolves extensionless TSX modules under NodeNext
+    import('../../components/workspaces/EmployerWorkspace').then(
+      (m: { readonly EmployerWorkspace: React.ComponentType }) => m.EmployerWorkspace,
+    ),
+  { ssr: false, loading: () => <WorkspaceSkeleton /> },
+);
+const InstitutionWorkspace = dynamic(
+  () =>
+    // @ts-expect-error Next.js resolves extensionless TSX modules under NodeNext
+    import('../../components/workspaces/InstitutionWorkspace').then(
+      (m: { readonly InstitutionWorkspace: React.ComponentType }) => m.InstitutionWorkspace,
+    ),
+  { ssr: false, loading: () => <WorkspaceSkeleton /> },
+);
+const AdminWorkspace = dynamic<{ readonly isMsmeDept?: boolean }>(
+  () =>
+    // @ts-expect-error Next.js resolves extensionless TSX modules under NodeNext
+    import('../../components/workspaces/AdminWorkspace').then(
+      (m: {
+        readonly AdminWorkspace: React.ComponentType<{ readonly isMsmeDept?: boolean }>;
+      }) => m.AdminWorkspace,
+    ),
+  { ssr: false, loading: () => <WorkspaceSkeleton /> },
+);
 
 function WorkspaceSkeleton() {
   const t = useTranslations('SeekerWorkspace');

@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAppContext } from '@/context/AppContext';
 import { IndianPhoneSchema, OTP_TURNSTILE_ACTIONS } from '@indian-job-portal/validation';
-import { Turnstile } from '@marsidev/react-turnstile';
+import { TurnstileSlot } from './TurnstileSlot';
 import { useTranslations } from 'next-intl';
 import { buildVerifyPayload, getOtpVerifyError } from '@/lib/otp-verify';
 import { AlertCircle, ArrowLeft, Loader2, ShieldAlert, Smartphone } from 'lucide-react';
@@ -98,19 +98,17 @@ function PhoneLinkForm() {
     }
   };
 
-  const challenge = siteKey ? (
-    <Turnstile
+  const challenge = (
+    <TurnstileSlot
       key={turnstileGeneration}
       id="jc-link-phone-turnstile"
       siteKey={siteKey}
-      onSuccess={setTurnstileToken}
-      onError={() => setTurnstileToken('')}
-      onExpire={resetTurnstile}
-      onTimeout={resetTurnstile}
-      options={{ action: OTP_TURNSTILE_ACTIONS.linkPhone, theme: 'light' }}
+      action={OTP_TURNSTILE_ACTIONS.linkPhone}
+      generation={turnstileGeneration}
+      allowTestPlaceholder={false}
+      onToken={setTurnstileToken}
+      onRetry={resetTurnstile}
     />
-  ) : (
-    <p role="alert" className="text-sm text-red-800">{t('securityVerificationUnavailable')}</p>
   );
 
   const handleOtpDigitChange = (index: number, value: string) => {

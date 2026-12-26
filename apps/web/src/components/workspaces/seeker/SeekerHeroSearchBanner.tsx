@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { MapPin, Search } from 'lucide-react';
 import { HeroSkylineArt } from '../../common/HeroSkylineArt';
+import { extractGreetingName } from '../../../lib/display-identity';
 
 interface SeekerHeroSearchBannerProps {
   readonly fullName?: string;
@@ -22,7 +23,7 @@ export function SeekerHeroSearchBanner({
   const [editedCity, setCity] = useState<string>();
   const city = editedCity ?? defaultCity;
 
-  const firstName = fullName?.trim().split(/\s+/)[0] || '';
+  const greetingName = extractGreetingName(fullName);
   const jobsPath = locale === 'hi' ? '/hi/jobs' : '/jobs';
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -41,7 +42,7 @@ export function SeekerHeroSearchBanner({
 
       <div className="relative z-10 max-w-xl">
         <h1 className="text-xl break-words font-bold tracking-tight text-[#111827] sm:text-2xl lg:text-[26px]">
-          {firstName ? t('heroWelcomeNamed', { name: firstName }) : t('heroWelcomeGuest')}
+          {greetingName ? t('heroWelcomeNamed', { name: greetingName }) : t('heroWelcomeGuest')}
         </h1>
         <p className="mt-1 text-sm text-[#6B4A34] sm:text-[15px]">
           {t('heroSubtitle')}
