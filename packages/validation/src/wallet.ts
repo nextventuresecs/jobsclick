@@ -1,9 +1,12 @@
 import { z } from 'zod';
 
+export const idempotencyKeySchema = z.string().trim().min(1).max(128);
+
 export const grantCreditSchema = z.object({
   userId: z.string().min(1, 'Target user ID is required'),
   amount: z.number().int().positive('Amount must be a positive integer'),
   reason: z.string().min(1, 'Reason for granting credits is required'),
+  idempotencyKey: idempotencyKeySchema.optional(),
 });
 
 export const deductCreditSchema = z.object({
@@ -104,6 +107,7 @@ export const createPaymentOrderSchema = z
       .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, 'Invalid GSTIN format')
       .optional()
       .or(z.literal('')),
+    idempotencyKey: idempotencyKeySchema.optional(),
   })
   .strict();
 

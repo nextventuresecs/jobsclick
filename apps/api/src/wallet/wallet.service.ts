@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, Inject } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, Inject } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { CreditLedgerRow } from '@indian-job-portal/database';
 import { CreditLedgerRepository } from '../database/repositories/credit-ledger.repository.js';
@@ -9,6 +9,7 @@ export interface WalletTransactionInput {
   amount: number;
   reason: string;
   actorId?: string | null;
+  idempotencyKey?: string | null;
 }
 
 export interface DynamicBalanceResult {
@@ -47,6 +48,7 @@ export class WalletService {
   // Negative amounts (debits) are ALWAYS routed through the atomic per-user locked RPC.
   async recordTransaction(input: WalletTransactionInput): Promise<CreditLedgerRow> {
     const actorId = input.actorId ?? input.userId;
+    const idempotencyKey = (input.idempotencyKey ?? '').trim() || undefined;
 
     if (input.amount < 0) {
       const deducted = await this.creditLedgerRepository.atomicDeduct(
@@ -54,6 +56,7 @@ export class WalletService {
         Math.abs(input.amount),
         input.reason,
         actorId,
+        idempotencyKey,
       );
 
       // Hard Invariant #6: Append to persistent audit logs for all credit changes
@@ -77,6 +80,23 @@ export class WalletService {
       return deducted.row;
     }
 
+    if (idempotencyKey) {
+      const existing = await this.creditLedgerRepository.findByUserIdempotencyKey(
+        input.userId,
+        idempotencyKey,
+      );
+      if (existing) {
+        if (existing.amount !== input.amount || existing.reason !== input.reason) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'IDEMPOTENCY_KEY_CONFLICT',
+            message: 'Idempotency key was already used for a different grant payload',
+          });
+        }
+        return existing;
+      }
+    }
+
     const now = new Date().toISOString();
     const id = randomUUID();
 
@@ -86,10 +106,31 @@ export class WalletService {
       amount: input.amount,
       reason: input.reason,
       actor_id: actorId,
+      idempotency_key: idempotencyKey ?? null,
       created_at: now,
     };
 
-    await this.creditLedgerRepository.append(row);
+    try {
+      await this.creditLedgerRepository.append(row);
+    } catch (err) {
+      if (idempotencyKey && err instanceof ConflictException) {
+        const existing = await this.creditLedgerRepository.findByUserIdempotencyKey(
+          input.userId,
+          idempotencyKey,
+        );
+        if (existing) {
+          if (existing.amount !== input.amount || existing.reason !== input.reason) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'IDEMPOTENCY_KEY_CONFLICT',
+              message: 'Idempotency key was already used for a different grant payload',
+            });
+          }
+          return existing;
+        }
+      }
+      throw err;
+    }
 
     // Hard Invariant #6: Append to persistent audit logs for all credit changes
     try {

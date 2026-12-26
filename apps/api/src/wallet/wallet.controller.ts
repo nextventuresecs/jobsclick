@@ -5,6 +5,8 @@ import {
   Put,
   Body,
   Param,
+  Query,
+  Headers,
   Res,
   UsePipes,
   UseGuards,
@@ -20,6 +22,7 @@ import { PaymentService } from './payment.service.js';
 import { PaymentRepository } from '../database/repositories/payment.repository.js';
 import {
   CREDIT_PACKS,
+  idempotencyKeySchema,
   createPaymentOrderSchema,
   verifyPaymentSchema,
   grantCreditSchema,
@@ -40,6 +43,26 @@ import { RolesGuard, Roles } from '../auth/guards/roles.guard.js';
 import { CurrentUser, type AuthUser } from '../auth/decorators/current-user.decorator.js';
 import { RequireFeatureFlag } from '../auth/guards/feature-flag.guard.js';
 import { assertWalletRechargeEnabled, WalletKillSwitchGuard } from '../config/rollout.js';
+
+function parseIdempotencyHeader(header: string | undefined): string | undefined {
+  if (header === undefined) return undefined;
+  if (typeof header !== 'string') {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'INVALID_IDEMPOTENCY_KEY',
+      message: 'Invalid Idempotency-Key header',
+    });
+  }
+  const parsed = idempotencyKeySchema.safeParse(header);
+  if (!parsed.success) {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'INVALID_IDEMPOTENCY_KEY',
+      message: 'Idempotency-Key header must be 1 to 128 characters',
+    });
+  }
+  return parsed.data;
+}
 
 @Controller('wallet')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -80,9 +103,14 @@ export class WalletController {
   async createRechargeOrder(
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(createPaymentOrderSchema)) body: CreatePaymentOrderDto,
+    @Headers('idempotency-key') idempotencyKeyHeader?: string,
   ) {
     assertWalletRechargeEnabled();
-    return this.paymentService.createOrder(user.id, body);
+    return this.paymentService.createOrder(
+      user.id,
+      body,
+      parseIdempotencyHeader(idempotencyKeyHeader),
+    );
   }
 
   // Verify and capture direct client checkout payment (WAL-03)
@@ -146,8 +174,14 @@ export class WalletController {
   // List user's GST invoices for settled payments (WAL-03)
   @Get('invoices')
   @RequireFeatureFlag('ENABLE_P2_PAYMENTS')
-  async getMyInvoices(@CurrentUser() user: AuthUser) {
-    return this.paymentService.getUserInvoices(user.id);
+  async getMyInvoices(
+    @CurrentUser() user: AuthUser,
+    @Query('limit') limitRaw?: string,
+    @Query('offset') offsetRaw?: string,
+  ) {
+    const limit = limitRaw !== undefined ? Number(limitRaw) : undefined;
+    const offset = offsetRaw !== undefined ? Number(offsetRaw) : undefined;
+    return this.paymentService.getUserInvoices(user.id, { limit, offset });
   }
 
   // Download / view structured GST Tax Invoice for successful payment (WAL-03)
@@ -187,12 +221,15 @@ export class WalletController {
   async grantCredits(
     @CurrentUser() user: AuthUser,
     @Body(new ZodValidationPipe(grantCreditSchema)) body: GrantCreditDto,
+    @Headers('idempotency-key') idempotencyKeyHeader?: string,
   ) {
+    const headerKey = parseIdempotencyHeader(idempotencyKeyHeader);
     return this.walletService.recordTransaction({
       userId: body.userId,
       amount: body.amount,
       reason: body.reason,
       actorId: user.id,
+      idempotencyKey: headerKey ?? body.idempotencyKey,
     });
   }
 
