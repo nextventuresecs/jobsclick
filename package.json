@@ -23,7 +23,7 @@
     "typecheck": "pnpm --filter @indian-job-portal/database --filter @indian-job-portal/validation run build && pnpm --recursive run typecheck"
   },
   "devDependencies": {
-    "@sentry/node": "^8.0.0",
+    "@sentry/node": "^10.77.1",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
     "@typescript-eslint/eslint-plugin": "^8.0.0",

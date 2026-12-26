@@ -116,3 +116,101 @@ export class FakeRazorpayGateway implements RazorpayGateway {
     this.refunds.clear();
   }
 }
+
+export class RazorpayHttpGateway implements RazorpayGateway {
+  readonly keyId: string;
+  private readonly authHeader: string;
+  private readonly baseUrl = 'https://api.razorpay.com/v1';
+
+  constructor(keyId: string, keySecret: string) {
+    if (!keyId || !keySecret) {
+      throw new Error('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are required for worker Razorpay gateway');
+    }
+    this.keyId = keyId;
+    this.authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+  }
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Authorization: this.authHeader,
+        'Content-Type': 'application/json',
+        ...(init?.headers || {}),
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Razorpay API ${init?.method || 'GET'} ${path} failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+
+    return (await res.json()) as T;
+  }
+
+  async createOrder(i: {
+    amountPaise: number;
+    receipt: string;
+    notes: Record<string, string>;
+  }): Promise<{ id: string }> {
+    const data = await this.request<{ id: string }>('/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        amount: i.amountPaise,
+        currency: 'INR',
+        receipt: i.receipt,
+        notes: i.notes,
+      }),
+    });
+    return { id: data.id };
+  }
+
+  async fetchPayment(id: string): Promise<{
+    id: string;
+    orderId: string;
+    status: 'created' | 'authorized' | 'captured' | 'refunded' | 'failed';
+    amountPaise: number;
+    currency: string;
+    method: string;
+    amountRefundedPaise: number;
+  }> {
+    const p = await this.request<Record<string, unknown>>(`/payments/${encodeURIComponent(id)}`);
+    return {
+      id: String(p['id']),
+      orderId: String(p['order_id'] ?? ''),
+      status: p['status'] as 'created' | 'authorized' | 'captured' | 'refunded' | 'failed',
+      amountPaise: Number(p['amount']),
+      currency: String(p['currency'] ?? 'INR'),
+      method: String(p['method'] ?? 'unknown'),
+      amountRefundedPaise: Number(p['amount_refunded'] ?? 0),
+    };
+  }
+
+  async listOrderPayments(orderId: string): Promise<Array<{ id: string; status: string }>> {
+    const data = await this.request<{ items?: Array<{ id: string; status: string }> }>(
+      `/orders/${encodeURIComponent(orderId)}/payments`,
+    );
+    return (data.items || []).map((item) => ({
+      id: item.id,
+      status: item.status,
+    }));
+  }
+
+  async fetchRefund(id: string): Promise<{ id: string; paymentId: string; amountPaise: number; status: string }> {
+    const r = await this.request<Record<string, unknown>>(`/refunds/${encodeURIComponent(id)}`);
+    return {
+      id: String(r['id']),
+      paymentId: String(r['payment_id']),
+      amountPaise: Number(r['amount']),
+      status: String(r['status']),
+    };
+  }
+}
+
+export function createWorkerRazorpayGateway(): RazorpayGateway {
+  return new RazorpayHttpGateway(
+    process.env['RAZORPAY_KEY_ID'] || '',
+    process.env['RAZORPAY_KEY_SECRET'] || '',
+  );
+}

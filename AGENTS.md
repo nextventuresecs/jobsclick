@@ -16,7 +16,7 @@ Spec: `docs/PRD.md` (v1.3) + `docs/decisions/001-client-decisions.md` (overrides
   - `packages/database` Supabase SQL migrations, RLS, generated types
   - `packages/validation` shared zod schemas (single source for form + API)
   - `packages/ui` shared components
-- Postgres/Supabase (API-enforced authz + deny-all RLS/grant DB backstop; see `docs/adr/0002-authorization-model-api-enforced-deny-all-rls.md`), Supabase Storage, Supabase phone OTP with custom SMS hook (MSG91), Upstash Redis (`@upstash/ratelimit`, BullMQ), Cloudflare Turnstile, Resend, Sentry.
+- Postgres/Supabase (API-enforced authz + deny-all RLS/grant DB backstop; see `docs/adr/0002-authorization-model-api-enforced-deny-all-rls.md`), Supabase Storage, phone OTP via direct MSG91 HTTP API (no Supabase custom SMS hook currently wired), Redis/Upstash Redis (custom Redis/Lua rate limiter + BullMQ; `@upstash/ratelimit` is not installed), Cloudflare Turnstile, Resend, Sentry.
 - PDF: `@react-pdf/renderer` (no headless browser). Search: Postgres FTS. QR: `qrcode`.
 - Docker yes. Kubernetes no. Deployment platform: Railway. Terraform only if AWS chosen.
 

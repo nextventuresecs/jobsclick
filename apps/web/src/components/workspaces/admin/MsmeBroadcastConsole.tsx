@@ -90,6 +90,8 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
     companySize: 'all',
   });
 
+  const [channel, setChannel] = useState<'email' | 'sms'>('email');
+  const [emailSubject, setEmailSubject] = useState<string>('Important Notice from JobsClick');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(DEFAULT_TEMPLATES[0]?.id || '');
   const [customNotice, setCustomNotice] = useState<string>(
     'Quarterly industrial subsidy filing window is now open until 30th of this month.',
@@ -102,18 +104,28 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
   const [isQuoteLoading, setIsQuoteLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const effectiveTemplateId = channel === 'email' ? 'EMAIL_NOTICE' : selectedTemplateId;
+
   // Fetch real cost preview from server quote API
   useEffect(() => {
+    if (channel === 'sms' && !selectedTemplateId) {
+      setServerQuote(null);
+      setIsQuoteLoading(false);
+      return;
+    }
+
     let isMounted = true;
     setIsQuoteLoading(true);
 
     const reqBody = {
+      channel,
+      subject: channel === 'email' ? emailSubject : undefined,
       filters: {
         district: filters.district === 'All Districts' ? undefined : filters.district,
         sector: filters.sector === 'All Sectors' ? undefined : filters.sector,
         companySize: filters.companySize === 'all' ? undefined : filters.companySize,
       },
-      templateId: selectedTemplateId,
+      templateId: effectiveTemplateId,
       variables: { message: customNotice },
     };
 
@@ -140,18 +152,20 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
     return () => {
       isMounted = false;
     };
-  }, [filters, selectedTemplateId, customNotice]);
+  }, [channel, emailSubject, effectiveTemplateId, filters, selectedTemplateId, customNotice]);
 
   // Selected DLT template
-  const currentTemplate = useMemo(() => {
+  const currentTemplate = useMemo<DltTemplateOption | undefined>(() => {
     return (
-      DEFAULT_TEMPLATES.find((tpl) => tpl.id === selectedTemplateId) ||
-      DEFAULT_TEMPLATES[0]!
+      DEFAULT_TEMPLATES.find((tpl) => tpl.id === selectedTemplateId) ??
+      DEFAULT_TEMPLATES[0]
     );
   }, [selectedTemplateId]);
 
   // Interpolated message preview
   const interpolatedMessage = useMemo(() => {
+    if (channel === 'email') return customNotice;
+    if (!currentTemplate) return '';
     const raw = currentTemplate.templateText;
     const targetDistrict = filters.district === 'All Districts' ? 'All Districts' : filters.district;
     const targetSector = filters.sector === 'All Sectors' ? 'All Sectors' : filters.sector;
@@ -161,12 +175,12 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
       .replace('{#district#}', targetDistrict)
       .replace('{#sector#}', targetSector)
       .replace('{#message#}', customNotice);
-  }, [currentTemplate, filters, customNotice]);
+  }, [channel, currentTemplate, filters, customNotice]);
 
   // Telecom encoding & Server-Backed Segment calculation
   const segmentCalculation = useMemo(() => {
     const text = interpolatedMessage;
-    const isUnicode = /[^\u0000-\u007F]/.test(text) || currentTemplate.language === 'hi';
+    const isUnicode = /[^\u0000-\u007F]/.test(text) || currentTemplate?.language === 'hi';
     const charCount = Array.from(text).length;
 
     if (serverQuote) {
@@ -223,12 +237,14 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
+            channel,
+            subject: channel === 'email' ? emailSubject : undefined,
             filters: {
               district: filters.district === 'All Districts' ? undefined : filters.district,
               sector: filters.sector === 'All Sectors' ? undefined : filters.sector,
               companySize: filters.companySize === 'all' ? undefined : filters.companySize,
             },
-            templateId: selectedTemplateId,
+            templateId: effectiveTemplateId,
             variables: { message: customNotice },
             confirmationToken,
             expectedAudienceDigest: serverQuote?.audienceDigest,
@@ -361,7 +377,51 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
             </div>
           </div>
 
-          {/* DLT Template Selector */}
+          {/* Channel Toggle (Email-first recommended) */}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setChannel('email')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                channel === 'email'
+                  ? 'bg-orange-600 text-white border-orange-600'
+                  : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              Email (Recommended • ₹0)
+            </button>
+            <button
+              type="button"
+              onClick={() => setChannel('sms')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                channel === 'sms'
+                  ? 'bg-orange-600 text-white border-orange-600'
+                  : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              SMS (DLT Required)
+            </button>
+          </div>
+
+          {channel === 'email' ? (
+            <div>
+              <label htmlFor="input-email-subject" className="block text-xs font-semibold text-gray-700 mb-1">
+                Email Subject
+              </label>
+              <input
+                id="input-email-subject"
+                type="text"
+                value={emailSubject}
+                onChange={(e) => setEmailSubject(e.target.value)}
+                className="w-full text-xs rounded-lg border border-gray-300 p-2.5 bg-white focus:ring-2 focus:ring-orange-500"
+                placeholder="Important Notice from JobsClick"
+              />
+              <span className="text-[11px] text-gray-500 mt-1 block">
+                Delivered via Resend email first. MSMEs can later link &amp; verify their phone with OTP using the approved DLT template.
+              </span>
+            </div>
+          ) : (
+          /* DLT Template Selector */
           <div>
             <label htmlFor="select-template" className="block text-xs font-semibold text-gray-700 mb-1">
               {t('dltTemplate')}
@@ -387,6 +447,7 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
               Registered Sender Header: <strong className="text-gray-700">JOBSCK</strong> • TRAI Principal Entity Active
             </span>
           </div>
+          )}
 
           {/* Custom Message Field */}
           <div>
@@ -403,13 +464,15 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
             />
           </div>
 
-          {/* Rendered Telecom Payload Preview */}
+          {/* Rendered Payload Preview */}
           <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
             <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
-              Interpolated DLT Payload Preview
+              {channel === 'email' ? 'Email Message Preview' : 'Interpolated DLT Payload Preview'}
             </span>
             <p className="text-xs text-gray-800 font-mono whitespace-pre-wrap leading-relaxed">
-              {interpolatedMessage}
+              {channel === 'email' || currentTemplate
+                ? interpolatedMessage
+                : 'No approved DLT broadcast template is configured yet. Dispatch is disabled until a TRAI/DLT template is added.'}
             </p>
           </div>
         </div>
@@ -491,9 +554,9 @@ export function MsmeBroadcastConsole({ onDispatch }: MsmeBroadcastConsoleProps) 
           <button
             type="button"
             onClick={handleOpenConfirmModal}
-            disabled={isQuoteLoading || isDispatching}
+            disabled={isQuoteLoading || isDispatching || (channel === 'sms' && !currentTemplate)}
             className={`w-full mt-4 flex items-center justify-center gap-2 bg-[#F97316] hover:bg-[#EA580C] text-white font-bold py-3 px-4 rounded-xl shadow-sm transition-all text-xs ${
-              isQuoteLoading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+              isQuoteLoading || (channel === 'sms' && !currentTemplate) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
             }`}
           >
             <Send className="w-4 h-4" />

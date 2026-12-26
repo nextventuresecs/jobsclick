@@ -2,7 +2,7 @@ import { Job } from 'bullmq';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@indian-job-portal/database';
 import { captureException, captureMessage } from '../config/sentry.js';
-import type { RazorpayGateway } from './gateway.js';
+import { createWorkerRazorpayGateway, type RazorpayGateway } from './gateway.js';
 
 export interface ReconcileJobData {
   runDailySummary?: boolean;
@@ -177,22 +177,7 @@ export async function reconcileProcessor(
   const supabaseKey = process.env['SUPABASE_SERVICE_ROLE_KEY'] || process.env['SUPABASE_KEY'] || '';
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
 
-  // Lazy-require or default gateway
-  const gateway: RazorpayGateway = customGateway || {
-    keyId: process.env['RAZORPAY_KEY_ID'] || '',
-    async createOrder() {
-      throw new Error('Not implemented in worker');
-    },
-    async fetchPayment() {
-      throw new Error('Gateway not configured');
-    },
-    async listOrderPayments() {
-      return [];
-    },
-    async fetchRefund() {
-      throw new Error('Gateway not configured');
-    },
-  };
+  const gateway: RazorpayGateway = customGateway || createWorkerRazorpayGateway();
 
   const service = new ReconcileService(supabase, gateway);
   const { checked, settled, anomalies, errors } = await service.reconcileCreatedPayments({

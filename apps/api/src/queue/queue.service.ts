@@ -350,9 +350,12 @@ export class QueueService implements OnModuleDestroy {
     campaignId: string;
     batchIndex: number;
     totalBatches: number;
+    channel?: 'email' | 'sms';
+    subject?: string;
     recipients: Array<{
       businessProfileId: string;
       phone: string;
+      email?: string;
       idempotencyKey: string;
     }>;
     templateId: string;
