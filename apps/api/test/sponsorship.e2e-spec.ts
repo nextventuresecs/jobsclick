@@ -5,6 +5,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from '../src/app.module.js';
 import { OtpGenerator } from '../src/auth/otp-generator.service.js';
 import { SponsorshipService } from '../src/wallet/sponsorship.service.js';
+import { RAZORPAY_GATEWAY, type FakeRazorpayGateway } from '../src/wallet/razorpay.gateway.js';
 import { WalletService } from '../src/wallet/wallet.service.js';
 import { ProfileRepository } from '../src/database/repositories/profile.repository.js';
 import { PaymentRepository } from '../src/database/repositories/payment.repository.js';
@@ -644,6 +645,15 @@ describe('Ticket T-17: Institution Sponsorship Tiers & Annual Billing Engine (WA
         .mockResolvedValueOnce({ status: 'duplicate_event' });
 
       const paymentId = `pay_rzp_inst_${Date.now()}`;
+      const fakeGateway = app.get(RAZORPAY_GATEWAY) as FakeRazorpayGateway;
+      fakeGateway.seedPayment({
+        id: paymentId,
+        orderId: order.orderId,
+        status: 'captured',
+        amountPaise: order.amount,
+        currency: 'INR',
+        method: 'upi',
+      });
       const webhookPayload = JSON.stringify({
         event: 'payment.captured',
         payload: {

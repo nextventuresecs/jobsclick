@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { PaymentService } from '../src/wallet/payment.service.js';
 import { WalletController } from '../src/wallet/wallet.controller.js';
@@ -145,6 +145,6 @@ describe('Invoice HTML hardening (P1 #3)', () => {
     const otherCtx = createActorAuthorizationContext('11111111-1111-4111-8111-111111111199', 'employer', {
       tenant: { type: 'user', id: '11111111-1111-4111-8111-111111111199' },
     });
-    await expect(repo.findByIdOrOrderIdScoped(otherCtx, 'pay_test_001')).rejects.toThrow(ForbiddenException);
+    await expect(repo.findByIdOrOrderIdScoped(otherCtx, 'pay_test_001')).resolves.toBeNull();
   });
 });

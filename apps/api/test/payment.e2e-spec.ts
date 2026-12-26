@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { AppModule } from '../src/app.module.js';
 import { WalletService } from '../src/wallet/wallet.service.js';
 import { PaymentService } from '../src/wallet/payment.service.js';
+import { RAZORPAY_GATEWAY, type FakeRazorpayGateway } from '../src/wallet/razorpay.gateway.js';
 import { PaymentRepository } from '../src/database/repositories/payment.repository.js';
 import { CreditLedgerRepository } from '../src/database/repositories/credit-ledger.repository.js';
 import { AuditLogRepository } from '../src/database/repositories/audit-log.repository.js';
@@ -15,8 +16,43 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
   let app: NestFastifyApplication;
   let walletService: WalletService;
   let paymentService: PaymentService;
+  let fakeGateway: FakeRazorpayGateway;
   let paymentRepo: PaymentRepository;
   let ledgerRepo: CreditLedgerRepository;
+
+  async function settleOrderViaGateway(orderId: string, paymentId: string) {
+    const existing = await paymentRepo.findByGatewayOrderId(orderId);
+    if (!existing) throw new Error(`Missing payment order ${orderId}`);
+    if (existing.status === 'captured') {
+      return { payment: existing, alreadyProcessed: true };
+    }
+    try {
+      await fakeGateway.fetchPayment(paymentId);
+    } catch {
+      fakeGateway.seedPayment({
+        id: paymentId,
+        orderId,
+        status: 'captured',
+        amountPaise: existing.amount_paise,
+        currency: 'INR',
+        method: 'upi',
+      });
+    }
+    const outcome = await paymentService.settleFromGateway(
+      orderId,
+      paymentId,
+      'test_checkout',
+      `evt_test_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`,
+    );
+    if (outcome.status === 'duplicate_capture' || outcome.status === 'amount_mismatch') {
+      throw new Error(`Settlement rejected: ${outcome.status}`);
+    }
+    const updated = await paymentRepo.findByGatewayOrderId(orderId);
+    return {
+      payment: updated!,
+      alreadyProcessed: outcome.status === 'already_settled' || outcome.status === 'duplicate_event',
+    };
+  }
 
   const webhookSecret = process.env['RAZORPAY_WEBHOOK_SECRET'] || 'dummy_razorpay_webhook_secret';
   const employerUserId = crypto.randomUUID();
@@ -37,6 +73,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
 
     walletService = app.get(WalletService);
     paymentService = app.get(PaymentService);
+    fakeGateway = app.get(RAZORPAY_GATEWAY) as FakeRazorpayGateway;
     paymentRepo = app.get(PaymentRepository);
     ledgerRepo = app.get(CreditLedgerRepository);
 
@@ -157,6 +194,14 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     });
 
     const paymentId = `pay_${Date.now()}_razorpay_success`;
+    fakeGateway.seedPayment({
+      id: paymentId,
+      orderId: order.orderId,
+      status: 'captured',
+      amountPaise: 59000,
+      currency: 'INR',
+      method: 'upi',
+    });
     const webhookPayloadObj = {
       event: 'payment.captured',
       payload: {
@@ -249,6 +294,14 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     });
 
     const paymentId = `pay_${Date.now()}_idempotency_test`;
+    fakeGateway.seedPayment({
+      id: paymentId,
+      orderId: order.orderId,
+      status: 'captured',
+      amountPaise: 59000,
+      currency: 'INR',
+      method: 'upi',
+    });
     const payload = JSON.stringify({
       event: 'payment.captured',
       payload: {
@@ -310,19 +363,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     });
 
     const clientPaymentId = `pay_client_${Date.now()}`;
-    const keySecret = process.env['RAZORPAY_KEY_SECRET'] || 'dummy_razorpay_key_secret';
-
-    const clientSignature = crypto
-      .createHmac('sha256', keySecret)
-      .update(`${order.orderId}|${clientPaymentId}`)
-      .digest('hex');
-
-    const result = await paymentService.processPaymentSuccess(
-      order.orderId,
-      clientPaymentId,
-      clientSignature,
-      { verifiedBy: 'client_checkout' },
-    );
+    const result = await settleOrderViaGateway(order.orderId, clientPaymentId);
 
     expect(result.alreadyProcessed).toBe(false);
     expect(result.payment.status).toBe('captured');
@@ -339,7 +380,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
       packId: 'pack_starter',
     });
 
-    await paymentService.processPaymentSuccess(order.orderId, `pay_${Date.now()}`);
+    await settleOrderViaGateway(order.orderId, `pay_${Date.now()}`);
 
     // Stranger tries to fetch invoice
     await expect(paymentService.getInvoice(order.orderId, strangerUserId, false)).rejects.toThrow();
@@ -360,6 +401,14 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     });
 
     const paymentId = `pay_concurrent_${Date.now()}`;
+    fakeGateway.seedPayment({
+      id: paymentId,
+      orderId: order.orderId,
+      status: 'captured',
+      amountPaise: 59000,
+      currency: 'INR',
+      method: 'upi',
+    });
     const payload = JSON.stringify({
       event: 'payment.captured',
       payload: {
@@ -428,12 +477,12 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     const sharedPaymentId = `pay_duplicate_claim_${Date.now()}`;
 
     // Process order1 with sharedPaymentId
-    const res1 = await paymentService.processPaymentSuccess(order1.orderId, sharedPaymentId);
+    const res1 = await settleOrderViaGateway(order1.orderId, sharedPaymentId);
     expect(res1.alreadyProcessed).toBe(false);
 
     // Attempt to claim the same gateway payment id for order2
     await expect(
-      paymentService.processPaymentSuccess(order2.orderId, sharedPaymentId),
+      settleOrderViaGateway(order2.orderId, sharedPaymentId),
     ).rejects.toThrow();
   });
 
@@ -443,7 +492,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     const eventId = `evt_${crypto.randomUUID()}_failed`;
     const capturedPaymentId = `pay_capture_${crypto.randomUUID()}`;
     if (when === 'after capture') {
-      await paymentService.processPaymentSuccess(order.orderId, capturedPaymentId);
+      await settleOrderViaGateway(order.orderId, capturedPaymentId);
     }
     const original = await paymentRepo.findByGatewayOrderId(order.orderId);
     const balance = await walletService.getBalance(employerUserId);
@@ -489,7 +538,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
       meta: expect.objectContaining({ eventId, orderId: order.orderId, paymentId: failPaymentId }),
     }));
     if (when === 'before capture') {
-      await paymentService.processPaymentSuccess(order.orderId, capturedPaymentId);
+      await settleOrderViaGateway(order.orderId, capturedPaymentId);
       expect(await paymentRepo.findByGatewayOrderId(order.orderId)).toMatchObject({
         status: 'captured',
         gateway_payment_id: capturedPaymentId,
@@ -502,7 +551,7 @@ describe('Ticket T-16: Razorpay Payment Gateway & Invoicing (WAL-03, Section 8.7
     const refundPaymentId = `pay_refund_${Date.now()}`;
 
     // First, complete the payment to captured
-    await paymentService.processPaymentSuccess(order.orderId, refundPaymentId);
+    await settleOrderViaGateway(order.orderId, refundPaymentId);
     const balanceBeforeRefund = await walletService.getBalance(employerUserId);
 
     // Simulate payment.refunded webhook

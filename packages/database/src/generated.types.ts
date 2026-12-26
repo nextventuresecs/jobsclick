@@ -1216,6 +1216,8 @@ export type Database = {
           cgst_paise: number
           emailed_at: string | null
           fy: string
+          gst_rate: number
+          hsn_code: string
           id: string
           igst_paise: number
           issued_at: string
@@ -1233,6 +1235,8 @@ export type Database = {
           cgst_paise?: number
           emailed_at?: string | null
           fy: string
+          gst_rate?: number
+          hsn_code?: string
           id?: string
           igst_paise?: number
           issued_at?: string
@@ -1249,6 +1253,8 @@ export type Database = {
           cgst_paise?: number
           emailed_at?: string | null
           fy?: string
+          gst_rate?: number
+          hsn_code?: string
           id?: string
           igst_paise?: number
           issued_at?: string
@@ -1729,6 +1735,7 @@ export type Database = {
           gateway_payment_id: string | null
           gateway_signature: string | null
           id: string
+          idempotency_key: string | null
           invoice_number: string | null
           metadata: Json | null
           order_snapshot: NonNullable<Json>
@@ -1758,6 +1765,7 @@ export type Database = {
           gateway_payment_id?: string | null
           gateway_signature?: string | null
           id?: string
+          idempotency_key?: string | null
           invoice_number?: string | null
           metadata?: Json | null
           order_snapshot?: NonNullable<Json>
@@ -1786,6 +1794,7 @@ export type Database = {
           gateway_payment_id?: string | null
           gateway_signature?: string | null
           id?: string
+          idempotency_key?: string | null
           invoice_number?: string | null
           metadata?: Json | null
           order_snapshot?: NonNullable<Json>

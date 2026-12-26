@@ -26,6 +26,14 @@ describe('Razorpay Signature Verification', () => {
     expect(verifyHmacHex(body, sig, secret)).toBe(false),
   );
 
+  it('rejects empty or whitespace-only secret even when signature matches empty-key HMAC', () => {
+    const forgedEmpty = createHmac('sha256', '').update(body).digest('hex');
+    expect(verifyHmacHex(body, forgedEmpty, '')).toBe(false);
+    expect(verifyHmacHex(body, forgedEmpty, '   ')).toBe(false);
+    const forgedCheckout = createHmac('sha256', '').update('order_1|pay_1').digest('hex');
+    expect(verifyCheckoutSignature('order_1', 'pay_1', forgedCheckout, '')).toBe(false);
+  });
+
   it('checkout signature = HMAC(order|payment, keySecret)', () => {
     const s = createHmac('sha256', 'k'.repeat(20)).update('order_1|pay_1').digest('hex');
     expect(verifyCheckoutSignature('order_1', 'pay_1', s, 'k'.repeat(20))).toBe(true);
