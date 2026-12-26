@@ -58,9 +58,9 @@ export class LocationsService {
 
   constructor(
     @Inject(LocationRepository) private readonly locationRepository: LocationRepository,
-    @Optional() @Inject(AuditLogRepository) private readonly auditLogRepo?: AuditLogRepository,
     @Optional() @Inject(CacheService) private readonly cacheService?: CacheService,
     @Optional() @Inject(CacheInvalidationService) private readonly invalidation?: CacheInvalidationService,
+    @Optional() @Inject(AuditLogRepository) private readonly auditLogRepo?: AuditLogRepository,
   ) {}
 
   private isCacheActive(): boolean {

@@ -733,6 +733,61 @@ export type Database = {
           },
         ]
       }
+      geo_import_runs: {
+        Row: {
+          ambiguous_pincodes_count: number
+          districts_count: number
+          error_summary: string | null
+          finished_at: string | null
+          hindi_labels_count: number
+          id: string
+          manifest_version: string
+          manual_districts_count: number
+          pincodes_count: number
+          snapshot_date: string
+          sources: NonNullable<Json>
+          started_at: string
+          states_count: number
+          status: string
+          triggered_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          ambiguous_pincodes_count: number
+          districts_count: number
+          error_summary?: string | null
+          finished_at?: string | null
+          hindi_labels_count?: number
+          id?: string
+          manifest_version: string
+          manual_districts_count: number
+          pincodes_count: number
+          snapshot_date: string
+          sources: NonNullable<Json>
+          started_at?: string
+          states_count: number
+          status: string
+          triggered_by: string
+        }
+        Update: {
+          ambiguous_pincodes_count?: number
+          districts_count?: number
+          error_summary?: string | null
+          finished_at?: string | null
+          hindi_labels_count?: number
+          id?: string
+          manifest_version?: string
+          manual_districts_count?: number
+          pincodes_count?: number
+          snapshot_date?: string
+          sources?: NonNullable<Json>
+          started_at?: string
+          states_count?: number
+          status?: string
+          triggered_by?: string
+        }
+        Relationships: []
+      }
       institution_email_registration_drafts: {
         Row: {
           consent_version: string
@@ -1216,6 +1271,8 @@ export type Database = {
           cgst_paise: number
           emailed_at: string | null
           fy: string
+          gst_rate: number
+          hsn_code: string
           id: string
           igst_paise: number
           issued_at: string
@@ -1233,6 +1290,8 @@ export type Database = {
           cgst_paise?: number
           emailed_at?: string | null
           fy: string
+          gst_rate?: number
+          hsn_code?: string
           id?: string
           igst_paise?: number
           issued_at?: string
@@ -1249,6 +1308,8 @@ export type Database = {
           cgst_paise?: number
           emailed_at?: string | null
           fy?: string
+          gst_rate?: number
+          hsn_code?: string
           id?: string
           igst_paise?: number
           issued_at?: string
@@ -1678,6 +1739,86 @@ export type Database = {
         }
         Relationships: []
       }
+      location_submissions: {
+        Row: {
+          created_at: string
+          custom_district_name: string | null
+          custom_state_name: string | null
+          entity_type: string
+          id: string
+          normalized_key: string
+          occurrence_count: number
+          pincode: string | null
+          resolved_district_id: string | null
+          review_note: string | null
+          reviewed_by: string | null
+          state_code: number | null
+          status: string
+          submitted_by: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          custom_district_name?: string | null
+          custom_state_name?: string | null
+          entity_type: string
+          id?: string
+          normalized_key: string
+          occurrence_count?: number
+          pincode?: string | null
+          resolved_district_id?: string | null
+          review_note?: string | null
+          reviewed_by?: string | null
+          state_code?: number | null
+          status?: string
+          submitted_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          custom_district_name?: string | null
+          custom_state_name?: string | null
+          entity_type?: string
+          id?: string
+          normalized_key?: string
+          occurrence_count?: number
+          pincode?: string | null
+          resolved_district_id?: string | null
+          review_note?: string | null
+          reviewed_by?: string | null
+          state_code?: number | null
+          status?: string
+          submitted_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_submissions_resolved_district_id_fkey"
+            columns: ["resolved_district_id"]
+            referencedRelation: "districts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "location_submissions_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "location_submissions_state_code_fkey"
+            columns: ["state_code"]
+            referencedRelation: "states"
+            referencedColumns: ["lgd_code"]
+          },
+          {
+            foreignKeyName: "location_submissions_submitted_by_fkey"
+            columns: ["submitted_by"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_refunds: {
         Row: {
           amount_paise: number
@@ -1729,6 +1870,7 @@ export type Database = {
           gateway_payment_id: string | null
           gateway_signature: string | null
           id: string
+          idempotency_key: string | null
           invoice_number: string | null
           metadata: Json | null
           order_snapshot: NonNullable<Json>
@@ -1758,6 +1900,7 @@ export type Database = {
           gateway_payment_id?: string | null
           gateway_signature?: string | null
           id?: string
+          idempotency_key?: string | null
           invoice_number?: string | null
           metadata?: Json | null
           order_snapshot?: NonNullable<Json>
@@ -1786,6 +1929,7 @@ export type Database = {
           gateway_payment_id?: string | null
           gateway_signature?: string | null
           id?: string
+          idempotency_key?: string | null
           invoice_number?: string | null
           metadata?: Json | null
           order_snapshot?: NonNullable<Json>

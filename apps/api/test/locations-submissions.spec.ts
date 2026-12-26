@@ -55,7 +55,7 @@ describe('LocationsService custom location submissions & admin review', () => {
 
     locationRepo = new LocationRepository(mockSupabase, true);
     auditLogRepo = new AuditLogRepository(mockSupabase, true);
-    service = new LocationsService(locationRepo, auditLogRepo);
+    service = new LocationsService(locationRepo, undefined, undefined, auditLogRepo);
   });
 
   it('intercepts canonical district match without creating a submission row', async () => {
