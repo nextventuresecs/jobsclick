@@ -9,6 +9,8 @@ import type { JobItem } from '../../data/sampleJobs';
 import { toClientRole, type PublicBusinessDirectoryItem } from '@indian-job-portal/validation';
 import { mapApiJobToJobItem, type ApiJobPayload } from '../../lib/job-mapper';
 import {
+  ENTERPRISE_SIZE_ADMIN_KEYS,
+  OWNERSHIP_TYPE_ADMIN_KEYS,
   formatFallbackEnumLabel,
   getEnterpriseSizeKey,
   getOwnershipTypeKey,
@@ -347,30 +349,15 @@ export function AdminWorkspace({ isMsmeDept = false }: { readonly isMsmeDept?: b
                     <span className="font-semibold text-gray-700">
                       {(() => {
                         const sk = getEnterpriseSizeKey(c.companySize);
-                        const map = {
-                          micro: 'sizeMicro',
-                          small: 'sizeSmall',
-                          medium: 'sizeMedium',
-                          large: 'sizeLarge',
-                        } as const;
-                        return sk ? t(map[sk]) : c.companySize || '—';
+                        return sk ? t(ENTERPRISE_SIZE_ADMIN_KEYS[sk]) : c.companySize || '—';
                       })()}{' '}
                       {t('enterprise')}
                     </span>
                     <span className="block text-gray-400 font-mono mt-0.5">
                       {(() => {
                         const ok = getOwnershipTypeKey(c.ownershipType);
-                        const map = {
-                          proprietorship: 'ownershipProprietorship',
-                          partnership: 'ownershipPartnership',
-                          privateLimited: 'ownershipPrivateLimited',
-                          llp: 'ownershipLlp',
-                          publicLimited: 'ownershipPublicLimited',
-                          cooperative: 'ownershipCooperative',
-                          trust: 'ownershipTrust',
-                        } as const;
                         return ok
-                          ? t(map[ok])
+                          ? t(OWNERSHIP_TYPE_ADMIN_KEYS[ok])
                           : c.ownershipType
                             ? formatFallbackEnumLabel(c.ownershipType)
                             : '—';

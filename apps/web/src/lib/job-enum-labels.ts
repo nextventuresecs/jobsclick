@@ -90,6 +90,32 @@ const OWNERSHIP_KEY_MAP: Readonly<Record<string, OwnershipTypeKey>> = {
   trust: 'trust',
 };
 
+export const ENTERPRISE_SIZE_ADMIN_KEYS: Readonly<Record<EnterpriseSizeKey, 'sizeMicro' | 'sizeSmall' | 'sizeMedium' | 'sizeLarge'>> = {
+  micro: 'sizeMicro',
+  small: 'sizeSmall',
+  medium: 'sizeMedium',
+  large: 'sizeLarge',
+};
+
+export const OWNERSHIP_TYPE_ADMIN_KEYS: Readonly<Record<
+  OwnershipTypeKey,
+  | 'ownershipProprietorship'
+  | 'ownershipPartnership'
+  | 'ownershipPrivateLimited'
+  | 'ownershipLlp'
+  | 'ownershipPublicLimited'
+  | 'ownershipCooperative'
+  | 'ownershipTrust'
+>> = {
+  proprietorship: 'ownershipProprietorship',
+  partnership: 'ownershipPartnership',
+  privateLimited: 'ownershipPrivateLimited',
+  llp: 'ownershipLlp',
+  publicLimited: 'ownershipPublicLimited',
+  cooperative: 'ownershipCooperative',
+  trust: 'ownershipTrust',
+};
+
 export function getEnterpriseSizeKey(raw?: string | null): EnterpriseSizeKey | null {
   return SIZE_KEY_MAP[normalizeEnumToken(raw)] ?? null;
 }

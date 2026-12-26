@@ -10,6 +10,7 @@ import { useApp } from '../../context/AppContext';
 import { LanguageSwitcher } from '../language-switcher';
 import { useWorkspaceSignOut } from './useWorkspaceSignOut';
 import { WorkspaceAccountMenu } from './WorkspaceAccountMenu';
+import { getAvatarInitial } from '../../lib/display-identity';
 import type { ClientRole } from '@indian-job-portal/validation';
 
 interface NavbarProps {
@@ -174,7 +175,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, workspace = false })
                   onSignOutAll={handleSignOutAll}
                   avatar={
                     <span className="grid size-10 place-items-center overflow-hidden rounded-full border border-orange-100 bg-[#FFF0E5] text-sm font-bold text-[#C2410C]">
-                      U
+                      {getAvatarInitial(undefined, app.currentUserRole)}
                     </span>
                   }
                 />

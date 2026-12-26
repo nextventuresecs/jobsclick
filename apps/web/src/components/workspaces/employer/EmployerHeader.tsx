@@ -8,6 +8,8 @@ import type { CompanyItem } from '../../../data/sampleCompanies';
 import { useWalletBalance } from '../../wallet/useWalletBalance';
 import { RechargeModal } from '../../wallet/RechargeModal';
 import {
+  ENTERPRISE_SIZE_ADMIN_KEYS,
+  OWNERSHIP_TYPE_ADMIN_KEYS,
   formatFallbackEnumLabel,
   getEnterpriseSizeKey,
   getOwnershipTypeKey,
@@ -52,28 +54,13 @@ export function EmployerHeader({
   const locationText = locationParts.join(', ');
   const publicSlug = company.slug?.trim() || '';
 
-  const SIZE_ADMIN_KEYS = {
-    micro: 'sizeMicro',
-    small: 'sizeSmall',
-    medium: 'sizeMedium',
-    large: 'sizeLarge',
-  } as const;
-  const OWNERSHIP_ADMIN_KEYS = {
-    proprietorship: 'ownershipProprietorship',
-    partnership: 'ownershipPartnership',
-    privateLimited: 'ownershipPrivateLimited',
-    llp: 'ownershipLlp',
-    publicLimited: 'ownershipPublicLimited',
-    cooperative: 'ownershipCooperative',
-    trust: 'ownershipTrust',
-  } as const;
   const sizeKey = getEnterpriseSizeKey(company.enterpriseSize);
-  const sizeText = sizeKey ? tAdmin(SIZE_ADMIN_KEYS[sizeKey]) : company.enterpriseSize;
+  const sizeText = sizeKey ? tAdmin(ENTERPRISE_SIZE_ADMIN_KEYS[sizeKey]) : company.enterpriseSize;
   const sizeLabel = sizeText ? `${sizeText} ${t('enterprise')}` : '';
 
   const ownershipKey = getOwnershipTypeKey(company.ownershipType);
   const ownershipText = ownershipKey
-    ? tAdmin(OWNERSHIP_ADMIN_KEYS[ownershipKey])
+    ? tAdmin(OWNERSHIP_TYPE_ADMIN_KEYS[ownershipKey])
     : company.ownershipType
       ? formatFallbackEnumLabel(company.ownershipType)
       : '';
@@ -167,10 +154,10 @@ export function EmployerHeader({
               {metadataItems.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-muted">
                   {metadataItems.map((item, idx) => (
-                    <React.Fragment key={item.key}>
+                    <span key={item.key} className="inline-flex items-center gap-x-2">
                       {idx > 0 && <span aria-hidden="true" className="text-gray-light">•</span>}
                       {item.content}
-                    </React.Fragment>
+                    </span>
                   ))}
                 </div>
               )}

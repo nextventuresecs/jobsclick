@@ -31,6 +31,32 @@ export function InstitutionHeader({
 }: InstitutionHeaderProps) {
   const t = useTranslations('InstitutionWorkspace');
   const tp = useTranslations('institutionPolish');
+  const locationText = [institution.city, institution.state].filter(Boolean).join(', ');
+  const metadataItems: Array<{ key: string; content: React.ReactNode }> = [];
+  if (locationText) {
+    metadataItems.push({ key: 'location', content: <span>{locationText}</span> });
+  }
+  if (institution.contactPerson?.trim()) {
+    metadataItems.push({
+      key: 'tpo',
+      content: (
+        <span>
+          {t('tpo')} {institution.contactPerson}
+          {institution.contactDesignation ? ` (${institution.contactDesignation})` : ''}
+        </span>
+      ),
+    });
+  }
+  if (institution.annualCapacity) {
+    metadataItems.push({
+      key: 'capacity',
+      content: (
+        <span className="font-semibold tabular-nums text-teal-700">
+          {t('capacityPrefix')} {institution.annualCapacity} {t('studentsPerYr')}
+        </span>
+      ),
+    });
+  }
 
   return (
     <div className="space-y-4">
@@ -56,17 +82,16 @@ export function InstitutionHeader({
                 </span>
               )}
             </div>
-            {isOnboardingComplete && <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-muted">
-              {[institution.city, institution.state].filter(Boolean).join(', ')}
-              <span>
-                {t('tpo')} {institution.contactPerson}
-                {institution.contactDesignation ? ` (${institution.contactDesignation})` : ''}
-              </span>
-              <span aria-hidden="true">•</span>
-              <span className="font-semibold tabular-nums text-teal-700">
-                {t('capacityPrefix')} {institution.annualCapacity} {t('studentsPerYr')}
-              </span>
-            </p>}
+            {isOnboardingComplete && metadataItems.length > 0 && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-muted">
+                {metadataItems.map((item, idx) => (
+                  <span key={item.key} className="inline-flex items-center gap-x-2">
+                    {idx > 0 && <span aria-hidden="true" className="text-gray-light">•</span>}
+                    {item.content}
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
         </div>
 
