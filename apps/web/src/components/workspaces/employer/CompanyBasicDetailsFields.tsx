@@ -282,6 +282,7 @@ export function CompanyBasicDetailsFields({ formData: d }: CompanyBasicDetailsFi
           </div>
           <div className="sm:col-span-2 lg:col-span-2">
             <StateDistrictPicker
+              entityType="business_profile"
               stateCode={d.formStateCode}
               districtId={d.formDistrictId}
               stateName={d.formState}

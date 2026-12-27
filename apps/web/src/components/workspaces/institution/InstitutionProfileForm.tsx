@@ -223,6 +223,7 @@ export function InstitutionProfileForm({ formData: d, onSubmit, onCancel }: Inst
           </div>
           <div className="sm:col-span-4">
             <StateDistrictPicker
+              entityType="institution_profile"
               stateCode={d.formStateCode}
               districtId={d.formDistrictId}
               stateName={d.formState}
