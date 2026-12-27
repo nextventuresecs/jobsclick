@@ -18,6 +18,7 @@ export interface DatabasePersistenceState {
   payments: Record<string, unknown>;
   institution_inquiries: Record<string, unknown>;
   institution_sponsorships: Record<string, unknown>;
+  institution_student_messages: Record<string, unknown>;
   broadcast_campaigns: Record<string, unknown>;
   broadcast_deliveries: Record<string, unknown>;
   job_alerts: Record<string, unknown>;
@@ -50,6 +51,7 @@ export class PersistentDatabaseStore {
     payments: {},
     institution_inquiries: {},
     institution_sponsorships: {},
+    institution_student_messages: {},
     broadcast_campaigns: {},
     broadcast_deliveries: {},
     job_alerts: {},
@@ -131,6 +133,7 @@ export class PersistentDatabaseStore {
           payments: parsed.payments || {},
           institution_inquiries: parsed.institution_inquiries || {},
           institution_sponsorships: parsed.institution_sponsorships || {},
+          institution_student_messages: parsed.institution_student_messages || {},
           broadcast_campaigns: parsed.broadcast_campaigns || {},
           broadcast_deliveries: parsed.broadcast_deliveries || {},
           job_alerts: parsed.job_alerts || {},

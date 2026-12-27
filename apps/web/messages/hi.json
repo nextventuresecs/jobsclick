@@ -2217,5 +2217,29 @@
     "verifiedShort": "सत्यापित",
     "pendingVerification": "सत्यापन लंबित",
     "notProvided": "उपलब्ध नहीं"
+  },
+  "InstitutionStudentActivity": {
+    "applications": "आवेदन",
+    "loading": "आवेदन लोड हो रहे हैं...",
+    "error": "इस छात्र के लिए आवेदन उपलब्ध नहीं हैं।",
+    "empty": "अभी तक कोई नौकरी आवेदन नहीं है।",
+    "unknownJob": "अनाम पद",
+    "status": "स्थिति: {status}"
+  },
+  "InstitutionStudentWorkspace": {
+    "resume": "रिज़्यूमे सारांश",
+    "messages": "संस्थान सूचनाएं",
+    "loading": "लोड हो रहा है...",
+    "unavailable": "यह प्रायोजित-छात्र दृश्य अभी उपलब्ध नहीं है।",
+    "qualification": "योग्यता",
+    "city": "शहर",
+    "skills": "कौशल",
+    "experience": "अनुभव (वर्ष)",
+    "missing": "उपलब्ध नहीं",
+    "noMessages": "अभी तक कोई संस्थान सूचना नहीं है।",
+    "messageBody": "सादा पाठ सूचना लिखें (फ़ोन नंबर, ईमेल या लिंक नहीं)",
+    "send": "सूचना भेजें",
+    "contactError": "भेजने से पहले फ़ोन नंबर, ईमेल पते और लिंक हटा दें।",
+    "sendError": "सूचना नहीं भेजी जा सकी। कृपया पुनः प्रयास करें।"
   }
 }

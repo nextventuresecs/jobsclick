@@ -2217,5 +2217,29 @@
     "verifiedShort": "Verified",
     "pendingVerification": "Pending Verification",
     "notProvided": "Not Provided"
+  },
+  "InstitutionStudentActivity": {
+    "applications": "Applications",
+    "loading": "Loading applications...",
+    "error": "Applications are unavailable for this student.",
+    "empty": "No job applications yet.",
+    "unknownJob": "Untitled role",
+    "status": "Status: {status}"
+  },
+  "InstitutionStudentWorkspace": {
+    "resume": "Resume summary",
+    "messages": "Institution notices",
+    "loading": "Loading...",
+    "unavailable": "This sponsored-student view is currently unavailable.",
+    "qualification": "Qualification",
+    "city": "City",
+    "skills": "Skills",
+    "experience": "Experience (years)",
+    "missing": "Not provided",
+    "noMessages": "No institution notices yet.",
+    "messageBody": "Write a plain-text notice (no phone numbers, emails, or links)",
+    "send": "Send notice",
+    "contactError": "Remove phone numbers, email addresses, and links before sending.",
+    "sendError": "Could not send notice. Please try again."
   }
 }

@@ -299,6 +299,7 @@ export interface Database {
         created_at: string;
         updated_at: string;
       }>;
+      institution_student_messages: GeneratedDatabase['public']['Tables']['institution_student_messages'];
       institution_sponsorships: TableDefinition<{
         id: string;
         institution_id: string;
@@ -659,6 +660,10 @@ export interface Database {
       }>;
     };
     Functions: {
+      read_institution_student_applications: GeneratedDatabase['public']['Functions']['read_institution_student_applications'];
+      read_institution_student_resume: GeneratedDatabase['public']['Functions']['read_institution_student_resume'];
+      read_institution_student_messages: GeneratedDatabase['public']['Functions']['read_institution_student_messages'];
+      send_institution_student_message: GeneratedDatabase['public']['Functions']['send_institution_student_message'];
       register_institution_email_step: {
         Args: { p_email: string; p_action: string; p_payload: Record<string, string | undefined> };
         Returns: { step: 'onboarding' | 'profile' | 'complete' | 'conflict' | 'invalid'; userId?: string };

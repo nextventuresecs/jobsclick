@@ -1058,6 +1058,36 @@ export type Database = {
         }
         Relationships: []
       }
+      institution_student_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          institution_id: string
+          sender_id: string
+          sponsorship_id: string
+          student_profile_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          institution_id: string
+          sender_id: string
+          sponsorship_id: string
+          student_profile_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          institution_id?: string
+          sender_id?: string
+          sponsorship_id?: string
+          student_profile_id?: string
+        }
+        Relationships: []
+      }
       institution_sponsorships: {
         Row: {
           annual_fee: number
@@ -2815,6 +2845,28 @@ export type Database = {
           payment_id: string
         }[]
       }
+      read_institution_student_applications: {
+        Args: { p_actor_id: string; p_profile_id: string }
+        Returns: {
+          applications: Json
+        }[]
+      }
+      read_institution_student_messages: {
+        Args: { p_actor_id: string; p_profile_id?: string }
+        Returns: {
+          messages: Json
+        }[]
+      }
+      read_institution_student_resume: {
+        Args: { p_actor_id: string; p_profile_id: string }
+        Returns: {
+          city: string
+          experience_years: number
+          name: string
+          qualification: string
+          skills: string[]
+        }[]
+      }
       rpc_claim_sponsorship_seats: {
         Args: { p_inst: string; p_profile_ids: string[] }
         Returns: number
@@ -2826,6 +2878,14 @@ export type Database = {
       rpc_complete_dispatch_outbox: {
         Args: { p_id: string }
         Returns: undefined
+      }
+      send_institution_student_message: {
+        Args: { p_actor_id: string; p_body: string; p_profile_id: string }
+        Returns: {
+          body: string
+          createdAt: string
+          id: string
+        }[]
       }
       rpc_complete_outbox: {
         Args: { p_attempts: number; p_done?: boolean; p_id: string }

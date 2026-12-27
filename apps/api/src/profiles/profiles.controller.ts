@@ -40,6 +40,7 @@ import {
   quickAddStudentSchema,
   createInstitutionInquirySchema,
   updateInquiryStatusSchema,
+  institutionStudentMessageSchema,
   JobSeekerProfileInput,
   ProfileVisibilityUpdateInput,
   PortfolioItem,
@@ -279,6 +280,63 @@ export class ProfilesController {
   @Get('institution/students')
   async getInstitutionStudents(@CurrentUser() user: AuthUser) {
     return this.profilesService.getInstitutionStudents(user.id, user.role);
+  }
+
+  @Roles('institution', 'intermediary')
+  @Header('Cache-Control', 'private, no-store')
+  @Get('institution/students/:profileId/applications')
+  async getInstitutionStudentApplications(
+    @CurrentUser() user: AuthUser,
+    @Param('profileId') profileId: string,
+  ) {
+    return this.profilesService.getInstitutionStudentApplications(user.id, profileId);
+  }
+
+  @Roles('institution', 'intermediary')
+  @Header('Cache-Control', 'private, no-store')
+  @Get('institution/students/:profileId/resume')
+  async getInstitutionStudentResume(
+    @CurrentUser() user: AuthUser,
+    @Param('profileId') profileId: string,
+  ) {
+    return this.profilesService.getInstitutionStudentResume(user.id, profileId);
+  }
+
+  @Roles('institution', 'intermediary')
+  @Header('Cache-Control', 'private, no-store')
+  @Get('institution/students/:profileId/messages')
+  async getInstitutionStudentMessages(
+    @CurrentUser() user: AuthUser,
+    @Param('profileId') profileId: string,
+  ) {
+    return this.profilesService.getInstitutionStudentMessages(user.id, profileId);
+  }
+
+  @Roles('institution', 'intermediary')
+  @Header('Cache-Control', 'private, no-store')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Post('institution/students/:profileId/messages')
+  async sendInstitutionStudentMessage(
+    @CurrentUser() user: AuthUser,
+    @Param('profileId') profileId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = institutionStudentMessageSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({ code: 'INSTITUTION_MESSAGE_INVALID' });
+    }
+    return this.profilesService.sendInstitutionStudentMessage(
+      user.id,
+      profileId,
+      parsed.data.body,
+    );
+  }
+
+  @Roles('job_seeker')
+  @Header('Cache-Control', 'private, no-store')
+  @Get('seeker/me/institution-messages')
+  async getInstitutionMessageInbox(@CurrentUser() user: AuthUser) {
+    return this.profilesService.getInstitutionStudentMessages(user.id);
   }
 
   @Roles('institution', 'intermediary', 'admin')
