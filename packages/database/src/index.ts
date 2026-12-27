@@ -660,6 +660,12 @@ export interface Database {
       }>;
     };
     Functions: {
+      accept_institution_staff_invite: GeneratedDatabase['public']['Functions']['accept_institution_staff_invite'];
+      issue_institution_staff_invite: GeneratedDatabase['public']['Functions']['issue_institution_staff_invite'];
+      list_institution_staff_invites: GeneratedDatabase['public']['Functions']['list_institution_staff_invites'];
+      revoke_institution_staff_invite: GeneratedDatabase['public']['Functions']['revoke_institution_staff_invite'];
+      resolve_institution_staff_invite: GeneratedDatabase['public']['Functions']['resolve_institution_staff_invite'];
+      read_institution_member_rosters: GeneratedDatabase['public']['Functions']['read_institution_member_rosters'];
       read_institution_student_applications: GeneratedDatabase['public']['Functions']['read_institution_student_applications'];
       read_institution_student_resume: GeneratedDatabase['public']['Functions']['read_institution_student_resume'];
       read_institution_student_messages: GeneratedDatabase['public']['Functions']['read_institution_student_messages'];

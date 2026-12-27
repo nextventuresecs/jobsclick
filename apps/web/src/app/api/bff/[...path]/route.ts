@@ -31,6 +31,12 @@ const ALLOWED_BFF_ROUTES: readonly BffRouteRule[] = [
     pattern: /^\/profiles\/institution\/students\/[0-9a-f-]{36}\/messages$/i,
   },
   { methods: ['GET'], pattern: /^\/profiles\/seeker\/me\/institution-messages$/ },
+  { methods: ['GET', 'POST'], pattern: /^\/auth\/institution\/staff-invites$/ },
+  {
+    methods: ['DELETE'],
+    pattern: /^\/auth\/institution\/staff-invites\/[0-9a-f-]{36}$/i,
+  },
+  { methods: ['GET'], pattern: /^\/auth\/institution\/member-rosters$/ },
   { methods: ['GET', 'PUT'], pattern: /^\/profiles\/institution\/cms$/ },
   { methods: ['GET'], pattern: /^\/profiles\/institution\/inquiries$/ },
   {

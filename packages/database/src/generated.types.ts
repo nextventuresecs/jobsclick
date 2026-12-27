@@ -2737,6 +2737,13 @@ export type Database = {
       }
     }
     Functions: {
+      accept_institution_staff_invite: {
+        Args: { p_token_hash: string; p_verified_email: string }
+        Returns: {
+          institution_id: string
+          user_id: string
+        }[]
+      }
       anonymise_user: { Args: { p_user_id: string }; Returns: Json }
       claim_pending_invitations: {
         Args: { p_batch_id: string; p_limit: number; p_wave_id: string }
@@ -2845,6 +2852,30 @@ export type Database = {
           payment_id: string
         }[]
       }
+      issue_institution_staff_invite: {
+        Args: { p_actor: string; p_email: string; p_token_hash: string }
+        Returns: {
+          expires_at: string
+          id: string
+        }[]
+      }
+      list_institution_staff_invites: {
+        Args: { p_actor: string }
+        Returns: {
+          email: string
+          expires_at: string
+          id: string
+          status: string
+        }[]
+      }
+      read_institution_member_rosters: {
+        Args: { p_actor: string }
+        Returns: {
+          institution_id: string
+          institution_name: string
+          students: Json
+        }[]
+      }
       read_institution_student_applications: {
         Args: { p_actor_id: string; p_profile_id: string }
         Returns: {
@@ -2866,6 +2897,17 @@ export type Database = {
           qualification: string
           skills: string[]
         }[]
+      }
+      resolve_institution_staff_invite: {
+        Args: { p_token_hash: string }
+        Returns: {
+          institution_name: string
+          invited_email: string
+        }[]
+      }
+      revoke_institution_staff_invite: {
+        Args: { p_actor: string; p_invite: string }
+        Returns: boolean
       }
       rpc_claim_sponsorship_seats: {
         Args: { p_inst: string; p_profile_ids: string[] }

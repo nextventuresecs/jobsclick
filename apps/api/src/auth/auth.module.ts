@@ -15,14 +15,17 @@ import { JwtService } from './jwt.service.js';
 import { EmailOtpService } from './email-otp.service.js';
 import { InstitutionRegistrationController } from './institution-registration.controller.js';
 import { InstitutionRegistrationService } from './institution-registration.service.js';
+import { InstitutionStaffController } from './institution-staff.controller.js';
+import { InstitutionStaffService } from './institution-staff.service.js';
 
 @Global()
 @Module({
   imports: [DatabaseModule, WalletModule, EmailModule],
-  controllers: [AuthController, InstitutionRegistrationController],
+  controllers: [AuthController, InstitutionRegistrationController, InstitutionStaffController],
   providers: [
     AuthService,
     InstitutionRegistrationService,
+    InstitutionStaffService,
     JwtService,
     EmailOtpService,
     {

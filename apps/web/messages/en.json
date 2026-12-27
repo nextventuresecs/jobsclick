@@ -2241,5 +2241,27 @@
     "send": "Send notice",
     "contactError": "Remove phone numbers, email addresses, and links before sending.",
     "sendError": "Could not send notice. Please try again."
+  },
+  "InstitutionStaff": {
+    "title": "Institution staff access",
+    "subtitle": "Invite coordinators by email to view your basic student roster only.",
+    "email": "Staff email address",
+    "issue": "Create invite link",
+    "shareLink": "Share this one-time link securely (expires in 7 days)",
+    "revoke": "Revoke",
+    "status": "Status: {status}",
+    "memberships": "Assigned institution rosters",
+    "loading": "Loading...",
+    "signIn": "Sign in with your email to view assigned rosters",
+    "error": "Could not complete this staff access request.",
+    "none": "No staff invitations or memberships yet.",
+    "empty": "No sponsored or invited students yet.",
+    "acceptTitle": "Accept institution staff invite",
+    "acceptSummary": "Join {institution} as basic roster staff using {email}.",
+    "consentLabel": "I agree to the DPDP privacy notice and email OTP verification.",
+    "sendCode": "Send email verification code",
+    "otpLabel": "6-digit verification code",
+    "acceptButton": "Verify and open roster",
+    "invalidInvite": "This invitation link is invalid, expired, or revoked."
   }
 }
