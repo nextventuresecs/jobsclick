@@ -540,6 +540,8 @@
     "subtitle": "Dedicated onboarding for District Industries Centres (DIC), State MSME Departments, and Industry Associations. Upload your verified company rosters via Excel or CSV spreadsheet to onboard employers in structured waves.",
     "downloadExcel": "Download Excel Template (.xlsx)",
     "downloadCsv": "Download CSV (.csv)",
+    "channelSms": "SMS wave",
+    "channelEmailOnly": "Email only (₹0)",
     "inv2Title": "Hard Invariant #2: Invited State",
     "inv2Desc": "All companies are created in invited status. Zero SMS or spam is sent upon file upload.",
     "inv3Title": "Hard Invariant #3: Source Auditing",

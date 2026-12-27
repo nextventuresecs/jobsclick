@@ -16,7 +16,8 @@ export const bulkUploadSchema = bulkRosterMetadataSchema.extend({
 export const inviteWaveSchema = z.object({
   batchId: z.string().min(1, 'Batch ID is required'),
   waveSize: z.coerce.number().int().positive().max(10000, 'Max wave size is 10,000'),
-  costPerSmsInr: z.coerce.number().positive().default(0.2),
+  costPerSmsInr: z.coerce.number().min(0).default(0.2),
+  channel: z.enum(['sms', 'email']).default('sms'),
 });
 
 export const updateWaveStatusSchema = z.object({

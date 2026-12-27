@@ -194,15 +194,41 @@ export function BulkUploadModal({
             </a>
           )}
 
-          {s.invitePreview && (
-            <div className="space-y-2 rounded-xl border border-teal-200 bg-white p-4 text-xs">
-              <h4 className="font-bold text-charcoal-dark">{t('waveHeading')}</h4>
-              <p className="tabular-nums">
-                {t('maximumWaveRecipients', { count: s.invitePreview.waveSize })}
-              </p>
-              <p className="tabular-nums">
-                {t('maximumWaveCost', { cost: s.invitePreview.totalCostInr.toFixed(2) })}
-              </p>
+          {s.batchStatus === 'completed' && (
+            <div className="space-y-3 rounded-xl border border-teal-200 bg-white p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-bold text-charcoal-dark">{t('waveHeading')}</h4>
+                <div className="flex gap-2" role="group" aria-label={t('waveHeading')}>
+                  {(['sms', 'email'] as const).map((channel) => {
+                    const selected = (s.inviteChannel ?? 'sms') === channel;
+                    return (
+                      <button
+                        key={channel}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => void s.handleSelectInviteChannel?.(channel)}
+                        className={`min-h-11 rounded-lg border px-3 text-xs font-semibold ${
+                          selected
+                            ? 'border-teal-600 bg-teal-50 text-teal-900'
+                            : 'border-surface-border bg-white text-gray-muted hover:bg-gray-soft'
+                        }`}
+                      >
+                        {bulk(channel === 'email' ? 'channelEmailOnly' : 'channelSms')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {s.invitePreview && (
+                <>
+                  <p className="tabular-nums">
+                    {t('maximumWaveRecipients', { count: s.invitePreview.waveSize })}
+                  </p>
+                  <p className="tabular-nums">
+                    {t('maximumWaveCost', { cost: s.invitePreview.totalCostInr.toFixed(2) })}
+                  </p>
+                </>
+              )}
             </div>
           )}
 

@@ -23,6 +23,8 @@ export interface BulkUploadState {
   setSelectedFile: (f: File | null) => void;
   isUploading: boolean;
   isSchedulingWave: boolean;
+  inviteChannel?: 'sms' | 'email';
+  handleSelectInviteChannel?: (channel: 'sms' | 'email') => void | Promise<void>;
   invitePreview: InvitePreview | null;
   uploadStatusText: string;
   activeBatchId: string | null;

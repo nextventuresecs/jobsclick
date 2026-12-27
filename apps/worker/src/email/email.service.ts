@@ -40,6 +40,29 @@ function maskEmail(email: string | null | undefined): string {
 }
 
 export class WorkerEmailService {
+  async sendStudentRosterInvite(
+    email: string,
+    invitationId: string,
+    language: 'en' | 'hi',
+  ): Promise<SendEmailResult> {
+    const web = process.env['WEB_URL'] || process.env['APP_URL'] || 'http://localhost:3000';
+    const workspace = new URL(language === 'hi' ? '/hi/workspace' : '/workspace', web);
+    workspace.searchParams.set('invite', 'student');
+    const subject =
+      language === 'hi' ? 'JobsClick छात्र आमंत्रण' : 'JobsClick student invitation';
+    const instruction =
+      language === 'hi'
+        ? 'आपके संस्थान ने आपको JobsClick पर आमंत्रित किया है। इस ईमेल पते पर आए सत्यापन कोड से साइन इन करें।'
+        : 'Your institution invited you to JobsClick. Sign in with a verification code sent to this email address.';
+    return this.sendEmail({
+      to: email,
+      subject,
+      text: `${instruction}\n\n${workspace.href}`,
+      html: `<p>${instruction}</p><p><a href="${workspace.href}">JobsClick</a></p>`,
+      idempotencyKey: `student-invite/${invitationId}`,
+    });
+  }
+
   private readonly defaultFrom =
     process.env['EMAIL_FROM'] || 'JobsClick Alerts <alerts@example.com>';
 

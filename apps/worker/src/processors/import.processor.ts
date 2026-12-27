@@ -381,9 +381,10 @@ export class ImportProcessor {
               }
             }
 
-            // 4. Send Welcome Onboarding Email to all email recipients
+            // 4. Send Welcome Onboarding Email inline for non-student rows only.
+            // Student rows wait for controlled email-only invite waves (Decision #4, BULK-02/03).
             for (const item of deduplicatedChunk) {
-              if (item.email) {
+              if (item.email && item.role !== 'job_seeker') {
                 try {
                   await this.emailService.sendBulkOnboardingWelcomeEmail({
                     email: item.email,

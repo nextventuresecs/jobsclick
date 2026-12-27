@@ -5,7 +5,7 @@ import { WorkerEmailService } from '../src/email/email.service.js';
 import { createMockSupabase } from './fixtures/import-supabase.js';
 
 describe('BULK-02 contact-only CSV ingestion (email or mobile)', () => {
-  it('imports student with email only and sends welcome email with login steps', async () => {
+  it('imports student with email only in invited state without sending inline welcome emails', async () => {
     const database = createMockSupabase();
     const mockEmailService = {
       sendBulkOnboardingWelcomeEmail: vi.fn().mockResolvedValue({ success: true }),
@@ -33,13 +33,7 @@ describe('BULK-02 contact-only CSV ingestion (email or mobile)', () => {
       status: 'invited',
       source: 'Indore Engineering College',
     });
-    expect(mockEmailService.sendBulkOnboardingWelcomeEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        email: 'student1@test.in',
-        role: 'job_seeker',
-        source: 'Indore Engineering College',
-      }),
-    );
+    expect(mockEmailService.sendBulkOnboardingWelcomeEmail).not.toHaveBeenCalled();
   });
 
   it('rejects rows where both email and mobile are missing or invalid', async () => {
@@ -76,6 +70,7 @@ describe('BULK-02 contact-only CSV ingestion (email or mobile)', () => {
       const result = await processor.process({
         data: {
           batchId,
+          entityType: 'employer',
           source: 'Fixture College',
           csvContent: `email,phone\n${email},${phone}\n${email},${phone}\n${email},12345`,
         },
@@ -84,7 +79,7 @@ describe('BULK-02 contact-only CSV ingestion (email or mobile)', () => {
 
       expect(result).toEqual({
         batchId,
-        entityType: 'student',
+        entityType: 'employer',
         totalRows: 3,
         processedRows: 3,
         validRows: 1,
