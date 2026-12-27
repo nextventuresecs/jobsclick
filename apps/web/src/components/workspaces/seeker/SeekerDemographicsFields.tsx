@@ -115,6 +115,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
 
         <div className="sm:col-span-2">
           <StateDistrictPicker
+            entityType="job_seeker_profile"
             stateCode={formData.formStateCode}
             districtId={formData.formDistrictId}
             stateName={formData.formState}

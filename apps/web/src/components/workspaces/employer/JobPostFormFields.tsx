@@ -170,6 +170,7 @@ export function JobPostFormFields({ formData: d }: { readonly formData: JobPostF
           </div>
           <div className="sm:col-span-2">
             <StateDistrictPicker
+              entityType="job"
               stateCode={d.jobStateCode}
               districtId={d.jobDistrictId}
               stateName={d.jobState}
