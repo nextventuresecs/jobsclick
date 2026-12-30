@@ -2,10 +2,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import type {
-  SeekerCertification,
-  SeekerEducation,
-  SeekerExperience,
+import {
+  isEligibleForPublicPortfolio,
+  type PortfolioItem,
+  type ProfileVisibility,
+  type SeekerCertification,
+  type SeekerEducation,
+  type SeekerExperience,
 } from '@indian-job-portal/validation';
 import type { SeekerProfileData } from '../../../data/sampleWorkspaces';
 import {
@@ -34,8 +37,16 @@ import {
 } from './SingleEntryModalForms';
 import { ProfileCover } from './ProfileCover';
 import { SectionEditorSheet } from './SectionEditorSheet';
-import { ShareProfileDropdown } from './ShareProfileDropdown';
+import { ShareProfileSheet } from './ShareProfileSheet';
+import {
+  VisibilityToggleBar,
+  type PublicPortfolioSections,
+  type VisibilityToggleBarPatch,
+} from './VisibilityToggleBar';
+import { updateSeekerVisibilityApi } from './seekerApi';
 import { AddProfileSectionDropdown } from './AddProfileSectionDropdown';
+import { FeaturedProjectsSection, type ProjectCardItem } from './FeaturedProjectsSection';
+import { ProjectEditorDrawer } from './ProjectEditorDrawer';
 import { EntityLogoPlaceholder } from './PremiumFieldControls';
 import { SafeMarkdownText } from './SafeMarkdownText';
 import {
@@ -80,6 +91,7 @@ interface SeekerProfileV2Props {
 const SECTION_TITLE_KEYS: Record<EditableProfileSection, string> = {
   hero: 'v2EditHeroTitle',
   about: 'secBio',
+  projects: 'featuredProjectsHeading',
   skills: 'secSkills',
   experience: 'addExperienceTitle',
   education: 'addEducationTitle',
@@ -104,12 +116,23 @@ function isValidOptionalYear(year?: string): boolean {
   return num >= 1950 && num <= maxYear;
 }
 
-function getPublicShareUrl(profile: SeekerProfileData): string | undefined {
-  const slug = (profile as SeekerProfileData & { slug?: string }).slug;
-  if (!slug) return undefined;
+function getPublicShareUrl(profile: SeekerProfileData, visibility?: ProfileVisibility, handle?: string): string | undefined {
+  const effectiveVisibility = visibility ?? profile.visibility ?? 'private';
+  const normalizedHandle = (handle ?? profile.handle ?? '').trim().toLowerCase();
+  if (effectiveVisibility !== 'public' || !normalizedHandle) return undefined;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://jobsclick.in';
-  return `${origin}/profile/${encodeURIComponent(slug)}`;
+  return `${origin}/p/${encodeURIComponent(normalizedHandle)}`;
 }
+
+const DEFAULT_VISIBLE_SECTIONS: PublicPortfolioSections = {
+  projects: true,
+  skills: true,
+  experience: true,
+  education: true,
+  certifications: true,
+  social: true,
+  institutionBadge: false,
+};
 
 function extractBackendExtras(profile: SeekerProfileData): Partial<SeekerProfileExtras> {
   const p = profile as SeekerProfileData & {
@@ -187,7 +210,27 @@ export function SeekerProfileV2({
 
   const [previewAudience, setPreviewAudience] = useState<ProfilePreviewAudience>('employer');
   const isOwnerEditable = previewAudience === 'employer';
-  const [availability, setAvailability] = useState<AvailabilityStatus>('open');
+  const [availability, setAvailability] = useState<AvailabilityStatus>(profile.availability ?? 'open');
+  const [availabilityMenuOpen, setAvailabilityMenuOpen] = useState(false);
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
+  const availabilityMenuRef = useRef<HTMLDivElement | null>(null);
+  const [portfolioVisibility, setPortfolioVisibility] = useState<ProfileVisibility>(
+    profile.visibility ?? 'private',
+  );
+  const [portfolioHandle, setPortfolioHandle] = useState<string>(profile.handle ?? '');
+  const [portfolioIndexable, setPortfolioIndexable] = useState<boolean>(
+    Boolean(profile.indexable),
+  );
+  const [portfolioSections, setPortfolioSections] = useState<PublicPortfolioSections>(() => ({
+    ...DEFAULT_VISIBLE_SECTIONS,
+    ...(profile.publicSections ?? {}),
+    projects: profile.publicSections?.projects ?? DEFAULT_VISIBLE_SECTIONS.projects,
+  }));
+  const [visibilitySaving, setVisibilitySaving] = useState(false);
+  const [visibilitySaveError, setVisibilitySaveError] = useState<string | null>(null);
+  const [visibilitySaveSuccess, setVisibilitySaveSuccess] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<EditableProfileSection | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingPrimaryEdu, setEditingPrimaryEdu] = useState(false);
@@ -208,6 +251,275 @@ export function SeekerProfileV2({
     ...extractBackendExtras(profile),
   }));
   const [draftExtras, setDraftExtras] = useState<SeekerProfileExtras>(extras);
+  const [projects, setProjects] = useState<ProjectCardItem[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [projectDrawerOpen, setProjectDrawerOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<PortfolioItem | null>(null);
+  const [projectSaving, setProjectSaving] = useState(false);
+  const [projectSaveError, setProjectSaveError] = useState<string | null>(null);
+  const [projectToast, setProjectToast] = useState<{
+    message: string;
+    undoProjectId?: string;
+  } | null>(null);
+
+  const profileHandle = (portfolioHandle.trim().toLowerCase() || profile.handle || null);
+
+  // Keep local visibility + availability state aligned with server profile reloads
+  useEffect(() => {
+    if (profile.availability) setAvailability(profile.availability);
+    if (profile.visibility) setPortfolioVisibility(profile.visibility);
+    if (typeof profile.handle === 'string') setPortfolioHandle(profile.handle);
+    if (typeof profile.indexable === 'boolean') setPortfolioIndexable(profile.indexable);
+    if (profile.publicSections) {
+      setPortfolioSections({
+        ...DEFAULT_VISIBLE_SECTIONS,
+        ...profile.publicSections,
+        projects: profile.publicSections.projects,
+      });
+    }
+  }, [
+    profile.availability,
+    profile.visibility,
+    profile.handle,
+    profile.indexable,
+    profile.publicSections,
+  ]);
+
+  // Close availability menu on outside click or Escape
+  useEffect(() => {
+    if (!availabilityMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        availabilityMenuRef.current &&
+        !availabilityMenuRef.current.contains(event.target as Node)
+      ) {
+        setAvailabilityMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAvailabilityMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [availabilityMenuOpen]);
+
+  const mapVisibilityErrorCode = (code: string): string => {
+    if (code === 'HANDLE_TAKEN') return t('visibilityHandleTakenError');
+    if (code === 'PORTFOLIO_AGE_INELIGIBLE') return t('visibilityAgeIneligibleError');
+    return t('visibilitySaveError');
+  };
+
+  const handleVisibilityChange = (patch: Partial<VisibilityToggleBarPatch>) => {
+    setVisibilitySaveSuccess(false);
+    setVisibilitySaveError(null);
+    if (patch.visibility !== undefined) setPortfolioVisibility(patch.visibility);
+    if (patch.handle !== undefined) setPortfolioHandle(patch.handle);
+    if (patch.indexable !== undefined) setPortfolioIndexable(patch.indexable);
+    if (patch.publicSections !== undefined) setPortfolioSections(patch.publicSections);
+  };
+
+  const handleSaveVisibility = async () => {
+    setVisibilitySaving(true);
+    setVisibilitySaveError(null);
+    setVisibilitySaveSuccess(false);
+    const trimmedHandle = portfolioHandle.trim().toLowerCase();
+    const res = await updateSeekerVisibilityApi({
+      ...(trimmedHandle ? { handle: trimmedHandle } : {}),
+      visibility: portfolioVisibility,
+      indexable: portfolioIndexable,
+      availability,
+      publicSections: portfolioSections,
+    });
+    setVisibilitySaving(false);
+    if (!res.ok) {
+      setVisibilitySaveError(mapVisibilityErrorCode(res.code));
+      return;
+    }
+    setPortfolioVisibility(res.data.visibility);
+    setPortfolioHandle(res.data.handle ?? '');
+    setPortfolioIndexable(res.data.indexable);
+    setAvailability(res.data.availability);
+    setPortfolioSections({
+      ...DEFAULT_VISIBLE_SECTIONS,
+      ...res.data.publicSections,
+      projects: res.data.publicSections.projects,
+    });
+    setVisibilitySaveSuccess(true);
+  };
+
+  const handleSelectAvailability = async (next: AvailabilityStatus) => {
+    setAvailabilityMenuOpen(false);
+    if (next === availability || availabilitySaving) return;
+    const previous = availability;
+    setAvailability(next);
+    setAvailabilityError(null);
+    setAvailabilitySaving(true);
+    const trimmedHandle = portfolioHandle.trim().toLowerCase();
+    const res = await updateSeekerVisibilityApi({
+      ...(trimmedHandle ? { handle: trimmedHandle } : {}),
+      visibility: portfolioVisibility,
+      indexable: portfolioIndexable,
+      availability: next,
+      publicSections: portfolioSections,
+    });
+    setAvailabilitySaving(false);
+    if (!res.ok) {
+      setAvailability(previous);
+      setAvailabilityError(t('availabilitySaveError'));
+    }
+  };
+
+  const portfolioHiddenReason: 'profile_private' | 'projects_section_off' | null =
+    portfolioVisibility !== 'public'
+      ? 'profile_private'
+      : !portfolioSections.projects
+        ? 'projects_section_off'
+        : null;
+
+  const hasPublicProjectHidden =
+    isOwnerEditable &&
+    Boolean(portfolioHiddenReason) &&
+    projects.some((item) => item.visibility === 'public');
+
+  const isEligibleForPublic = isEligibleForPublicPortfolio(profile.dob);
+
+  const jumpToVisibilitySection = () => {
+    setShareSheetOpen(false);
+    const el = document.getElementById('section-public-portfolio');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const loadProjects = useMemo(
+    () => async (audience: ProfilePreviewAudience) => {
+      if (!userId) return;
+      setProjectsLoading(true);
+      setProjectsError(null);
+      try {
+        const endpoint =
+          audience === 'public'
+            ? '/api/bff/profiles/seeker/me/projects/preview?audience=public'
+            : '/api/bff/profiles/seeker/me/projects';
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = (await res.json()) as ProjectCardItem[];
+        setProjects(Array.isArray(data) ? data : []);
+      } catch {
+        setProjectsError(t('featuredProjectsError'));
+      } finally {
+        setProjectsLoading(false);
+      }
+    },
+    [userId, t],
+  );
+
+  useEffect(() => {
+    void loadProjects(previewAudience);
+  }, [previewAudience, loadProjects]);
+
+  const handleSaveProject = async (item: PortfolioItem, isEdit: boolean): Promise<boolean> => {
+    setProjectSaving(true);
+    setProjectSaveError(null);
+    try {
+      const endpoint = isEdit
+        ? `/api/bff/profiles/seeker/me/projects/${encodeURIComponent(item.id)}`
+        : '/api/bff/profiles/seeker/me/projects';
+      const res = await fetch(endpoint, {
+        method: isEdit ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(item),
+      });
+      if (res.status === 409) {
+        const payload = (await res.json().catch(() => null)) as { code?: string } | null;
+        setProjectSaveError(
+          payload?.code === 'MAX_FEATURED_PROJECTS'
+            ? t('projectMaxFeaturedError')
+            : t('projectSaveFailedError'),
+        );
+        return false;
+      }
+      if (res.status === 403) {
+        const payload = (await res.json().catch(() => null)) as { code?: string } | null;
+        setProjectSaveError(
+          payload?.code === 'MEDIA_OWNERSHIP_DENIED'
+            ? t('projectMediaOwnershipError')
+            : t('projectSaveFailedError'),
+        );
+        return false;
+      }
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => null)) as { code?: string } | null;
+        setProjectSaveError(
+          payload?.code
+            ? `${t('projectSaveFailedError')} (${payload.code})`
+            : t('projectSaveFailedError'),
+        );
+        return false;
+      }
+      setProjectDrawerOpen(false);
+      setEditingProject(null);
+      await loadProjects(previewAudience);
+      return true;
+    } catch {
+      setProjectSaveError(t('projectSaveFailedError'));
+      return false;
+    } finally {
+      setProjectSaving(false);
+    }
+  };
+
+  const handleDeleteProject = async (item: ProjectCardItem) => {
+    setProjectSaving(true);
+    setProjectSaveError(null);
+    try {
+      const res = await fetch(
+        `/api/bff/profiles/seeker/me/projects/${encodeURIComponent(item.id)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        setProjectSaveError(t('projectSaveFailedError'));
+        return;
+      }
+      setProjectDrawerOpen(false);
+      setEditingProject(null);
+      setProjectToast({ message: t('projectDeletedToast'), undoProjectId: item.id });
+      await loadProjects(previewAudience);
+    } catch {
+      setProjectSaveError(t('projectSaveFailedError'));
+    } finally {
+      setProjectSaving(false);
+    }
+  };
+
+  const handleRestoreProject = async (projectId: string) => {
+    try {
+      const res = await fetch(
+        `/api/bff/profiles/seeker/me/projects/${encodeURIComponent(projectId)}/restore`,
+        { method: 'POST' },
+      );
+      if (!res.ok) {
+        setProjectToast({ message: t('projectSaveFailedError') });
+        return;
+      }
+      const data = (await res.json().catch(() => null)) as {
+        unfeaturedOnRestore?: boolean;
+      } | null;
+      setProjectToast({
+        message: data?.unfeaturedOnRestore
+          ? t('projectRestoredUnfeaturedToast')
+          : t('projectRestoredToast'),
+      });
+      await loadProjects(previewAudience);
+    } catch {
+      setProjectToast({ message: t('projectSaveFailedError') });
+    }
+  };
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -240,7 +552,6 @@ export function SeekerProfileV2({
   const locationText = [profile.city, profile.state].filter(Boolean).join(', ');
   const headline = extras.headline || profile.currentRole || profile.qualification || t('roleFresher');
   const initial = (profile.name?.trim().charAt(0) || 'U').toUpperCase();
-  const shareUrl = getPublicShareUrl(profile);
 
   // Persist local draft when editing a section
   useEffect(() => {
@@ -251,6 +562,12 @@ export function SeekerProfileV2({
   }, [activeSection, isDirty, formData, userId]);
 
   const openSection = (section: EditableProfileSection, index: number | null = null) => {
+    if (section === 'projects') {
+      setEditingProject(null);
+      setProjectSaveError(null);
+      setProjectDrawerOpen(true);
+      return;
+    }
     onResetForm();
     setDraftExtras(extras);
     setFieldErrors({});
@@ -653,6 +970,10 @@ export function SeekerProfileV2({
   const quickLinks = [
     { id: 'section-hero', label: t('navQuickOverview'), done: Boolean(profile.name && profile.avatar) },
     { id: 'section-about', label: t('navQuickAbout'), done: Boolean(profile.bio?.trim()) },
+    ...(isOwnerEditable
+      ? [{ id: 'section-public-portfolio', label: t('visibilityNavLabel'), done: portfolioVisibility === 'public' && Boolean(profileHandle) }]
+      : []),
+    { id: 'section-projects', label: t('navQuickProjects'), done: projects.length > 0 },
     { id: 'section-experience', label: t('navQuickProof'), done: experiences.length > 0 },
     { id: 'section-education', label: t('navQuickEducation'), done: Boolean(profile.qualification || educations.length > 0) },
     { id: 'section-certifications', label: t('navQuickCerts'), done: certifications.length > 0 },
@@ -854,11 +1175,12 @@ export function SeekerProfileV2({
                       <AddProfileSectionDropdown
                         onSelectSection={(section) => openSection(section, null)}
                         completed={{
+                          about: Boolean(profile.bio?.trim()),
+                          projects: projects.length > 0,
                           experience: experiences.length > 0,
                           education: Boolean(profile.qualification || educations.length > 0),
                           certifications: certifications.length > 0,
                           skills: profile.skills.length > 0,
-                          about: Boolean(profile.bio?.trim()),
                           preferences: profile.preferredCategories.length > 0,
                           social: hasAnySocialLink(extras),
                           privacy: Boolean(profile.dpdpConsentGiven),
@@ -875,12 +1197,15 @@ export function SeekerProfileV2({
                       </button>
                     </>
                   )}
-                  <ShareProfileDropdown
-                    profileName={profile.name}
-                    profileTitle={headline}
-                    shareUrl={shareUrl}
-                    iconOnly
-                  />
+                  <button
+                    type="button"
+                    aria-label={t('shareProfileBtn')}
+                    title={t('shareProfileBtn')}
+                    onClick={() => setShareSheetOpen(true)}
+                    className={sectionBtnClass}
+                  >
+                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
 
@@ -921,27 +1246,65 @@ export function SeekerProfileV2({
                       <span>{locationText}</span>
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAvailability((prev) =>
-                        prev === 'open' ? 'freelance' : prev === 'freelance' ? 'not_looking' : 'open',
-                      )
-                    }
-                    className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-slate-100 px-3 font-semibold text-slate-800 transition-colors hover:bg-slate-200 cursor-pointer"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`h-2 w-2 rounded-full ${
-                        availability === 'open'
-                          ? 'bg-emerald-600'
-                          : availability === 'freelance'
-                            ? 'bg-[#C2410C]'
-                            : 'bg-slate-400'
-                      }`}
-                    />
-                    <span>{availabilityLabel}</span>
-                  </button>
+                  <div ref={availabilityMenuRef} className="relative">
+                    <button
+                      type="button"
+                      aria-haspopup="menu"
+                      aria-expanded={availabilityMenuOpen}
+                      aria-label={t('availabilityMenuLabel')}
+                      disabled={!isOwnerEditable || availabilitySaving}
+                      onClick={() => setAvailabilityMenuOpen((prev) => !prev)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-slate-100 px-3 font-semibold text-slate-800 transition-colors hover:bg-slate-200 disabled:cursor-default disabled:opacity-75 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/25"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 w-2 rounded-full ${
+                          availability === 'open'
+                            ? 'bg-emerald-600'
+                            : availability === 'freelance'
+                              ? 'bg-[#C2410C]'
+                              : 'bg-slate-400'
+                        }`}
+                      />
+                      <span>{availabilityLabel}</span>
+                    </button>
+                    {availabilityMenuOpen && isOwnerEditable && (
+                      <div
+                        role="menu"
+                        aria-label={t('availabilityMenuLabel')}
+                        className="absolute left-0 top-11 z-40 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg"
+                      >
+                        {(
+                          [
+                            ['open', 'bg-emerald-600', t('v2AvailOpen')],
+                            ['freelance', 'bg-[#C2410C]', t('v2AvailFreelance')],
+                            ['not_looking', 'bg-slate-400', t('v2AvailNotLooking')],
+                          ] as const
+                        ).map(([value, dotClass, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={availability === value}
+                            onClick={() => void handleSelectAvailability(value)}
+                            className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                              availability === value
+                                ? 'bg-orange-50 text-[#9A3412]'
+                                : 'text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+                            <span>{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {availabilityError && (
+                    <span role="alert" className="text-xs font-medium text-red-700">
+                      {availabilityError}
+                    </span>
+                  )}
                 </div>
 
                 {hasAnySocialLink(extras) && (
@@ -1000,6 +1363,67 @@ export function SeekerProfileV2({
               <p className="text-sm leading-relaxed text-slate-500">{t('previewNoBioYet')}</p>
             )}
           </section>
+
+          {/* PUBLIC PORTFOLIO VISIBILITY (Owner-only top-level section right after About) */}
+          {isOwnerEditable && (
+            <div id="section-public-portfolio" className="scroll-mt-24">
+              <VisibilityToggleBar
+                visibility={portfolioVisibility}
+                handle={portfolioHandle}
+                indexable={portfolioIndexable}
+                publicSections={portfolioSections}
+                isEligible={isEligibleForPublic}
+                isSaving={visibilitySaving}
+                saveError={visibilitySaveError}
+                saveSuccess={visibilitySaveSuccess}
+                onChange={handleVisibilityChange}
+                onSave={() => void handleSaveVisibility()}
+              />
+            </div>
+          )}
+
+          {/* WARNING: Public project hidden because profile is private or Projects section is off */}
+          {hasPublicProjectHidden && (
+            <div
+              role="note"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950"
+            >
+              <span>
+                {portfolioHiddenReason === 'profile_private'
+                  ? t('projectPublicProfilePrivateWarning')
+                  : t('projectPublicSectionOffWarning')}
+              </span>
+              <button
+                type="button"
+                onClick={jumpToVisibilitySection}
+                className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-amber-300 bg-white px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+              >
+                {t('projectOpenVisibilityCta')}
+              </button>
+            </div>
+          )}
+
+          {/* FEATURED PROJECTS (Right after About, before Experience) */}
+          <FeaturedProjectsSection
+            items={projects}
+            handle={profileHandle}
+            editable={isOwnerEditable}
+            showVisibilityBadges={isOwnerEditable}
+            isLoading={projectsLoading}
+            errorMessage={projectsError}
+            onRetry={() => void loadProjects(previewAudience)}
+            onAdd={() => {
+              setEditingProject(null);
+              setProjectSaveError(null);
+              setProjectDrawerOpen(true);
+            }}
+            onEdit={(item) => {
+              setEditingProject(item);
+              setProjectSaveError(null);
+              setProjectDrawerOpen(true);
+            }}
+            onDelete={(item) => void handleDeleteProject(item)}
+          />
 
           {/* PROOF / WORK SHOWCASE (ALWAYS ABOVE EDUCATION & HISTORY) */}
           <section
@@ -1608,6 +2032,69 @@ export function SeekerProfileV2({
           />
         )}
       </SectionEditorSheet>
+
+      <ProjectEditorDrawer
+        open={projectDrawerOpen}
+        userId={userId}
+        initialItem={editingProject}
+        isSaving={projectSaving}
+        saveError={projectSaveError}
+        portfolioHiddenReason={portfolioHiddenReason}
+        onClose={() => {
+          setProjectDrawerOpen(false);
+          setEditingProject(null);
+          setProjectSaveError(null);
+        }}
+        onSave={handleSaveProject}
+        onDelete={handleDeleteProject}
+      />
+
+      <ShareProfileSheet
+        open={shareSheetOpen}
+        isPublic={portfolioVisibility === 'public' && Boolean(profileHandle)}
+        data={{
+          fullName: profile.name,
+          headline,
+          location: locationText,
+          topSkills: [...profile.skills].slice(0, 3),
+          publicUrl:
+            getPublicShareUrl(profile, portfolioVisibility, portfolioHandle) ??
+            'https://jobsclick.in',
+        }}
+        onClose={() => setShareSheetOpen(false)}
+        onRequestMakePublic={jumpToVisibilitySection}
+      />
+
+      {projectToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-2xl border border-slate-200 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl"
+        >
+          <span>{projectToast.message}</span>
+          {projectToast.undoProjectId && (
+            <button
+              type="button"
+              onClick={() => {
+                const id = projectToast.undoProjectId;
+                setProjectToast(null);
+                if (id) void handleRestoreProject(id);
+              }}
+              className="min-h-9 shrink-0 rounded-full bg-[#C2410C] px-3 text-xs font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+            >
+              {t('projectUndoCta')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setProjectToast(null)}
+            aria-label={t('closeModal')}
+            className="min-h-9 px-1 text-slate-300 hover:text-white cursor-pointer"
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }

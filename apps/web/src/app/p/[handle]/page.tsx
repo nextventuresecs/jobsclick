@@ -18,7 +18,7 @@ import {
 } from '@indian-job-portal/validation';
 import { getServerFeatureFlags } from '../../../lib/feature-flags';
 import { ProfileCover } from '../../../components/workspaces/seeker/ProfileCover';
-import { ProjectsShowcaseSection } from '../../../components/workspaces/seeker/ProjectShowcaseCard';
+import { FeaturedProjectsSection } from '../../../components/workspaces/seeker/FeaturedProjectsSection';
 import { SocialPostsSection } from '../../../components/workspaces/seeker/SocialPostsSection';
 import { SocialLinksStrip } from '../../../components/workspaces/seeker/SocialLinksEditor';
 import { ShareProfileDropdown } from '../../../components/workspaces/seeker/ShareProfileDropdown';
@@ -273,9 +273,12 @@ export default async function PublicPortfolioPage({
         </section>
       )}
 
-      {/* Portfolio Projects Grid */}
-      {profile.publicSections.showcase && profile.portfolioItems.length > 0 && (
-        <ProjectsShowcaseSection items={profile.portfolioItems} />
+      {/* Featured Projects (gated strictly on publicSections.projects) */}
+      {profile.publicSections.projects && profile.portfolioItems.length > 0 && (
+        <FeaturedProjectsSection
+          items={profile.portfolioItems}
+          handle={profile.handle}
+        />
       )}
 
       {/* Embedded Best Work Social Posts */}

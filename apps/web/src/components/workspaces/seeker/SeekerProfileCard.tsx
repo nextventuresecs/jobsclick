@@ -77,10 +77,10 @@ function isValidOptionalYear(year?: string): boolean {
 }
 
 function getPublicShareUrl(profile: SeekerProfileData): string | undefined {
-  const slug = (profile as SeekerProfileData & { slug?: string }).slug;
-  if (!slug) return undefined;
+  const handle = profile.handle?.trim().toLowerCase();
+  if (profile.visibility !== 'public' || !handle) return undefined;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://jobsclick.in';
-  return `${origin}/profile/${encodeURIComponent(slug)}`;
+  return `${origin}/p/${encodeURIComponent(handle)}`;
 }
 
 function createBlankExperience(): SeekerExperience {

@@ -5,7 +5,8 @@ import { useTranslations } from 'next-intl';
 import { Check, Globe, Loader2, Lock, ShieldAlert } from 'lucide-react';
 
 export interface PublicPortfolioSections {
-  readonly showcase: boolean;
+  readonly showcase?: boolean;
+  readonly projects: boolean;
   readonly skills: boolean;
   readonly experience: boolean;
   readonly education: boolean;
@@ -30,14 +31,16 @@ export interface VisibilityToggleBarProps {
   readonly publicSections: PublicPortfolioSections;
   readonly isEligible?: boolean;
   readonly isSaving?: boolean;
+  readonly saveError?: string | null;
+  readonly saveSuccess?: boolean;
   readonly onChange: (patch: Partial<VisibilityToggleBarPatch>) => void;
   readonly onSave?: () => void;
 }
 
 const SECTION_KEYS: readonly {
-  readonly key: keyof PublicPortfolioSections;
+  readonly key: keyof Omit<PublicPortfolioSections, 'showcase'>;
   readonly labelKey:
-    | 'visibilitySectionShowcase'
+    | 'visibilitySectionProjects'
     | 'visibilitySectionSkills'
     | 'visibilitySectionExperience'
     | 'visibilitySectionEducation'
@@ -45,7 +48,7 @@ const SECTION_KEYS: readonly {
     | 'visibilitySectionSocial'
     | 'visibilitySectionInstitutionBadge';
 }[] = [
-  { key: 'showcase', labelKey: 'visibilitySectionShowcase' },
+  { key: 'projects', labelKey: 'visibilitySectionProjects' },
   { key: 'skills', labelKey: 'visibilitySectionSkills' },
   { key: 'experience', labelKey: 'visibilitySectionExperience' },
   { key: 'education', labelKey: 'visibilitySectionEducation' },
@@ -72,6 +75,8 @@ export function VisibilityToggleBar({
   publicSections,
   isEligible = true,
   isSaving = false,
+  saveError = null,
+  saveSuccess = false,
   onChange,
   onSave,
 }: VisibilityToggleBarProps) {
@@ -92,7 +97,7 @@ export function VisibilityToggleBar({
     onChange({ visibility: next });
   };
 
-  const handleToggleSection = (key: keyof PublicPortfolioSections) => {
+  const handleToggleSection = (key: keyof Omit<PublicPortfolioSections, 'showcase'>) => {
     onChange({
       publicSections: {
         ...publicSections,
@@ -288,7 +293,19 @@ export function VisibilityToggleBar({
 
       {/* Optional Save button */}
       {onSave && (
-        <div className="mt-6 flex justify-end border-t border-[#E2E8F0] pt-4">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4">
+          <div className="min-w-0 flex-1">
+            {saveError && (
+              <p role="alert" className="text-xs font-medium text-red-700">
+                {saveError}
+              </p>
+            )}
+            {!saveError && saveSuccess && (
+              <p role="status" className="text-xs font-medium text-emerald-700">
+                {t('visibilitySaved')}
+              </p>
+            )}
+          </div>
           <button
             type="button"
             disabled={isSaving || (isPublic && !handleIsValid)}

@@ -25,6 +25,7 @@ import {
 } from '../src/components/workspaces/seeker/VisibilityToggleBar';
 
 const defaultSections: PublicPortfolioSections = {
+  projects: true,
   showcase: true,
   skills: true,
   experience: true,
@@ -132,7 +133,7 @@ describe('VisibilityToggleBar', () => {
       />,
     );
 
-    expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Showcase/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Featured Projects/);
     expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Skills/);
     expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Experience/);
     expect(html).toMatch(/aria-pressed="false"[^>]*>.*?Education/);

@@ -7,6 +7,7 @@ import {
   Briefcase,
   Check,
   FileText,
+  FolderPlus,
   GraduationCap,
   Link2,
   MapPin,
@@ -31,11 +32,12 @@ interface MenuEntry {
 }
 
 const CORE_ITEMS: readonly MenuEntry[] = [
+  { section: 'about', labelKey: 'secBio', Icon: FileText },
+  { section: 'projects', labelKey: 'projectAddCta', Icon: FolderPlus },
   { section: 'experience', labelKey: 'addExperienceTitle', Icon: Briefcase },
   { section: 'education', labelKey: 'addEducationTitle', Icon: GraduationCap },
   { section: 'certifications', labelKey: 'addCertificationTitle', Icon: Award },
   { section: 'skills', labelKey: 'secSkills', Icon: Wrench },
-  { section: 'about', labelKey: 'secBio', Icon: FileText },
 ];
 
 const MORE_ITEMS: readonly MenuEntry[] = [

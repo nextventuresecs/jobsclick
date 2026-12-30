@@ -1,5 +1,11 @@
 import * as Sentry from '@sentry/nextjs';
-import type { SeekerMediaKind } from '@indian-job-portal/validation';
+import type {
+  AvailabilityStatus,
+  ProfileVisibility,
+  ProfileVisibilityUpdateInput,
+  PublicSectionsConfig,
+  SeekerMediaKind,
+} from '@indian-job-portal/validation';
 import type { SeekerProfileData, ApplicationData } from '../../../data/sampleWorkspaces';
 
 interface ApiCandidateAppRow {
@@ -51,6 +57,19 @@ export async function fetchSeekerProfile(
 
     return {
       id: data.id,
+      slug: typeof data.slug === 'string' ? data.slug : undefined,
+      handle: typeof data.handle === 'string' ? data.handle : null,
+      visibility: data.visibility === 'public' ? 'public' : 'private',
+      indexable: Boolean(data.indexable),
+      availability:
+        data.availability === 'freelance' || data.availability === 'not_looking'
+          ? data.availability
+          : 'open',
+      publicSections:
+        data.publicSections && typeof data.publicSections === 'object'
+          ? (data.publicSections as PublicSectionsConfig)
+          : undefined,
+      publishedAt: typeof data.publishedAt === 'string' ? data.publishedAt : null,
       name: data.fullName,
       avatar: data.photoUrl || undefined,
       coverUrl: data.coverUrl || undefined,
@@ -222,6 +241,42 @@ export async function uploadSeekerMediaApi(
     throw new Error(code);
   }
   return res.json();
+}
+
+export interface SeekerVisibilityResponse {
+  handle: string | null;
+  visibility: ProfileVisibility;
+  indexable: boolean;
+  availability: AvailabilityStatus;
+  publicSections: PublicSectionsConfig;
+  publishedAt: string | null;
+}
+
+export async function updateSeekerVisibilityApi(
+  payload: ProfileVisibilityUpdateInput,
+): Promise<{ ok: true; data: SeekerVisibilityResponse } | { ok: false; code: string }> {
+  try {
+    const res = await fetch('/api/bff/profiles/seeker/me/visibility', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { code?: unknown; error?: unknown };
+      const code =
+        typeof err?.code === 'string'
+          ? err.code
+          : typeof err?.error === 'string'
+            ? err.error
+            : 'VISIBILITY_SAVE_FAILED';
+      return { ok: false, code };
+    }
+    const data = (await res.json()) as SeekerVisibilityResponse;
+    return { ok: true, data };
+  } catch {
+    return { ok: false, code: 'VISIBILITY_SAVE_FAILED' };
+  }
 }
 
 export async function downloadSeekerPdfApi(candidateName?: string): Promise<void> {
