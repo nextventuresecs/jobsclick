@@ -5,6 +5,7 @@ import React from 'react';
 import { WorkspaceShell } from './WorkspaceShell';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
+import { InstitutionStaff } from './institution/InstitutionStaff';
 import {
   InstitutionHeader,
   InstitutionProfileCard,
@@ -198,7 +199,7 @@ export function InstitutionWorkspace() {
 
           {/* TAB 4: PROFILE */}
           {activeTab === 'profile' && (
-            <>
+            <div className="space-y-6">
               {!isEditingProfile ? (
                 <InstitutionProfileCard
                   institution={institution}
@@ -211,7 +212,8 @@ export function InstitutionWorkspace() {
                   onCancel={() => setIsEditingProfile(false)}
                 />
               )}
-            </>
+              <InstitutionStaff />
+            </div>
           )}
 
           {/* TAB 5: STUDENTS ROSTER */}

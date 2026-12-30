@@ -42,6 +42,8 @@ import {
   type PublicSeekerPortfolio,
   type SocialPostItem,
   type SeekerMediaKind,
+  type InstitutionStudentResume,
+  containsDirectContact,
   generatePublicSlug,
   redactCandidateContactsBatch,
   type ViewerContext,
@@ -843,6 +845,75 @@ export class ProfilesService {
       email: string | null;
       contactVisible: boolean;
     })[];
+  }
+
+  async getInstitutionStudentApplications(userId: string, profileId: string) {
+    const applications = await this.profileRepository.findInstitutionStudentApplications(
+      userId,
+      profileId,
+    );
+    if (!applications) {
+      throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    }
+    return applications;
+  }
+
+  async getInstitutionStudentResume(
+    userId: string,
+    profileId: string,
+  ): Promise<InstitutionStudentResume> {
+    const resume = await this.profileRepository.findInstitutionStudentResume(userId, profileId);
+    if (!resume) {
+      throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    }
+    // Allow short digit tokens (HTML5, Python 3, B.Tech 2025) while dropping values with contact details.
+    const SAFE_DISPLAY_RE = /^[\p{L}\p{M}\p{Nd} .’'&+()/-]{1,120}$/u;
+    const DEGREE_ABBR_RE =
+      /(?<![@/\w])(?:B\.Tech|M\.Tech|B\.Sc|M\.Sc|B\.Com|M\.Com|B\.Ed|M\.Ed|B\.Voc|B\.Pharm|M\.Pharm|B\.Arch|Ph\.D)(?![\w./@])/gi;
+    const display = (value: string | null, allowDegrees = false): string | null => {
+      const text = value?.normalize('NFKC').trim();
+      if (!text || !SAFE_DISPLAY_RE.test(text)) return null;
+      const candidate = allowDegrees ? text.replace(DEGREE_ABBR_RE, 'DEGREE') : text;
+      return !containsDirectContact(candidate) ? text : null;
+    };
+    return {
+      name: display(resume.name),
+      qualification: display(resume.qualification, true),
+      city: display(resume.city),
+      skills: (resume.skills ?? []).slice(0, 30).flatMap((skill) => {
+        const safe = display(skill);
+        return safe ? [safe] : [];
+      }),
+      experienceYears:
+        resume.experience_years !== null &&
+        resume.experience_years >= 0 &&
+        resume.experience_years <= 80
+          ? resume.experience_years
+          : null,
+    };
+  }
+
+  async getInstitutionStudentMessages(userId: string, profileId?: string) {
+    const messages = await this.profileRepository.findInstitutionStudentMessages(userId, profileId);
+    if (!messages && profileId) {
+      throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    }
+    return messages ?? [];
+  }
+
+  async sendInstitutionStudentMessage(userId: string, profileId: string, body: string) {
+    if (containsDirectContact(body)) {
+      throw new BadRequestException({ code: 'INSTITUTION_MESSAGE_CONTACT_NOT_ALLOWED' });
+    }
+    const message = await this.profileRepository.sendInstitutionStudentMessage(
+      userId,
+      profileId,
+      body,
+    );
+    if (!message) {
+      throw new NotFoundException({ code: 'INSTITUTION_STUDENT_NOT_FOUND' });
+    }
+    return message;
   }
 
   /**

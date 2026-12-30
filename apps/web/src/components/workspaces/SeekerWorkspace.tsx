@@ -3,6 +3,7 @@
 import { useWorkspaceTabs } from './useWorkspaceTabs';
 import type { SeekerNavTab } from './seeker/SeekerShell';
 import { WorkspaceInbox, useInbox } from './WorkspaceInbox';
+import { InstitutionMessages } from './InstitutionMessages';
 import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft } from 'lucide-react';
@@ -112,29 +113,36 @@ export function SeekerWorkspace() {
       {syncError && <div role="alert" className="mb-3 rounded-xl bg-orange-50 p-3 text-sm">{inboxT('bookmarkError')} <button type="button" className="min-h-11 px-2 font-bold underline" onClick={reloadBookmarks}>{t('retry')}</button></div>}
       {/* HOME */}
       {activeTab === 'home' && (
-        <SeekerHomeTab
-          profile={profile}
-          applications={myApplications}
-          jobs={recommendedJobs}
-          savedJobIds={savedJobIds}
-          onToggleSaveJob={toggleSaveJob}
-          feedFilter={feedFilter}
-          onSelectFeedFilter={handleSelectFeedFilter}
-          isOnboardingComplete={isOnboardingComplete}
-          canEditProfile={canEditProfile}
-          isLoadingApplications={isLoadingApplications}
-          applicationsError={applicationsError}
-          isLoadingJobs={isLoadingJobs}
-          jobsError={jobsError}
-          onRetryJobs={retryJobs}
-          profileError={profileError}
-          onRetryProfile={retryProfile}
-          onOpenProfile={handleOpenProfileForEdit}
-          onOpenActivity={handleOpenActivity}
-          isSponsored={profile.isSponsored}
-          sponsoredByInstitution={profile.sponsoredByInstitution ?? profile.enrolledViaInstitution ?? null}
-          sponsorshipExpiresAt={profile.sponsorshipExpiresAt ?? null}
-        />
+        <>
+          <SeekerHomeTab
+            profile={profile}
+            applications={myApplications}
+            jobs={recommendedJobs}
+            savedJobIds={savedJobIds}
+            onToggleSaveJob={toggleSaveJob}
+            feedFilter={feedFilter}
+            onSelectFeedFilter={handleSelectFeedFilter}
+            isOnboardingComplete={isOnboardingComplete}
+            canEditProfile={canEditProfile}
+            isLoadingApplications={isLoadingApplications}
+            applicationsError={applicationsError}
+            isLoadingJobs={isLoadingJobs}
+            jobsError={jobsError}
+            onRetryJobs={retryJobs}
+            profileError={profileError}
+            onRetryProfile={retryProfile}
+            onOpenProfile={handleOpenProfileForEdit}
+            onOpenActivity={handleOpenActivity}
+            isSponsored={profile.isSponsored}
+            sponsoredByInstitution={profile.sponsoredByInstitution ?? profile.enrolledViaInstitution ?? null}
+            sponsorshipExpiresAt={profile.sponsorshipExpiresAt ?? null}
+          />
+          {profile.isSponsored && (
+            <div className="mt-4">
+              <InstitutionMessages />
+            </div>
+          )}
+        </>
       )}
 
       {/* MY JOBS (Applied / Saved / Interviews) */}

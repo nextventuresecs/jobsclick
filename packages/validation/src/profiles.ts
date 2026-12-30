@@ -5,6 +5,43 @@ import { socialLinksSchema } from './social-posts';
 
 export const seekerTypeSchema = z.enum(['student', 'individual']);
 
+export const institutionStudentMessageSchema = z
+  .object({
+    body: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+
+export type InstitutionStudentMessageInput = z.infer<typeof institutionStudentMessageSchema>;
+
+export interface InstitutionStudentApplication {
+  id: string;
+  jobTitle: string | null;
+  status: string;
+}
+
+export interface InstitutionStudentResume {
+  name: string | null;
+  qualification: string | null;
+  city: string | null;
+  skills: string[];
+  experienceYears: number | null;
+}
+
+export interface InstitutionStudentMessage {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
+/**
+ * Blocks direct contact details (email, URLs, domains, 7+ digits even separated by punctuation)
+ * after Unicode NFKC normalization and stripping invisible format characters (\p{Cf}).
+ */
+export function containsDirectContact(value: string): boolean {
+  const text = value.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  return /@|https?:|\bwww\.|[\p{L}\p{N}-]+\.[\p{L}]{2,}(?:\b|$)|(?:\p{Nd}[\s.()+/-]*){7}/iu.test(text);
+}
+
 export const seekerEmploymentTypeSchema = z.enum([
   'full_time',
   'part_time',

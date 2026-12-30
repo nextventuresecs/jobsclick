@@ -1147,6 +1147,68 @@ export type Database = {
           },
         ]
       }
+      institution_student_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          institution_id: string
+          sender_id: string
+          sponsorship_id: string
+          student_profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          institution_id: string
+          sender_id: string
+          sponsorship_id: string
+          student_profile_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          institution_id?: string
+          sender_id?: string
+          sponsorship_id?: string
+          student_profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "institution_student_messages_institution_id_fkey"
+            columns: ["institution_id"]
+            referencedRelation: "institution_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "institution_student_messages_institution_id_fkey"
+            columns: ["institution_id"]
+            referencedRelation: "public_institution_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "institution_student_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "institution_student_messages_sponsorship_id_fkey"
+            columns: ["sponsorship_id"]
+            referencedRelation: "institution_sponsorships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "institution_student_messages_student_profile_id_fkey"
+            columns: ["student_profile_id"]
+            referencedRelation: "job_seeker_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invitations: {
         Row: {
           batch_id: string | null
@@ -1203,6 +1265,7 @@ export type Database = {
       invite_waves: {
         Row: {
           batch_id: string
+          channel: string
           completed_at: string | null
           cost_per_sms_inr: number
           created_at: string
@@ -1220,6 +1283,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           batch_id: string
+          channel?: string
           completed_at?: string | null
           cost_per_sms_inr: number
           created_at?: string
@@ -1236,6 +1300,7 @@ export type Database = {
         }
         Update: {
           batch_id?: string
+          channel?: string
           completed_at?: string | null
           cost_per_sms_inr?: number
           created_at?: string
@@ -2707,7 +2772,22 @@ export type Database = {
       }
     }
     Functions: {
+      accept_institution_staff_invite: {
+        Args: { p_token_hash: string; p_verified_email: string }
+        Returns: {
+          institution_id: string
+          user_id: string
+        }[]
+      }
       anonymise_user: { Args: { p_user_id: string }; Returns: Json }
+      claim_pending_email_invitations: {
+        Args: { p_batch_id: string; p_limit: number; p_wave_id: string }
+        Returns: {
+          email: string
+          id: string
+          language: string
+        }[]
+      }
       claim_pending_invitations: {
         Args: { p_batch_id: string; p_limit: number; p_wave_id: string }
         Returns: {
@@ -2731,6 +2811,16 @@ export type Database = {
         Args: { p_message_id: string; p_result: Json }
         Returns: boolean
       }
+      current_institution_student_scope: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          grant_id: string
+          institution_id: string
+          owner_id: string
+          profile_id: string
+          student_id: string
+        }[]
+      }
       generate_public_slug: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -2752,6 +2842,22 @@ export type Database = {
           token_version: number
         }[]
       }
+      issue_institution_staff_invite: {
+        Args: { p_actor: string; p_email: string; p_token_hash: string }
+        Returns: {
+          expires_at: string
+          id: string
+        }[]
+      }
+      list_institution_staff_invites: {
+        Args: { p_actor: string }
+        Returns: {
+          email: string
+          expires_at: string
+          id: string
+          status: string
+        }[]
+      }
       promote_job_with_ledger: {
         Args: {
           p_cost?: number
@@ -2760,6 +2866,36 @@ export type Database = {
           p_user_id: string
         }
         Returns: Json
+      }
+      read_institution_member_rosters: {
+        Args: { p_actor: string }
+        Returns: {
+          institution_id: string
+          institution_name: string
+          students: Json
+        }[]
+      }
+      read_institution_student_applications: {
+        Args: { p_actor_id: string; p_profile_id: string }
+        Returns: {
+          applications: Json
+        }[]
+      }
+      read_institution_student_messages: {
+        Args: { p_actor_id: string; p_profile_id?: string }
+        Returns: {
+          messages: Json
+        }[]
+      }
+      read_institution_student_resume: {
+        Args: { p_actor_id: string; p_profile_id: string }
+        Returns: {
+          city: string
+          experience_years: number
+          name: string
+          qualification: string
+          skills: string[]
+        }[]
       }
       read_public_institution_cms: { Args: { p_slug: string }; Returns: Json }
       reclaim_stale_sending_invitations: {
@@ -2777,6 +2913,17 @@ export type Database = {
       release_qstash_delivery: {
         Args: { p_message_id: string }
         Returns: undefined
+      }
+      resolve_institution_staff_invite: {
+        Args: { p_token_hash: string }
+        Returns: {
+          institution_name: string
+          invited_email: string
+        }[]
+      }
+      revoke_institution_staff_invite: {
+        Args: { p_actor: string; p_invite: string }
+        Returns: boolean
       }
       rpc_apply_refund: {
         Args: {
@@ -2840,6 +2987,15 @@ export type Database = {
           p_source: string
           p_storage_path: string
           p_total_rows: number
+        }
+        Returns: string
+      }
+      rpc_create_email_invite_wave_with_outbox: {
+        Args: {
+          p_batch_id: string
+          p_created_by: string
+          p_wave_id: string
+          p_wave_size: number
         }
         Returns: string
       }
@@ -2980,6 +3136,14 @@ export type Database = {
           p_offset?: number
         }
         Returns: Json
+      }
+      send_institution_student_message: {
+        Args: { p_actor_id: string; p_body: string; p_profile_id: string }
+        Returns: {
+          body: string
+          createdAt: string
+          id: string
+        }[]
       }
       unlock_contact_with_ledger: {
         Args: { p_cost: number; p_employer_id: string; p_seeker_id: string }

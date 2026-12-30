@@ -222,12 +222,50 @@ export const OTP_TURNSTILE_ACTIONS = {
   emailOtp: 'email_otp',
   institutionOtp: 'institution_otp',
   institutionRegistrationEmail: 'institution_register_email',
+  institutionStaffInvite: 'institution_staff_invite',
   linkPhone: 'link_phone',
 } as const;
 
 const RequiredTurnstileTokenSchema = z.string().trim()
   .min(1, 'Cloudflare Turnstile token is required')
   .max(2048);
+
+export const institutionStaffTokenSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-f0-9]{64}$/, 'Invalid invitation token');
+
+export const institutionStaffInviteSchema = z
+  .object({
+    email: EmailAddressSchema,
+  })
+  .strict();
+
+export const institutionStaffPreviewSchema = z
+  .object({
+    token: institutionStaffTokenSchema,
+  })
+  .strict();
+
+export const institutionStaffSendOtpSchema = z
+  .object({
+    token: institutionStaffTokenSchema,
+    language: z.enum(['en', 'hi']).default('en'),
+    turnstileToken: RequiredTurnstileTokenSchema,
+  })
+  .strict();
+
+export const institutionStaffAcceptSchema = z
+  .object({
+    token: institutionStaffTokenSchema,
+    code: z.string().regex(/^\d{6}$/, 'OTP must be exactly 6 digits'),
+    consentVersion: z.string().trim().min(1).max(32),
+  })
+  .strict();
+
+export type InstitutionStaffInviteInput = z.infer<typeof institutionStaffInviteSchema>;
+export type InstitutionStaffSendOtpInput = z.infer<typeof institutionStaffSendOtpSchema>;
+export type InstitutionStaffAcceptInput = z.infer<typeof institutionStaffAcceptSchema>;
 
 export const SendEmailOtpSchema = z.object({
   email: z

@@ -1,10 +1,62 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
+import type { InstitutionStudentApplication } from '@indian-job-portal/validation';
 import type { StudentRecordData } from '../../../data/sampleWorkspaces';
 import { Search, PlusCircle, Upload, Share2, Users } from 'lucide-react';
+import { StudentResume } from './StudentResume';
+import { InstitutionMessages } from '../InstitutionMessages';
+
+function StudentApplications({ studentId }: { readonly studentId: string }) {
+  const t = useTranslations('InstitutionStudentActivity');
+  const [result, setResult] = useState<InstitutionStudentApplication[] | 'error' | null>(null);
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetch(`/api/bff/profiles/institution/students/${encodeURIComponent(studentId)}/applications`, {
+      signal: request.signal,
+      cache: 'no-store',
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Student activity unavailable');
+        const data: InstitutionStudentApplication[] = await response.json();
+        if (!request.signal.aborted) setResult(data);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setResult('error');
+      });
+    return () => request.abort();
+  }, [studentId]);
+
+  if (result === null) {
+    return (
+      <p role="status" className="text-xs text-gray-muted">
+        {t('loading')}
+      </p>
+    );
+  }
+  if (result === 'error') {
+    return (
+      <p role="alert" className="text-xs text-red-700">
+        {t('error')}
+      </p>
+    );
+  }
+  if (!result.length) {
+    return <p className="text-xs text-gray-muted">{t('empty')}</p>;
+  }
+  return (
+    <ul className="space-y-1 rounded-xl border border-surface-border bg-white p-3 text-xs text-charcoal">
+      {result.map(({ id, jobTitle, status }) => (
+        <li key={id}>
+          {jobTitle ?? t('unknownJob')} · {t('status', { status })}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 interface StudentDirectoryTableProps {
   readonly students: readonly StudentRecordData[];
@@ -37,8 +89,14 @@ export function StudentDirectoryTable({
   onShareCandidate, onMessage,
 }: StudentDirectoryTableProps) {
   const t = useTranslations('InstitutionWorkspace');
-  const inboxT=useTranslations('workspaceInbox');
+  const inboxT = useTranslations('workspaceInbox');
   const tp = useTranslations('institutionPolish');
+  const activity = useTranslations('InstitutionStudentActivity');
+  const workspace = useTranslations('InstitutionStudentWorkspace');
+  const [openPanel, setOpenPanel] = useState<{
+    id: string;
+    panel: 'applications' | 'resume' | 'messages';
+  } | null>(null);
 
   const hasActiveFilters =
     Boolean(studentSearch.trim()) || streamFilter !== 'all' || statusFilter !== 'all';
@@ -191,9 +249,33 @@ export function StudentDirectoryTable({
                     {st.state === 'invited' ? tp('stateInvited') : tp('stateActive')}
                   </span>
                 </p>
+                {st.state === 'active' && openPanel?.id === st.id && (
+                  <div className="mt-3">
+                    {openPanel.panel === 'applications' && (
+                      <StudentApplications studentId={st.id} />
+                    )}
+                    {openPanel.panel === 'resume' && <StudentResume studentId={st.id} />}
+                    {openPanel.panel === 'messages' && <InstitutionMessages studentId={st.id} />}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {st.state === 'active' &&
+                  (['applications', 'resume', 'messages'] as const).map((panel) => {
+                    const expanded = openPanel?.id === st.id && openPanel.panel === panel;
+                    return (
+                      <button
+                        key={panel}
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setOpenPanel(expanded ? null : { id: st.id, panel })}
+                        className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-teal-700 underline hover:text-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
+                      >
+                        {panel === 'applications' ? activity(panel) : workspace(panel)}
+                      </button>
+                    );
+                  })}
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                     st.profileCompleted

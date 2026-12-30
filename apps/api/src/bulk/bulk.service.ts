@@ -571,19 +571,24 @@ export class BulkService {
     input: InviteWaveInput,
     actor?: AuthenticatedUser,
     upTo = false,
-  ): Promise<{ waveSize: number; costPerSmsInr: number; totalCostInr: number }> {
+  ): Promise<{ waveSize: number; channel: 'sms' | 'email'; costPerSmsInr: number; totalCostInr: number }> {
+    const channel = input.channel === 'email' ? 'email' : 'sms';
+    const costPerUnit = channel === 'email' ? 0 : input.costPerSmsInr;
     const batch = await this.getInviteBatch(input.batchId, actor);
     if (batch.status !== 'completed') {
       throw new BadRequestException({ code: 'BULK_BATCH_NOT_READY' });
     }
     let pendingCount = 0;
     if (!this.isTestMode) {
-      const { count, error } = await this.supabase
+      const baseQuery = this.supabase
         .from('invitations')
         .select('id', { count: 'exact', head: true })
         .eq('batch_id', input.batchId)
-        .eq('status', 'pending')
-        .not('phone', 'is', null);
+        .eq('status', 'pending');
+      const { count, error } =
+        channel === 'email'
+          ? await baseQuery.is('phone', null).not('email', 'is', null)
+          : await baseQuery.not('phone', 'is', null);
 
       if (error) {
         throw new BadRequestException('Failed to check available pending invitations');
@@ -600,10 +605,11 @@ export class BulkService {
       });
     }
     const waveSize = upTo ? Math.min(input.waveSize, pendingCount) : input.waveSize;
-    const totalCostInr = Number((waveSize * input.costPerSmsInr).toFixed(2));
+    const totalCostInr = channel === 'email' ? 0 : Number((waveSize * costPerUnit).toFixed(2));
     return {
       waveSize,
-      costPerSmsInr: input.costPerSmsInr,
+      channel,
+      costPerSmsInr: costPerUnit,
       totalCostInr,
     };
   }
@@ -622,17 +628,22 @@ export class BulkService {
       process.env['OUTBOX_DURABLE_DISPATCH'] === 'true' || process.env['OUTBOX_DURABLE_DISPATCH'] === '1';
 
     if (!this.isTestMode && useDurableOutbox) {
-      const { data: outboxId, error: rpcError } = await this.supabase.rpc(
-        'rpc_create_invite_wave_with_outbox',
-        {
-          p_wave_id: waveId,
-          p_created_by: actor!.id,
-          p_batch_id: input.batchId,
-          p_wave_size: input.waveSize,
-          p_cost_per_sms_inr: input.costPerSmsInr,
-          p_total_cost_inr: preview.totalCostInr,
-        },
-      );
+      const { data: outboxId, error: rpcError } =
+        preview.channel === 'email'
+          ? await this.supabase.rpc('rpc_create_email_invite_wave_with_outbox', {
+              p_wave_id: waveId,
+              p_created_by: actor!.id,
+              p_batch_id: input.batchId,
+              p_wave_size: input.waveSize,
+            })
+          : await this.supabase.rpc('rpc_create_invite_wave_with_outbox', {
+              p_wave_id: waveId,
+              p_created_by: actor!.id,
+              p_batch_id: input.batchId,
+              p_wave_size: input.waveSize,
+              p_cost_per_sms_inr: preview.costPerSmsInr,
+              p_total_cost_inr: preview.totalCostInr,
+            });
       if (rpcError || !outboxId) {
         throw new BadRequestException(`Failed to create wave record: ${rpcError?.message}`);
       }
@@ -642,7 +653,8 @@ export class BulkService {
           waveId,
           batchId: input.batchId,
           waveSize: input.waveSize,
-          costPerSmsInr: input.costPerSmsInr,
+          costPerSmsInr: preview.costPerSmsInr,
+          channel: preview.channel,
           jobId: outboxId,
         });
         await this.supabase.rpc('rpc_complete_dispatch_outbox', { p_id: outboxId });
@@ -657,7 +669,7 @@ export class BulkService {
         createdBy: actor!.id,
         batchId: input.batchId,
         waveSize: input.waveSize,
-        costPerSmsInr: input.costPerSmsInr,
+        costPerSmsInr: preview.costPerSmsInr,
         totalCostInr: preview.totalCostInr,
         sentCount: 0,
         failedCount: 0,
@@ -673,8 +685,9 @@ export class BulkService {
           id: waveId,
           created_by: actor!.id,
           batch_id: input.batchId,
+          channel: preview.channel,
           wave_size: input.waveSize,
-          cost_per_sms_inr: input.costPerSmsInr,
+          cost_per_sms_inr: preview.costPerSmsInr,
           total_cost_inr: preview.totalCostInr,
           status: 'dispatched' as TaskStatus,
         })

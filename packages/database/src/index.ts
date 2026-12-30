@@ -229,6 +229,7 @@ export interface Database {
       invite_waves: TableDefinition<{
         id: string;
         batch_id: string;
+        channel?: 'sms' | 'email';
         wave_size: number;
         cost_per_sms_inr: number;
         total_cost_inr: number;
@@ -299,6 +300,7 @@ export interface Database {
         created_at: string;
         updated_at: string;
       }>;
+      institution_student_messages: GeneratedDatabase['public']['Tables']['institution_student_messages'];
       institution_sponsorships: TableDefinition<{
         id: string;
         institution_id: string;
@@ -659,6 +661,18 @@ export interface Database {
       }>;
     };
     Functions: {
+      claim_pending_email_invitations: GeneratedDatabase['public']['Functions']['claim_pending_email_invitations'];
+      rpc_create_email_invite_wave_with_outbox: GeneratedDatabase['public']['Functions']['rpc_create_email_invite_wave_with_outbox'];
+      accept_institution_staff_invite: GeneratedDatabase['public']['Functions']['accept_institution_staff_invite'];
+      issue_institution_staff_invite: GeneratedDatabase['public']['Functions']['issue_institution_staff_invite'];
+      list_institution_staff_invites: GeneratedDatabase['public']['Functions']['list_institution_staff_invites'];
+      revoke_institution_staff_invite: GeneratedDatabase['public']['Functions']['revoke_institution_staff_invite'];
+      resolve_institution_staff_invite: GeneratedDatabase['public']['Functions']['resolve_institution_staff_invite'];
+      read_institution_member_rosters: GeneratedDatabase['public']['Functions']['read_institution_member_rosters'];
+      read_institution_student_applications: GeneratedDatabase['public']['Functions']['read_institution_student_applications'];
+      read_institution_student_resume: GeneratedDatabase['public']['Functions']['read_institution_student_resume'];
+      read_institution_student_messages: GeneratedDatabase['public']['Functions']['read_institution_student_messages'];
+      send_institution_student_message: GeneratedDatabase['public']['Functions']['send_institution_student_message'];
       register_institution_email_step: {
         Args: { p_email: string; p_action: string; p_payload: Record<string, string | undefined> };
         Returns: { step: 'onboarding' | 'profile' | 'complete' | 'conflict' | 'invalid'; userId?: string };

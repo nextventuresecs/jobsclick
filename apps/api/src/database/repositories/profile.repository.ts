@@ -1,9 +1,13 @@
 import { Injectable, Inject, Optional, InternalServerErrorException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
   generatePublicSlug,
   isTestEnv,
   isStrictEnv,
+  isUuid,
+  type InstitutionStudentApplication,
+  type InstitutionStudentMessage,
   type PortfolioItem,
   type ProfileVisibilityUpdateInput,
   type PublicSectionsConfig,
@@ -1187,5 +1191,169 @@ export class ProfileRepository {
       portfolio_items: portfolioItems,
       social_posts: socialPosts,
     };
+  }
+
+  // ==========================================
+  // Sponsored-Student Workspace (INT-01, AUTH-05)
+  // ==========================================
+  private findTestStudentScope(profileId: string, ownerId?: string) {
+    const profiles = this.persistentStore.getTable<JobSeekerProfileRow>('job_seeker_profiles');
+    const student = profiles[profileId];
+    if (!student || student.seeker_type !== 'student' || !student.institution_id || !student.sponsorship_id) {
+      return null;
+    }
+    const institutions = this.persistentStore.getTable<InstitutionProfileRow>('institution_profiles');
+    const inst = institutions[student.institution_id];
+    if (!inst) return null;
+    if (ownerId && inst.user_id !== ownerId) return null;
+    const grants = this.persistentStore.getTable<InstitutionSponsorshipRow>('institution_sponsorships');
+    const grant = grants[student.sponsorship_id];
+    if (!grant || grant.institution_id !== inst.id || grant.status !== 'active') return null;
+    if (new Date(grant.expires_at).getTime() <= Date.now()) return null;
+    return { student, inst, grantId: grant.id, ownerId: inst.user_id };
+  }
+
+  async findInstitutionStudentApplications(
+    actorId: string,
+    profileId: string,
+  ): Promise<InstitutionStudentApplication[] | null> {
+    if (this.isTestMode) {
+      const scope = this.findTestStudentScope(profileId, actorId);
+      if (!scope) return null;
+      const apps = this.persistentStore.getTable<{
+        id: string;
+        applicant_id: string;
+        job_id: string;
+        status: string;
+        created_at: string;
+      }>('applications');
+      const jobs = this.persistentStore.getTable<{ id: string; title: string }>('jobs');
+      return Object.values(apps)
+        .filter((a) => a.applicant_id === scope.student.user_id)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+        .slice(0, 50)
+        .map((a) => ({
+          id: a.id,
+          jobTitle: jobs[a.job_id]?.title ?? null,
+          status: a.status,
+        }));
+    }
+    if (!isUuid(actorId) || !isUuid(profileId)) return null;
+    const { data, error } = await this.supabase.rpc('read_institution_student_applications', {
+      p_actor_id: actorId,
+      p_profile_id: profileId,
+    });
+    if (error) {
+      throw new InternalServerErrorException({ code: 'INSTITUTION_STUDENT_ACTIVITY_UNAVAILABLE' });
+    }
+    const row = Array.isArray(data) ? data[0] : null;
+    if (!row) return null;
+    return (Array.isArray(row.applications) ? row.applications : []) as unknown as InstitutionStudentApplication[];
+  }
+
+  async findInstitutionStudentResume(
+    actorId: string,
+    profileId: string,
+  ): Promise<{
+    name: string | null;
+    qualification: string | null;
+    city: string | null;
+    skills: string[] | null;
+    experience_years: number | null;
+  } | null> {
+    if (this.isTestMode) {
+      const student = this.findTestStudentScope(profileId, actorId)?.student;
+      if (!student) return null;
+      return {
+        name: student.full_name,
+        qualification: student.qualification ?? null,
+        city: student.city ?? null,
+        skills: student.skills,
+        experience_years: student.experience_years ?? null,
+      };
+    }
+    if (!isUuid(actorId) || !isUuid(profileId)) return null;
+    const { data, error } = await this.supabase.rpc('read_institution_student_resume', {
+      p_actor_id: actorId,
+      p_profile_id: profileId,
+    });
+    if (error) {
+      throw new InternalServerErrorException({ code: 'INSTITUTION_STUDENT_RESUME_UNAVAILABLE' });
+    }
+    const row = Array.isArray(data) ? data[0] : null;
+    return row ?? null;
+  }
+
+  async findInstitutionStudentMessages(
+    actorId: string,
+    profileId?: string,
+  ): Promise<InstitutionStudentMessage[] | null> {
+    if (this.isTestMode) {
+      const profiles = this.persistentStore.getTable<JobSeekerProfileRow>('job_seeker_profiles');
+      const targetId =
+        profileId ?? Object.values(profiles).find((s) => s.user_id === actorId)?.id;
+      const scope = targetId
+        ? this.findTestStudentScope(targetId, profileId ? actorId : undefined)
+        : null;
+      if (!scope) return null;
+      const rows = this.persistentStore.getTable<
+        InstitutionStudentMessage & { profileId: string; ownerId: string; grantId: string }
+      >('institution_student_messages');
+      return Object.values(rows)
+        .filter(
+          (m) =>
+            m.profileId === scope.student.id &&
+            m.ownerId === scope.ownerId &&
+            m.grantId === scope.grantId,
+        )
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .slice(0, 50)
+        .map(({ id, body, createdAt }) => ({ id, body, createdAt }));
+    }
+    if (!isUuid(actorId) || (profileId && !isUuid(profileId))) return null;
+    const { data, error } = await this.supabase.rpc('read_institution_student_messages', {
+      p_actor_id: actorId,
+      ...(profileId ? { p_profile_id: profileId } : {}),
+    });
+    if (error) {
+      throw new InternalServerErrorException({ code: 'INSTITUTION_MESSAGES_UNAVAILABLE' });
+    }
+    const row = Array.isArray(data) ? data[0] : null;
+    if (!row) return null;
+    return (Array.isArray(row.messages) ? row.messages : []) as unknown as InstitutionStudentMessage[];
+  }
+
+  async sendInstitutionStudentMessage(
+    actorId: string,
+    profileId: string,
+    body: string,
+  ): Promise<InstitutionStudentMessage | null> {
+    if (this.isTestMode) {
+      const scope = this.findTestStudentScope(profileId, actorId);
+      if (!scope) return null;
+      const message: InstitutionStudentMessage = {
+        id: randomUUID(),
+        body: body.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      this.persistentStore.setRow('institution_student_messages', message.id, {
+        ...message,
+        profileId,
+        ownerId: actorId,
+        grantId: scope.grantId,
+      });
+      return message;
+    }
+    if (!isUuid(actorId) || !isUuid(profileId)) return null;
+    const { data, error } = await this.supabase.rpc('send_institution_student_message', {
+      p_actor_id: actorId,
+      p_profile_id: profileId,
+      p_body: body,
+    });
+    if (error) {
+      throw new InternalServerErrorException({ code: 'INSTITUTION_MESSAGES_UNAVAILABLE' });
+    }
+    const row = Array.isArray(data) ? data[0] : null;
+    return row ? { id: row.id, body: row.body, createdAt: row.createdAt } : null;
   }
 }

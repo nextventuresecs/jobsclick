@@ -293,6 +293,7 @@ export class QueueService implements OnModuleDestroy {
     batchId: string;
     waveSize: number;
     costPerSmsInr?: number;
+    channel?: 'sms' | 'email';
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
     jobId?: string;
   }) {

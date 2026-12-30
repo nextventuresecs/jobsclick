@@ -4,12 +4,14 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import IORedis from 'ioredis';
 import { isStrictEnv, resolveRedisConfig, formatRedisStartupLog } from '@indian-job-portal/validation';
 import { WorkerSmsService } from '../sms/sms.service.js';
+import { WorkerEmailService } from '../email/email.service.js';
 
 export interface InviteWaveJobData {
   waveId: string;
   batchId: string;
   waveSize: number;
   costPerSmsInr?: number;
+  channel?: 'sms' | 'email';
 }
 
 export interface InviteWaveJobResult {
@@ -26,6 +28,7 @@ export class InviteProcessor {
   private supabase: SupabaseClient | null = null;
   private redis: IORedis | null = null;
   private smsService = new WorkerSmsService();
+  private emailService = new WorkerEmailService();
 
   constructor(customRedis?: IORedis | null, customSupabase?: SupabaseClient | null) {
     if (customSupabase) {
@@ -83,9 +86,10 @@ export class InviteProcessor {
   }
 
   async process(job: Job<InviteWaveJobData>): Promise<InviteWaveJobResult> {
-    const { waveId, batchId, waveSize, costPerSmsInr = 0.2 } = job.data;
+    const { waveId, batchId, waveSize, channel: jobChannel } = job.data;
+    const initialCostPerSmsInr = jobChannel === 'email' ? 0 : (job.data.costPerSmsInr ?? 0.2);
 
-    const totalCostInr = Math.round(waveSize * costPerSmsInr * 100) / 100;
+    const totalCostInr = Math.round(waveSize * initialCostPerSmsInr * 100) / 100;
 
     if (!this.supabase) throw new Error('INVITE_DATABASE_UNAVAILABLE');
 
@@ -99,6 +103,9 @@ export class InviteProcessor {
     if (waveError || !currentWave || currentWave.batch_id !== batchId) {
       throw new Error('INVITE_WAVE_BATCH_MISMATCH');
     }
+
+    const isEmailWave = currentWave.channel === 'email' || jobChannel === 'email';
+    const costPerSmsInr = isEmailWave ? 0 : (job.data.costPerSmsInr ?? 0.2);
 
     if (currentWave.status === 'completed' || currentWave.status === 'failed') {
       return {
@@ -298,23 +305,24 @@ export class InviteProcessor {
         // non-fatal; default to 'en'
       }
     }
-    let fallbackRecipients: Array<{ id: string; phone: string; language: 'en' | 'hi' }> = [];
+    let fallbackRecipients: Array<{ id: string; phone?: string; email?: string; language: 'en' | 'hi' }> = [];
 
     if (!useAtomicClaimRpc) {
-      const { data: invitations, error: invitationError } = await this.supabase
+      const baseQuery = this.supabase
         .from('invitations')
-        .select('id, phone')
+        .select(isEmailWave ? 'id, email' : 'id, phone')
         .eq('batch_id', batchId)
-        .eq('status', 'pending')
-        .not('phone', 'is', null)
-        .limit(remainingWaveSize);
+        .eq('status', 'pending');
+      const { data: invitations, error: invitationError } = isEmailWave
+        ? await baseQuery.is('phone', null).not('email', 'is', null).limit(remainingWaveSize)
+        : await baseQuery.not('phone', 'is', null).limit(remainingWaveSize);
 
       if (invitationError || !invitations) throw new Error('INVITE_RECIPIENT_LOOKUP_FAILED');
-      fallbackRecipients = (invitations as Array<{ id: string; phone: string; language?: string | null }>)
-        .filter((inv) => Boolean(inv.phone))
+      fallbackRecipients = (invitations as Array<{ id: string; phone?: string | null; email?: string | null; language?: string | null }>)
+        .filter((inv) => Boolean(isEmailWave ? inv.email : inv.phone))
         .map((inv) => ({
           id: inv.id as string,
-          phone: inv.phone as string,
+          ...(isEmailWave ? { email: inv.email as string } : { phone: inv.phone as string }),
           language: (inv.language === 'hi' ? 'hi' : inv.language === 'en' ? 'en' : batchFallbackLanguage) as 'en' | 'hi',
         }));
     }
@@ -419,9 +427,10 @@ export class InviteProcessor {
         }
       }
 
-      let recipient: { id: string; phone: string; language: 'en' | 'hi' };
+      let recipient: { id: string; phone?: string; email?: string; language: 'en' | 'hi' };
       if (useAtomicClaimRpc) {
-        const { data: claimed, error: claimError } = await this.supabase.rpc('claim_pending_invitations', {
+        const rpcName = isEmailWave ? 'claim_pending_email_invitations' : 'claim_pending_invitations';
+        const { data: claimed, error: claimError } = await this.supabase.rpc(rpcName, {
           p_batch_id: batchId,
           p_wave_id: waveId,
           p_limit: 1,
@@ -429,13 +438,14 @@ export class InviteProcessor {
         if (claimError || !Array.isArray(claimed)) {
           throw new Error(`INVITE_RECIPIENT_CLAIM_FAILED: ${claimError?.message ?? 'invalid rpc response'}`);
         }
-        const row = claimed[0] as { id?: string; phone?: string; language?: string | null } | undefined;
-        if (!row || !row.id || !row.phone) {
+        const row = claimed[0] as { id?: string; phone?: string; email?: string; language?: string | null } | undefined;
+        const contact = isEmailWave ? row?.email : row?.phone;
+        if (!row || !row.id || !contact) {
           break;
         }
         recipient = {
           id: row.id,
-          phone: row.phone,
+          ...(isEmailWave ? { email: row.email } : { phone: row.phone }),
           language: row.language === 'hi' ? 'hi' : row.language === 'en' ? 'en' : batchFallbackLanguage,
         };
       } else {
@@ -455,18 +465,24 @@ export class InviteProcessor {
         };
       }
 
-      const smsResult = await this.smsService.sendInviteSms({
-        phone: recipient.phone,
-        language: recipient.language,
-      });
+      const dispatchResult = isEmailWave
+        ? await this.emailService.sendStudentRosterInvite(
+            recipient.email!,
+            recipient.id,
+            recipient.language,
+          )
+        : await this.smsService.sendInviteSms({
+            phone: recipient.phone!,
+            language: recipient.language,
+          });
 
-      if (smsResult.success) {
+      if (dispatchResult.success) {
         if (this.supabase && recipient.id) {
           const writeRes = await this.supabase
             .from('invitations')
             .update({
               status: 'sent',
-              ...(smsResult.messageId ? { provider_message_id: smsResult.messageId } : {}),
+              ...(dispatchResult.messageId ? { provider_message_id: dispatchResult.messageId } : {}),
             })
             .eq('id', recipient.id);
           if (writeRes && 'error' in writeRes && writeRes.error) {
