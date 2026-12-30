@@ -79,6 +79,7 @@ export interface SeekerProfileRecord extends JobSeekerProfileInput {
   userId: string;
   phone: string | null;
   email: string | null;
+  aadhaarVerified: boolean;
   completenessScore: number;
   enrolledViaInstitution?: string;
   isSponsored: boolean;
@@ -242,11 +243,23 @@ export class ProfilesService {
   }
 
   private static readonly MAX_MEDIA_BYTES = 2 * 1024 * 1024;
-  private static readonly ALLOWED_MEDIA_MIME = new Map<string, string>([
-    ['image/jpeg', 'jpg'],
-    ['image/png', 'png'],
-    ['image/webp', 'webp'],
+  private static readonly EXT_TO_MEDIA_MIME = new Map<string, string>([
+    ['jpg', 'image/jpeg'],
+    ['png', 'image/png'],
+    ['webp', 'image/webp'],
   ]);
+
+  private toPublicMediaUrl(rawPublicUrl: string): string {
+    const publicBase = process.env['SUPABASE_PUBLIC_URL']?.trim();
+    if (!publicBase) return rawPublicUrl;
+    try {
+      const target = new URL(rawPublicUrl);
+      const override = new URL(publicBase);
+      return `${override.origin}${target.pathname}${target.search}`;
+    } catch {
+      return rawPublicUrl;
+    }
+  }
 
   private detectImageExtension(buffer: Buffer): string | null {
     if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
@@ -279,18 +292,14 @@ export class ProfilesService {
     userId: string,
     kind: SeekerMediaKind,
     buffer: Buffer,
-    mimeType: string,
+    _mimeType: string,
   ): Promise<{ url: string; path: string; kind: SeekerMediaKind }> {
-    const normalizedMime = mimeType.trim().toLowerCase();
-    const expectedExt = ProfilesService.ALLOWED_MEDIA_MIME.get(normalizedMime);
-    if (!expectedExt) {
-      throw new BadRequestException({ code: 'UNSUPPORTED_MEDIA_TYPE' });
-    }
     if (buffer.length === 0 || buffer.length > ProfilesService.MAX_MEDIA_BYTES) {
       throw new BadRequestException({ code: 'MEDIA_TOO_LARGE' });
     }
     const detectedExt = this.detectImageExtension(buffer);
-    if (!detectedExt || detectedExt !== expectedExt) {
+    const canonicalMime = detectedExt ? ProfilesService.EXT_TO_MEDIA_MIME.get(detectedExt) : undefined;
+    if (!detectedExt || !canonicalMime) {
       throw new BadRequestException({ code: 'INVALID_IMAGE_CONTENT' });
     }
     if (!this.supabase) {
@@ -301,7 +310,7 @@ export class ProfilesService {
     const { error } = await this.supabase.storage
       .from('profile-media')
       .upload(storagePath, buffer, {
-        contentType: normalizedMime,
+        contentType: canonicalMime,
         upsert: false,
       });
 
@@ -315,7 +324,7 @@ export class ProfilesService {
       throw new ServiceUnavailableException({ code: 'MEDIA_STORAGE_UNAVAILABLE' });
     }
 
-    return { url: data.publicUrl, path: storagePath, kind };
+    return { url: this.toPublicMediaUrl(data.publicUrl), path: storagePath, kind };
   }
 
   private parseJsonArray<T>(
@@ -430,6 +439,7 @@ export class ProfilesService {
       coverUrl: profile.cover_url || '',
       seekerType: profile.seeker_type as 'student' | 'individual',
       aadhaarLastFour: profile.aadhaar_last_four || undefined,
+      aadhaarVerified: Boolean(profile.aadhaar_verified),
       apaarId: profile.apaar_id || undefined,
       skills: profile.skills,
       preferredCategories: (profile.preferred_categories || []) as JobCategory[],
@@ -453,6 +463,22 @@ export class ProfilesService {
       preferredLocations: profile.preferred_locations || [],
       willingToRelocate: profile.willing_to_relocate,
       bio: profile.bio || undefined,
+      headline: profile.headline || undefined,
+      employmentType: seekerEmploymentTypeSchema.safeParse(profile.employment_type ?? undefined).data,
+      employmentTypes: Array.isArray(profile.employment_types) && profile.employment_types.length > 0
+        ? this.parseJsonArray(profile.employment_types, seekerEmploymentTypeSchema)
+        : (seekerEmploymentTypeSchema.safeParse(profile.employment_type ?? undefined).success
+            ? [seekerEmploymentTypeSchema.parse(profile.employment_type)]
+            : []),
+      workMode: workModeSchema.safeParse(profile.work_mode ?? undefined).data,
+      workModes: Array.isArray(profile.work_modes) && profile.work_modes.length > 0
+        ? this.parseJsonArray(profile.work_modes, workModeSchema)
+        : (workModeSchema.safeParse(profile.work_mode ?? undefined).success
+            ? [workModeSchema.parse(profile.work_mode)]
+            : []),
+      noticePeriod: noticePeriodSchema.safeParse(profile.notice_period ?? undefined).data,
+      openToWork: Boolean(profile.open_to_work),
+      socialLinks: socialLinksSchema.safeParse(profile.social_links ?? undefined).data,
       dpdpConsentGiven: profile.dpdp_consent_given ?? false,
       completenessScore,
       enrolledViaInstitution: sponsorship.enrolledViaInstitution,
@@ -486,8 +512,14 @@ export class ProfilesService {
       user_id: userId,
       public_slug: existing?.public_slug || generatePublicSlug(),
       full_name: input.fullName,
-      photo_url: input.photoUrl ?? existing?.photo_url ?? null,
-      cover_url: input.coverUrl ?? existing?.cover_url ?? null,
+      photo_url:
+        input.photoUrl === ''
+          ? null
+          : (input.photoUrl ?? existing?.photo_url ?? null),
+      cover_url:
+        input.coverUrl === ''
+          ? null
+          : (input.coverUrl ?? existing?.cover_url ?? null),
       seeker_type: input.seekerType as 'student' | 'individual',
       gender: input.gender ?? null,
       dob: input.dob || null,
@@ -515,6 +547,39 @@ export class ProfilesService {
       preferred_locations: input.preferredLocations ?? [],
       willing_to_relocate: input.willingToRelocate,
       bio: input.bio ?? null,
+      headline: input.headline !== undefined ? (input.headline || null) : (existing?.headline ?? null),
+      employment_types:
+        input.employmentTypes !== undefined
+          ? Array.from(new Set(input.employmentTypes))
+          : input.employmentType !== undefined
+            ? (input.employmentType ? [input.employmentType] : [])
+            : (existing?.employment_types ?? (existing?.employment_type ? [existing.employment_type] : [])),
+      employment_type:
+        input.employmentTypes !== undefined
+          ? (input.employmentTypes[0] ?? null)
+          : input.employmentType !== undefined
+            ? (input.employmentType ?? null)
+            : (existing?.employment_type ?? null),
+      work_modes:
+        input.workModes !== undefined
+          ? Array.from(new Set(input.workModes))
+          : input.workMode !== undefined
+            ? (input.workMode ? [input.workMode] : [])
+            : (existing?.work_modes ?? (existing?.work_mode ? [existing.work_mode] : [])),
+      work_mode:
+        input.workModes !== undefined
+          ? (input.workModes[0] ?? null)
+          : input.workMode !== undefined
+            ? (input.workMode ?? null)
+            : (existing?.work_mode ?? null),
+      notice_period:
+        input.noticePeriod !== undefined
+          ? (input.noticePeriod ?? null)
+          : (existing?.notice_period ?? null),
+      open_to_work:
+        input.openToWork !== undefined ? input.openToWork : Boolean(existing?.open_to_work),
+      social_links:
+        input.socialLinks !== undefined ? input.socialLinks : (existing?.social_links ?? {}),
       institution_id: existing?.institution_id ?? null,
       roll_number: existing?.roll_number ?? null,
       sponsorship_id: existing?.sponsorship_id ?? null,
@@ -536,6 +601,19 @@ export class ProfilesService {
       phone: user.phone,
       email: user.email || null,
       ...input,
+      aadhaarVerified: Boolean(row.aadhaar_verified),
+      headline: row.headline || undefined,
+      employmentType: seekerEmploymentTypeSchema.safeParse(row.employment_type ?? undefined).data,
+      employmentTypes: Array.isArray(row.employment_types)
+        ? this.parseJsonArray(row.employment_types, seekerEmploymentTypeSchema)
+        : [],
+      workMode: workModeSchema.safeParse(row.work_mode ?? undefined).data,
+      workModes: Array.isArray(row.work_modes)
+        ? this.parseJsonArray(row.work_modes, workModeSchema)
+        : [],
+      noticePeriod: noticePeriodSchema.safeParse(row.notice_period ?? undefined).data,
+      openToWork: Boolean(row.open_to_work),
+      socialLinks: socialLinksSchema.safeParse(row.social_links ?? undefined).data,
       district: locationRefs.districtNameEn ?? input.district,
       state: locationRefs.stateNameEn ?? input.state,
       stateCode: locationRefs.stateCode,

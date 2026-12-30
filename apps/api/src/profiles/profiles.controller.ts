@@ -106,19 +106,40 @@ export class ProfilesController {
   ) {
     const parsedKind = seekerMediaKindSchema.safeParse(rawKind || 'photo');
     if (!parsedKind.success) {
-      throw new BadRequestException('INVALID_MEDIA_KIND');
+      throw new BadRequestException({ code: 'INVALID_MEDIA_KIND' });
     }
     const multipartReq = req as FastifyRequest & {
       file?: () => Promise<{
         mimetype?: string;
+        file?: { truncated?: boolean };
         toBuffer: () => Promise<Buffer>;
       } | undefined>;
     };
-    const file = await multipartReq.file?.();
-    if (!file) {
-      throw new BadRequestException('MEDIA_FILE_REQUIRED');
+    let file:
+      | {
+          mimetype?: string;
+          file?: { truncated?: boolean };
+          toBuffer: () => Promise<Buffer>;
+        }
+      | undefined;
+    let buffer: Buffer;
+    try {
+      file = await multipartReq.file?.();
+      if (!file) {
+        throw new BadRequestException({ code: 'MEDIA_FILE_REQUIRED' });
+      }
+      buffer = await file.toBuffer();
+      if (file.file?.truncated) {
+        throw new BadRequestException({ code: 'MEDIA_TOO_LARGE' });
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      const errCode = (err as { code?: string } | null)?.code;
+      if (errCode === 'FST_REQ_FILE_TOO_LARGE') {
+        throw new BadRequestException({ code: 'MEDIA_TOO_LARGE' });
+      }
+      throw new BadRequestException({ code: 'MEDIA_UPLOAD_FAILED' });
     }
-    const buffer = await file.toBuffer();
     return this.profilesService.uploadSeekerMedia(
       user.id,
       parsedKind.data,

@@ -275,14 +275,14 @@ export function SeekerExperienceAndCertFields({
                     <textarea
                       id={`${fieldId}-exp-desc-${idx}`}
                       rows={3}
-                      maxLength={1000}
+                      maxLength={5000}
                       value={exp.description || ''}
                       onChange={(e) => updateExperience(idx, { description: e.target.value })}
                       placeholder={t('expDescriptionPlaceholder')}
                       className={textareaClass}
                     />
                     <p className="mt-1 text-right text-[11px] font-medium tabular-nums text-slate-400">
-                      {(exp.description || '').length}/1000
+                      {(exp.description || '').length}/5000
                     </p>
                   </div>
                 </div>
@@ -407,14 +407,14 @@ export function SeekerExperienceAndCertFields({
                     <textarea
                       id={`${fieldId}-edu-desc-${idx}`}
                       rows={3}
-                      maxLength={1000}
+                      maxLength={5000}
                       value={edu.description || ''}
                       onChange={(e) => updateEducation(idx, { description: e.target.value })}
                       placeholder={t('eduDescriptionPlaceholder')}
                       className={textareaClass}
                     />
                     <p className="mt-1 text-right text-[11px] font-medium tabular-nums text-slate-400">
-                      {(edu.description || '').length}/1000
+                      {(edu.description || '').length}/5000
                     </p>
                   </div>
                 </div>
@@ -539,14 +539,14 @@ export function SeekerExperienceAndCertFields({
                     <textarea
                       id={`${fieldId}-cert-desc-${idx}`}
                       rows={3}
-                      maxLength={1000}
+                      maxLength={5000}
                       value={cert.description || ''}
                       onChange={(e) => updateCertification(idx, { description: e.target.value })}
                       placeholder={t('certDescriptionPlaceholder')}
                       className={textareaClass}
                     />
                     <p className="mt-1 text-right text-[11px] font-medium tabular-nums text-slate-400">
-                      {(cert.description || '').length}/1000
+                      {(cert.description || '').length}/5000
                     </p>
                   </div>
                 </div>

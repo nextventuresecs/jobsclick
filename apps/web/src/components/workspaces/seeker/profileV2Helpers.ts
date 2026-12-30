@@ -12,6 +12,8 @@ export type EditableProfileSection =
   | 'experience'
   | 'education'
   | 'certifications'
+  | 'interests'
+  | 'locations'
   | 'preferences'
   | 'privacy'
   | 'social';

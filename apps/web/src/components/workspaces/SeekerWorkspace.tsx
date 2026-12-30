@@ -68,6 +68,7 @@ export function SeekerWorkspace() {
     updateField,
     handleCancelEdit,
     handleSaveProfile,
+    saveSeekerPatch,
     handlePrint,
     handleDownloadPdf,
     isDownloadingPdf,
@@ -195,7 +196,17 @@ export function SeekerWorkspace() {
                     updateField('formName', fullName);
                     updateField('formCity', city);
                     updateField('formSkillsInput', firstSkill);
-                    await handleSaveProfile({ preventDefault: () => undefined });
+                    const result = await handleSaveProfile(
+                      { preventDefault: () => undefined },
+                      {
+                        formName: fullName,
+                        formCity: city,
+                        formSkillsInput: firstSkill,
+                      },
+                    );
+                    if (!result.ok) {
+                      throw new Error(result.message || t('saveFailed'));
+                    }
                   }}
                 />
               ) : (
@@ -204,7 +215,9 @@ export function SeekerWorkspace() {
                   baseProfile={profile}
                   hasSavedProfile={false}
                   updateField={updateField}
-                  onSubmit={handleSaveProfile}
+                  onSubmit={async (e) => {
+                    await handleSaveProfile(e);
+                  }}
                   onCancel={handleCancelEdit}
                   onDownloadPdf={handleDownloadPdf}
                   isDownloadingPdf={isDownloadingPdf}
@@ -230,12 +243,14 @@ export function SeekerWorkspace() {
               updateField={updateField}
               onResetForm={handleCancelEdit}
               onSave={handleSaveProfile}
+              onSavePatch={saveSeekerPatch}
               onOpenCvPreview={() => setActiveTab('cv-preview')}
             />
           ) : !isEditing ? (
             <SeekerProfileCard
               profile={profile}
               onEdit={handleOpenProfileForEdit}
+              onSavePatch={saveSeekerPatch}
               onOpenCvPreview={() => setActiveTab('cv-preview')}
             />
           ) : (
@@ -244,7 +259,9 @@ export function SeekerWorkspace() {
               baseProfile={profile}
               hasSavedProfile={Boolean(profile.name)}
               updateField={updateField}
-              onSubmit={handleSaveProfile}
+              onSubmit={async (e) => {
+                await handleSaveProfile(e);
+              }}
               onCancel={handleCancelEdit}
               onDownloadPdf={handleDownloadPdf}
               isDownloadingPdf={isDownloadingPdf}
@@ -285,7 +302,9 @@ export function SeekerWorkspace() {
                 baseProfile={profile}
                 hasSavedProfile={false}
                 updateField={updateField}
-                onSubmit={handleSaveProfile}
+                onSubmit={async (e) => {
+                await handleSaveProfile(e);
+              }}
                 onCancel={handleCancelEdit}
                 onDownloadPdf={handleDownloadPdf}
                 isDownloadingPdf={isDownloadingPdf}

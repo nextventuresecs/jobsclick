@@ -79,13 +79,13 @@ export function applyPincodeLookupResult(
 }
 
 const controlClass =
-  'min-h-12 w-full px-3 py-2 text-base rounded-xl border border-gray-300 bg-white text-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
+  'min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors placeholder:text-slate-400 hover:border-slate-300 focus-visible:border-[#C2410C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/20';
 
 export function StateDistrictPicker({
   stateCode,
   districtId,
-  stateName,
-  districtName,
+  stateName = '',
+  districtName = '',
   pincode = '',
   showPincode = true,
   required = false,
@@ -393,7 +393,7 @@ export function StateDistrictPicker({
       <div className={`grid grid-cols-1 gap-4 ${showPincode ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         {showPincode && (
           <div>
-            <label htmlFor={`${baseId}-pincode`} className="mb-1 block text-base font-semibold text-gray-700">
+            <label htmlFor={`${baseId}-pincode`} className="mb-1.5 block text-xs font-semibold text-slate-700">
               {t('pincodeLabel')}
             </label>
             <input
@@ -410,17 +410,17 @@ export function StateDistrictPicker({
                   districtId,
                   stateName,
                   districtName,
-                  pincode: e.target.value,
+                  pincode: e.target.value.replace(/\D/g, '').slice(0, 6),
                 });
               }}
-              className={`${controlClass} font-mono`}
+              className={`${controlClass} font-mono tabular-nums`}
             />
           </div>
         )}
 
         <div>
-          <label htmlFor={`${baseId}-state`} className="mb-1 block text-base font-semibold text-gray-700">
-            {t('stateLabel')} {required && <span className="text-red-500">*</span>}
+          <label htmlFor={`${baseId}-state`} className="mb-1.5 block text-xs font-semibold text-slate-700">
+            {t('stateLabel')} {required && <span className="text-red-600">*</span>}
           </label>
           <select
             id={`${baseId}-state`}
@@ -440,15 +440,15 @@ export function StateDistrictPicker({
         </div>
 
         <div>
-          <label htmlFor={`${baseId}-district`} className="mb-1 block text-base font-semibold text-gray-700">
-            {t('districtLabel')} {required && <span className="text-red-500">*</span>}
+          <label htmlFor={`${baseId}-district`} className="mb-1.5 block text-xs font-semibold text-slate-700">
+            {t('districtLabel')} {required && <span className="text-red-600">*</span>}
           </label>
           <select
             id={`${baseId}-district`}
             value={districtSelectValue}
             onChange={(e) => handleDistrictSelect(e.target.value)}
             disabled={isLoadingDistricts || (!customStateMode && stateCode === null && !customDistrictMode)}
-            className={`${controlClass} disabled:bg-gray-100 disabled:text-gray-500`}
+            className={`${controlClass} disabled:bg-slate-50 disabled:text-slate-400`}
             required={required && !customDistrictMode && !customStateMode}
           >
             <option value="">{t('selectDistrict')}</option>
@@ -467,8 +467,8 @@ export function StateDistrictPicker({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {customStateMode && (
               <div>
-                <label htmlFor={`${baseId}-custom-state`} className="mb-1 block text-base font-semibold text-gray-700">
-                  {t('customStateLabel')} {required && <span className="text-red-500">*</span>}
+                <label htmlFor={`${baseId}-custom-state`} className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  {t('customStateLabel')} {required && <span className="text-red-600">*</span>}
                 </label>
                 <input
                   id={`${baseId}-custom-state`}
@@ -494,8 +494,8 @@ export function StateDistrictPicker({
             )}
 
             <div>
-              <label htmlFor={`${baseId}-custom-district`} className="mb-1 block text-base font-semibold text-gray-700">
-                {t('customDistrictLabel')} {required && <span className="text-red-500">*</span>}
+              <label htmlFor={`${baseId}-custom-district`} className="mb-1.5 block text-xs font-semibold text-slate-700">
+                {t('customDistrictLabel')} {required && <span className="text-red-600">*</span>}
               </label>
               <input
                 id={`${baseId}-custom-district`}
@@ -528,7 +528,7 @@ export function StateDistrictPicker({
                   type="button"
                   disabled={submissionStatus === 'submitting' || submissionStatus === 'submitted'}
                   onClick={handleSubmitCustomLocation}
-                  className="min-h-12 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-gray-50 disabled:opacity-60"
+                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/20"
                 >
                   {submissionStatus === 'submitting' ? t('submittingForReview') : t('submitForReview')}
                 </button>
@@ -548,7 +548,7 @@ export function StateDistrictPicker({
 
       {loadFailed && (
         <p role="status" className="text-sm text-gray-text">
-          {t('loadError')} <button type="button" className="min-h-12 underline" onClick={() => setAttempt(n => n + 1)}>{t('retry')}</button>
+          {t('loadError')} <button type="button" className="min-h-11 underline" onClick={() => setAttempt(n => n + 1)}>{t('retry')}</button>
         </p>
       )}
 

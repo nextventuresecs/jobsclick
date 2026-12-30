@@ -32,8 +32,16 @@ async function bootstrap() {
   );
   app.enableShutdownHooks();
 
-  // Fastify multipart registration (No multer!)
-  await app.register((multipart as unknown) as Parameters<NestFastifyApplication['register']>[0]);
+  // Fastify multipart registration (No multer!) — match 2 MB seeker media limit
+  await app.register(
+    (multipart as unknown) as Parameters<NestFastifyApplication['register']>[0],
+    {
+      limits: {
+        fileSize: 2 * 1024 * 1024,
+        files: 1,
+      },
+    } as Parameters<NestFastifyApplication['register']>[1],
+  );
 
   // Mount Bull-Board Dashboard UI behind /admin/queues/ui
   try {

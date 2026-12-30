@@ -33,6 +33,13 @@ export interface SeekerFormData {
   formLocationsInput: string;
   formWillingToRelocate: boolean;
   formBio: string;
+  formHeadline?: string;
+  formEmploymentType?: string;
+  formEmploymentTypes?: string[];
+  formWorkMode?: string;
+  formWorkModes?: string[];
+  formNoticePeriod?: string;
+  formSocialLinks?: Record<string, string>;
   formAadhaarLastFour: string;
   formApaarId: string;
   formDpdpConsent: boolean;

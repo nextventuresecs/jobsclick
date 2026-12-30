@@ -45,18 +45,43 @@ describe('ProfilesService.uploadSeekerMedia', () => {
     });
   });
 
-  it('rejects unsupported MIME types', async () => {
+  it('rejects non-image content disguised as an image', async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
     const service = makeService();
     await expect(
-      service.uploadSeekerMedia('user-123', 'photo', VALID_PNG, 'image/svg+xml'),
+      service.uploadSeekerMedia('user-123', 'photo', svg, 'image/png'),
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('rejects mismatched magic bytes', async () => {
-    const service = makeService();
-    await expect(
-      service.uploadSeekerMedia('user-123', 'cover', VALID_PNG, 'image/jpeg'),
-    ).rejects.toThrow(BadRequestException);
+  it('derives extension and contentType from magic bytes when MIME is empty or mismatched', async () => {
+    const upload = vi.fn().mockResolvedValue({ error: null });
+    const getPublicUrl = vi.fn((path: string) => ({
+      data: { publicUrl: `http://127.0.0.1:54321/storage/v1/object/public/profile-media/${path}` },
+    }));
+    const supabase = {
+      storage: {
+        from: vi.fn().mockReturnValue({ upload, getPublicUrl }),
+      },
+    } as unknown as SupabaseClient<Database>;
+
+    const prev = process.env['SUPABASE_PUBLIC_URL'];
+    process.env['SUPABASE_PUBLIC_URL'] = 'https://media.jobsclick.in';
+    try {
+      const service = makeService(supabase);
+      const result = await service.uploadSeekerMedia('user-123', 'cover', VALID_PNG, '');
+
+      expect(result.path).toMatch(/^user-123\/cover-[0-9a-f-]+\.png$/);
+      expect(result.url).toBe(
+        `https://media.jobsclick.in/storage/v1/object/public/profile-media/${result.path}`,
+      );
+      expect(upload).toHaveBeenCalledWith(result.path, VALID_PNG, {
+        contentType: 'image/png',
+        upsert: false,
+      });
+    } finally {
+      if (prev === undefined) delete process.env['SUPABASE_PUBLIC_URL'];
+      else process.env['SUPABASE_PUBLIC_URL'] = prev;
+    }
   });
 
   it('rejects files larger than 2 MB', async () => {

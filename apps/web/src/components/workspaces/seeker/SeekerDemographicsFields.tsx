@@ -7,18 +7,34 @@ import type { SeekerProfileData } from '../../../data/sampleWorkspaces';
 import { StateDistrictPicker } from '../../common/StateDistrictPicker';
 import { ProfileImageUploadField } from './ProfileImageUploadField';
 import { PremiumDateField, PremiumSelect } from './PremiumFieldControls';
+import { InlineFieldError } from './InlineFieldError';
 
 interface SeekerDemographicsFieldsProps {
   formData: SeekerFormData;
   updateField: <K extends keyof SeekerFormData>(key: K, value: SeekerFormData[K]) => void;
+  errors?: Record<string, string>;
+  headline?: string;
+  onHeadlineChange?: (value: string) => void;
 }
 
-export function SeekerDemographicsFields({ formData, updateField }: SeekerDemographicsFieldsProps) {
+export function SeekerDemographicsFields({
+  formData,
+  updateField,
+  errors,
+  headline,
+  onHeadlineChange,
+}: SeekerDemographicsFieldsProps) {
   const t = useTranslations('SeekerWorkspace');
   const id = useId();
   const inputClass =
-    'min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-xs transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20';
+    'min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20';
+  const errorBorderClass = 'border-red-400 focus:border-red-500 focus:ring-red-500/20';
   const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-700';
+
+  const fullNameErrorId = `${id}-fullName-err`;
+  const dobErrorId = `${id}-dob-err`;
+  const cityErrorId = `${id}-city-err`;
+  const pincodeErrorId = `${id}-pincode-err`;
 
   return (
     <div className="space-y-6">
@@ -28,29 +44,33 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
         </h4>
       </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
-        <ProfileImageUploadField
-          label={t('profilePhotoLabel')}
-          hint={t('mediaPhotoHint')}
-          kind="photo"
-          shape="circle"
-          value={formData.formPhotoUrl}
-          onChange={(url) => updateField('formPhotoUrl', url)}
-        />
-        <ProfileImageUploadField
-          label={t('coverImageLabel')}
-          hint={t('mediaCoverHint')}
-          kind="cover"
-          shape="banner"
-          value={formData.formCoverUrl}
-          onChange={(url) => updateField('formCoverUrl', url)}
-        />
+      <div className="grid min-w-0 grid-cols-1 divide-y divide-slate-100 border-b border-slate-100 pb-5">
+        <div className="pb-5">
+          <ProfileImageUploadField
+            label={t('profilePhotoLabel')}
+            hint={t('mediaPhotoHint')}
+            kind="photo"
+            shape="circle"
+            value={formData.formPhotoUrl}
+            onChange={(url) => updateField('formPhotoUrl', url)}
+          />
+        </div>
+        <div className="pt-5">
+          <ProfileImageUploadField
+            label={t('coverImageLabel')}
+            hint={t('mediaCoverHint')}
+            kind="cover"
+            shape="banner"
+            value={formData.formCoverUrl}
+            onChange={(url) => updateField('formCoverUrl', url)}
+          />
+        </div>
       </div>
 
       <div className="grid min-w-0 grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
         <div>
           <label htmlFor={`${id}-formName`} className={labelClass}>
-            {t('labelFullName')} <span className="text-red-500">*</span>
+            {t('labelFullName')} <span className="text-red-600">*</span>
           </label>
           <input
             id={`${id}-formName`}
@@ -58,11 +78,31 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
             type="text"
             value={formData.formName}
             onChange={(e) => updateField('formName', e.target.value)}
-            className={inputClass}
+            aria-invalid={Boolean(errors?.fullName)}
+            aria-describedby={errors?.fullName ? fullNameErrorId : undefined}
+            className={`${inputClass} ${errors?.fullName ? errorBorderClass : ''}`}
             minLength={2}
             required
           />
+          <InlineFieldError id={fullNameErrorId} message={errors?.fullName} />
         </div>
+
+        {onHeadlineChange && (
+          <div className="sm:col-span-2">
+            <label htmlFor={`${id}-headline`} className={labelClass}>
+              {t('headlineLabel')}
+            </label>
+            <input
+              id={`${id}-headline`}
+              type="text"
+              maxLength={140}
+              value={headline ?? ''}
+              onChange={(e) => onHeadlineChange(e.target.value)}
+              placeholder={t('headlinePlaceholder')}
+              className={inputClass}
+            />
+          </div>
+        )}
 
         <PremiumSelect
           id={`${id}-formGender`}
@@ -77,14 +117,17 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
           ]}
         />
 
-        <PremiumDateField
-          id={`${id}-formDob`}
-          label={t('labelDob')}
-          type="date"
-          autoComplete="bday"
-          value={formData.formDob}
-          onChange={(val) => updateField('formDob', val)}
-        />
+        <div>
+          <PremiumDateField
+            id={`${id}-formDob`}
+            label={t('labelDob')}
+            type="date"
+            autoComplete="bday"
+            value={formData.formDob}
+            onChange={(val) => updateField('formDob', val)}
+          />
+          <InlineFieldError id={dobErrorId} message={errors?.dob} />
+        </div>
 
         <PremiumSelect
           id={`${id}-formSeekerType`}
@@ -99,7 +142,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
 
         <div className="sm:col-span-2">
           <label htmlFor={`${id}-formCity`} className={labelClass}>
-            {t('labelCity')} <span className="text-red-500">*</span>
+            {t('labelCity')} <span className="text-red-600">*</span>
           </label>
           <input
             id={`${id}-formCity`}
@@ -107,10 +150,13 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
             type="text"
             value={formData.formCity}
             onChange={(e) => updateField('formCity', e.target.value)}
-            className={inputClass}
+            aria-invalid={Boolean(errors?.city)}
+            aria-describedby={errors?.city ? cityErrorId : undefined}
+            className={`${inputClass} ${errors?.city ? errorBorderClass : ''}`}
             minLength={2}
             required
           />
+          <InlineFieldError id={cityErrorId} message={errors?.city} />
         </div>
 
         <div className="sm:col-span-2">
@@ -132,6 +178,7 @@ export function SeekerDemographicsFields({ formData, updateField }: SeekerDemogr
               }
             }}
           />
+          <InlineFieldError id={pincodeErrorId} message={errors?.pincode} />
         </div>
       </div>
     </div>

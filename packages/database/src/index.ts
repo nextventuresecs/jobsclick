@@ -66,6 +66,14 @@ export interface Database {
         preferred_locations?: string[];
         willing_to_relocate?: boolean;
         bio?: string | null;
+        headline?: string | null;
+        employment_type?: string | null;
+        employment_types?: string[] | null;
+        work_mode?: string | null;
+        work_modes?: string[] | null;
+        notice_period?: string | null;
+        open_to_work?: boolean;
+        social_links?: Record<string, unknown> | null;
         experiences?: Array<Record<string, unknown>>;
         educations?: Array<Record<string, unknown>>;
         certifications?: Array<Record<string, unknown>>;
