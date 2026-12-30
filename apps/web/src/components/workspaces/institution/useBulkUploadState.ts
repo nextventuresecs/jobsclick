@@ -21,6 +21,7 @@ export function useBulkUploadState(
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isSchedulingWave, setIsSchedulingWave] = useState(false);
+  const [inviteChannel, setInviteChannel] = useState<'sms' | 'email'>('sms');
   const [invitePreview, setInvitePreview] = useState<InvitePreview | null>(null);
   const [uploadStatusText, setUploadStatusText] = useState('');
   const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
@@ -105,10 +106,14 @@ export function useBulkUploadState(
           const waveSize = Math.min(statusData.validRows || 0, 10_000);
           if (waveSize > 0) {
             try {
-              const preview = await previewInviteWave(newBatchId, waveSize);
+              const preview = await previewInviteWave(newBatchId, waveSize, {
+                upTo: true,
+                channel: inviteChannel,
+              });
               if (mountedRef.current) setInvitePreview(preview);
             } catch {
               if (mountedRef.current) {
+                setInvitePreview(null);
                 addToast({ type: 'error', title: t('waveHeading'), message: t('wavePreviewFailed') });
               }
             }
@@ -140,6 +145,22 @@ export function useBulkUploadState(
     }
   };
 
+  const handleSelectInviteChannel = async (channel: 'sms' | 'email') => {
+    setInviteChannel(channel);
+    if (!activeBatchId || batchStatus !== 'completed') return;
+    const waveSize = Math.min(batchMetrics.validRows || 0, 10_000);
+    if (waveSize <= 0) return;
+    try {
+      const preview = await previewInviteWave(activeBatchId, waveSize, { upTo: true, channel });
+      if (mountedRef.current) setInvitePreview(preview);
+    } catch {
+      if (mountedRef.current) {
+        setInvitePreview(null);
+        addToast({ type: 'error', title: t('waveHeading'), message: t('wavePreviewFailed') });
+      }
+    }
+  };
+
   const handleScheduleWave = async () => {
     if (!activeBatchId || !invitePreview || isSchedulingWave || batchStatus !== 'completed') return;
     setIsSchedulingWave(true);
@@ -166,12 +187,14 @@ export function useBulkUploadState(
     setSelectedFile,
     isUploading,
     isSchedulingWave,
+    inviteChannel,
     invitePreview,
     uploadStatusText,
     activeBatchId,
     batchStatus,
     batchMetrics,
     handleDirectFileUpload,
+    handleSelectInviteChannel,
     handleScheduleWave,
   };
 }

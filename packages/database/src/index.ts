@@ -229,6 +229,7 @@ export interface Database {
       invite_waves: TableDefinition<{
         id: string;
         batch_id: string;
+        channel?: 'sms' | 'email';
         wave_size: number;
         cost_per_sms_inr: number;
         total_cost_inr: number;
@@ -660,6 +661,8 @@ export interface Database {
       }>;
     };
     Functions: {
+      claim_pending_email_invitations: GeneratedDatabase['public']['Functions']['claim_pending_email_invitations'];
+      rpc_create_email_invite_wave_with_outbox: GeneratedDatabase['public']['Functions']['rpc_create_email_invite_wave_with_outbox'];
       accept_institution_staff_invite: GeneratedDatabase['public']['Functions']['accept_institution_staff_invite'];
       issue_institution_staff_invite: GeneratedDatabase['public']['Functions']['issue_institution_staff_invite'];
       list_institution_staff_invites: GeneratedDatabase['public']['Functions']['list_institution_staff_invites'];

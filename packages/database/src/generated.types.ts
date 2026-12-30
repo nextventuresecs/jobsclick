@@ -1233,6 +1233,7 @@ export type Database = {
       invite_waves: {
         Row: {
           batch_id: string
+          channel: string
           completed_at: string | null
           cost_per_sms_inr: number
           created_at: string
@@ -1250,6 +1251,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           batch_id: string
+          channel?: string
           completed_at?: string | null
           cost_per_sms_inr: number
           created_at?: string
@@ -2852,6 +2854,14 @@ export type Database = {
           payment_id: string
         }[]
       }
+      claim_pending_email_invitations: {
+        Args: { p_batch_id: string; p_limit: number; p_wave_id: string }
+        Returns: {
+          email: string
+          id: string
+          language: string
+        }[]
+      }
       issue_institution_staff_invite: {
         Args: { p_actor: string; p_email: string; p_token_hash: string }
         Returns: {
@@ -2942,6 +2952,15 @@ export type Database = {
           p_source: string
           p_storage_path: string
           p_total_rows: number
+        }
+        Returns: string
+      }
+      rpc_create_email_invite_wave_with_outbox: {
+        Args: {
+          p_batch_id: string
+          p_created_by: string
+          p_wave_id: string
+          p_wave_size: number
         }
         Returns: string
       }
