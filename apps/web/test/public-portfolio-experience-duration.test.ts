@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   calculateRoleDuration,
@@ -8,9 +8,8 @@ import {
 } from '@indian-job-portal/validation';
 
 describe('Public portfolio /p/[handle] experience duration integration', () => {
-  const pagePath = path.resolve(
-    process.cwd(),
-    'src/app/p/[handle]/page.tsx',
+  const pagePath = fileURLToPath(
+    new URL('../src/app/p/[handle]/page.tsx', import.meta.url),
   );
 
   it('wires calculateRoleDuration and calculateTotalExperience with SeekerWorkspace ICU keys', () => {
