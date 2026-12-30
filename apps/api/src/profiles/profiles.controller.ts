@@ -235,6 +235,7 @@ export class ProfilesController {
     return this.profilesService.getBusinessProfileMe(user.id);
   }
 
+  @Roles('employer', 'admin')
   @Put('business/me')
   async updateBusinessProfileMe(
     @CurrentUser() user: AuthUser,
@@ -295,6 +296,7 @@ export class ProfilesController {
     return this.profilesService.getInstitutionProfileMe(user.id);
   }
 
+  @Roles('institution', 'intermediary', 'admin')
   @Put('institution/me')
   async updateInstitutionProfileMe(
     @CurrentUser() user: AuthUser,
