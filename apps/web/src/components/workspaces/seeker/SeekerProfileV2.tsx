@@ -3,6 +3,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  calculateRoleDuration,
+  calculateTotalExperience,
+  formatDurationWithTranslator,
   isEligibleForPublicPortfolio,
   type PortfolioItem,
   type ProfileVisibility,
@@ -18,6 +21,7 @@ import {
   Edit3,
   Eye,
   FileText,
+  Globe,
   GraduationCap,
   Link2,
   Lock,
@@ -38,6 +42,7 @@ import {
 import { ProfileCover } from './ProfileCover';
 import { SectionEditorSheet } from './SectionEditorSheet';
 import { ShareProfileSheet } from './ShareProfileSheet';
+import { resolveConfiguredPublicUrl } from './shareCardHelpers';
 import {
   VisibilityToggleBar,
   type PublicPortfolioSections,
@@ -120,8 +125,7 @@ function getPublicShareUrl(profile: SeekerProfileData, visibility?: ProfileVisib
   const effectiveVisibility = visibility ?? profile.visibility ?? 'private';
   const normalizedHandle = (handle ?? profile.handle ?? '').trim().toLowerCase();
   if (effectiveVisibility !== 'public' || !normalizedHandle) return undefined;
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://jobsclick.in';
-  return `${origin}/p/${encodeURIComponent(normalizedHandle)}`;
+  return resolveConfiguredPublicUrl(normalizedHandle);
 }
 
 const DEFAULT_VISIBLE_SECTIONS: PublicPortfolioSections = {
@@ -390,6 +394,7 @@ export function SeekerProfileV2({
 
   const jumpToVisibilitySection = () => {
     setShareSheetOpen(false);
+    setActiveNavId('section-privacy');
     const el = document.getElementById('section-public-portfolio');
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -966,13 +971,24 @@ export function SeekerProfileV2({
   const experiences = profile.experiences ?? [];
   const educations = profile.educations ?? [];
   const certifications = profile.certifications ?? [];
+  const durationFmt = useMemo(
+    () => ({
+      year: (count: number) => t('durationYears', { count }),
+      month: (count: number) => t('durationMonths', { count }),
+    }),
+    [t],
+  );
+  const totalExperienceText = useMemo(
+    () => formatDurationWithTranslator(calculateTotalExperience(experiences), durationFmt),
+    [experiences, durationFmt],
+  );
+  const shareExperienceText = totalExperienceText
+    ? t('shareExperienceLabel', { duration: totalExperienceText })
+    : '';
 
   const quickLinks = [
     { id: 'section-hero', label: t('navQuickOverview'), done: Boolean(profile.name && profile.avatar) },
     { id: 'section-about', label: t('navQuickAbout'), done: Boolean(profile.bio?.trim()) },
-    ...(isOwnerEditable
-      ? [{ id: 'section-public-portfolio', label: t('visibilityNavLabel'), done: portfolioVisibility === 'public' && Boolean(profileHandle) }]
-      : []),
     { id: 'section-projects', label: t('navQuickProjects'), done: projects.length > 0 },
     { id: 'section-experience', label: t('navQuickProof'), done: experiences.length > 0 },
     { id: 'section-education', label: t('navQuickEducation'), done: Boolean(profile.qualification || educations.length > 0) },
@@ -1197,6 +1213,29 @@ export function SeekerProfileV2({
                       </button>
                     </>
                   )}
+                  {isOwnerEditable && (
+                    <a
+                      href="#section-public-portfolio"
+                      onClick={() => setActiveNavId('section-privacy')}
+                      title={t('visibilityTitle')}
+                      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/25 ${
+                        portfolioVisibility === 'public'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {portfolioVisibility === 'public' ? (
+                        <Globe className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                      )}
+                      <span>
+                        {portfolioVisibility === 'public'
+                          ? t('visibilityStatusPublic')
+                          : t('visibilityStatusPrivate')}
+                      </span>
+                    </a>
+                  )}
                   <button
                     type="button"
                     aria-label={t('shareProfileBtn')}
@@ -1364,24 +1403,6 @@ export function SeekerProfileV2({
             )}
           </section>
 
-          {/* PUBLIC PORTFOLIO VISIBILITY (Owner-only top-level section right after About) */}
-          {isOwnerEditable && (
-            <div id="section-public-portfolio" className="scroll-mt-24">
-              <VisibilityToggleBar
-                visibility={portfolioVisibility}
-                handle={portfolioHandle}
-                indexable={portfolioIndexable}
-                publicSections={portfolioSections}
-                isEligible={isEligibleForPublic}
-                isSaving={visibilitySaving}
-                saveError={visibilitySaveError}
-                saveSuccess={visibilitySaveSuccess}
-                onChange={handleVisibilityChange}
-                onSave={() => void handleSaveVisibility()}
-              />
-            </div>
-          )}
-
           {/* WARNING: Public project hidden because profile is private or Projects section is off */}
           {hasPublicProjectHidden && (
             <div
@@ -1433,7 +1454,16 @@ export function SeekerProfileV2({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-lg font-semibold tracking-tight text-slate-900">{t('v2ProofHeading')}</h2>
-                <p className="mt-0.5 text-xs font-medium text-slate-500">{collarBadgeLabel}</p>
+                <p className="mt-0.5 text-xs font-medium text-slate-500">
+                  {[
+                    collarBadgeLabel,
+                    totalExperienceText
+                      ? t('experienceTotalSuffix', { duration: totalExperienceText })
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
               </div>
               {isOwnerEditable && (
                 <button
@@ -1473,13 +1503,23 @@ export function SeekerProfileV2({
                       <p className="mt-0.5 text-xs font-medium text-slate-600">
                         {[exp.company, exp.location].filter(Boolean).join(', ')}
                       </p>
-                      {(exp.startDate || exp.endDate || exp.isCurrent) && (
-                        <p className="mt-1 text-xs font-medium tabular-nums text-slate-500">
-                          {[exp.startDate, exp.isCurrent ? t('presentLabel') : exp.endDate]
-                            .filter(Boolean)
-                            .join(' – ')}
-                        </p>
-                      )}
+                      {(exp.startDate || exp.endDate || exp.isCurrent) && (() => {
+                        const dateRange = [
+                          exp.startDate,
+                          exp.isCurrent ? t('presentLabel') : exp.endDate,
+                        ]
+                          .filter(Boolean)
+                          .join(' – ');
+                        const roleDuration = formatDurationWithTranslator(
+                          calculateRoleDuration(exp),
+                          durationFmt,
+                        );
+                        return (
+                          <p className="mt-1 text-xs font-medium tabular-nums text-slate-500">
+                            {[dateRange, roleDuration].filter(Boolean).join(' · ')}
+                          </p>
+                        );
+                      })()}
                       {exp.description && (
                         <SafeMarkdownText content={exp.description} className="mt-2 text-xs" />
                       )}
@@ -1933,6 +1973,22 @@ export function SeekerProfileV2({
                     <span>{t('privacyEditBtn')}</span>
                   </button>
                 </div>
+
+                {/* PUBLIC PORTFOLIO VISIBILITY */}
+                <div id="section-public-portfolio" className="mt-5 scroll-mt-24 border-t border-slate-100 pt-5">
+                  <VisibilityToggleBar
+                    visibility={portfolioVisibility}
+                    handle={portfolioHandle}
+                    indexable={portfolioIndexable}
+                    publicSections={portfolioSections}
+                    isEligible={isEligibleForPublic}
+                    isSaving={visibilitySaving}
+                    saveError={visibilitySaveError}
+                    saveSuccess={visibilitySaveSuccess}
+                    onChange={handleVisibilityChange}
+                    onSave={() => void handleSaveVisibility()}
+                  />
+                </div>
               </section>
             </>
           )}
@@ -2054,11 +2110,30 @@ export function SeekerProfileV2({
         isPublic={portfolioVisibility === 'public' && Boolean(profileHandle)}
         data={{
           fullName: profile.name,
-          headline,
+          headline: extras.headline || '',
+          role: profile.currentRole || profile.qualification || '',
+          city: profile.city || '',
+          state: profile.state || '',
           location: locationText,
+          totalExperience: shareExperienceText,
+          photoUrl: profile.avatar && !avatarFailed ? profile.avatar : undefined,
           topSkills: [...profile.skills].slice(0, 3),
+          openToWork: availability === 'open',
+          projectsSectionEnabled: portfolioSections.projects !== false,
+          featuredProject: (() => {
+            const candidate =
+              projects.find((p) => p.isFeatured && p.visibility === 'public') ?? null;
+            if (!candidate) return null;
+            return {
+              title: candidate.title,
+              summary: candidate.summary,
+              visibility: candidate.visibility,
+              isFeatured: candidate.isFeatured,
+            };
+          })(),
           publicUrl:
             getPublicShareUrl(profile, portfolioVisibility, portfolioHandle) ??
+            resolveConfiguredPublicUrl(portfolioHandle) ??
             'https://jobsclick.in',
         }}
         onClose={() => setShareSheetOpen(false)}

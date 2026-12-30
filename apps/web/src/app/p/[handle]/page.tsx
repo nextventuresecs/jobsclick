@@ -12,6 +12,9 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import {
+  calculateRoleDuration,
+  calculateTotalExperience,
+  formatDurationWithTranslator,
   publicSeekerPortfolioSchema,
   scrubPublicText,
   type PublicSeekerPortfolio,
@@ -287,11 +290,27 @@ export default async function PublicPortfolioPage({
       )}
 
       {/* Experience */}
-      {profile.publicSections.experience && profile.experiences.length > 0 && (
+      {profile.publicSections.experience && profile.experiences.length > 0 && (() => {
+        const durationFmt = {
+          year: (count: number) => t('durationYears', { count }),
+          month: (count: number) => t('durationMonths', { count }),
+        };
+        const totalExpText = formatDurationWithTranslator(
+          calculateTotalExperience(profile.experiences),
+          durationFmt,
+        );
+        return (
         <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-card sm:p-7 space-y-4">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-900">
-            {t('experiencesSectionTitle')}
-          </h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+              {t('experiencesSectionTitle')}
+            </h2>
+            {totalExpText && (
+              <span className="text-xs font-medium tabular-nums text-slate-500">
+                {t('experienceTotalSuffix', { duration: totalExpText })}
+              </span>
+            )}
+          </div>
           <ol className="space-y-4 border-l-2 border-slate-200/80 pl-5">
             {profile.experiences.map((exp, idx) => (
               <li key={exp.id || idx} className="relative flex items-start gap-3">
@@ -315,13 +334,23 @@ export default async function PublicPortfolioPage({
                       .map((part) => scrubPublicText(String(part)))
                       .join(' · ')}
                   </p>
-                  {(exp.startDate || exp.endDate || exp.isCurrent) && (
-                    <p className="text-xs tabular-nums text-slate-500">
-                      {[exp.startDate, exp.isCurrent ? t('presentLabel') : exp.endDate]
-                        .filter(Boolean)
-                        .join(' – ')}
-                    </p>
-                  )}
+                  {(exp.startDate || exp.endDate || exp.isCurrent) && (() => {
+                    const dateRange = [
+                      exp.startDate,
+                      exp.isCurrent ? t('presentLabel') : exp.endDate,
+                    ]
+                      .filter(Boolean)
+                      .join(' – ');
+                    const roleDuration = formatDurationWithTranslator(
+                      calculateRoleDuration(exp),
+                      durationFmt,
+                    );
+                    return (
+                      <p className="text-xs tabular-nums text-slate-500">
+                        {[dateRange, roleDuration].filter(Boolean).join(' · ')}
+                      </p>
+                    );
+                  })()}
                   {exp.description && (
                     <p className="pt-1 text-xs leading-relaxed text-slate-700">
                       {scrubPublicText(exp.description)}
@@ -332,7 +361,8 @@ export default async function PublicPortfolioPage({
             ))}
           </ol>
         </section>
-      )}
+        );
+      })()}
 
       {/* Skills */}
       {profile.publicSections.skills && profile.skills.length > 0 && (

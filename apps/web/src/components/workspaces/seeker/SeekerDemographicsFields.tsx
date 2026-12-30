@@ -17,6 +17,27 @@ interface SeekerDemographicsFieldsProps {
   onHeadlineChange?: (value: string) => void;
 }
 
+export function shouldClearCityOnLocationChange(
+  previous: {
+    readonly stateCode: number | null;
+    readonly stateName: string;
+  },
+  next: {
+    readonly stateCode: number | null;
+    readonly stateName: string;
+  },
+): boolean {
+  if (previous.stateCode !== null && next.stateCode !== previous.stateCode) {
+    return true;
+  }
+  const prevName = previous.stateName.trim().toLowerCase();
+  const nextName = next.stateName.trim().toLowerCase();
+  if (prevName && nextName && prevName !== nextName) {
+    return true;
+  }
+  return false;
+}
+
 export function SeekerDemographicsFields({
   formData,
   updateField,
@@ -169,6 +190,14 @@ export function SeekerDemographicsFields({
             pincode={formData.formPincode}
             showPincode
             onChange={(loc) => {
+              if (
+                shouldClearCityOnLocationChange(
+                  { stateCode: formData.formStateCode, stateName: formData.formState },
+                  { stateCode: loc.stateCode, stateName: loc.stateName },
+                )
+              ) {
+                updateField('formCity', '');
+              }
               updateField('formStateCode', loc.stateCode);
               updateField('formDistrictId', loc.districtId);
               updateField('formState', loc.stateName);
