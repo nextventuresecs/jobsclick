@@ -20,7 +20,7 @@ CREATE OR REPLACE FUNCTION public.rpc_create_email_invite_wave_with_outbox(
 )
 RETURNS uuid
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = ''
 AS $$
 DECLARE
