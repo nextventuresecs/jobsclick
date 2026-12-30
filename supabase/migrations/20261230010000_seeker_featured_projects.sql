@@ -61,6 +61,7 @@ ALTER TABLE public.seeker_portfolio_items
   ADD CONSTRAINT seeker_portfolio_items_cover_path_check
   CHECK (
     cover_path IS NULL
+    OR cover_path ~* '^https?://'
     OR (
       cover_path ~* '^seekers/[0-9a-f-]+/projects/[a-zA-Z0-9._-]+$'
       AND cover_path !~* '\.\.'

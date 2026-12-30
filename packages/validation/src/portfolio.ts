@@ -118,6 +118,50 @@ export type PublicSectionsUpdateInput = z.infer<typeof publicSectionsUpdateSchem
 const SAFE_PROJECT_FILE_RE = /^[a-zA-Z0-9._-]+$/;
 
 /**
+ * Blocks non-http(s) schemes and private/internal/loopback hosts to prevent SSRF or
+ * unsafe URL injection when accepting external image URLs.
+ */
+export function isSafeExternalImageUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl || !isSafePublicUrl(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^0\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Allows either the caller's own storage path (`seekers/<userId>/projects/<file>`)
+ * or a validated safe external http(s) image URL.
+ */
+export function isAllowedProjectMediaRef(userId: string, rawRef: string): boolean {
+  if (typeof rawRef !== 'string') return false;
+  const trimmed = rawRef.trim();
+  if (!trimmed) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return isSafeExternalImageUrl(trimmed);
+  }
+  return isOwnedProjectMediaPath(userId, trimmed);
+}
+
+/**
  * Verifies a storage path belongs strictly to the caller's own private project folder:
  * `seekers/<userId>/projects/<filename>` (rejects schemes, traversal, backslashes, other users).
  */
@@ -194,14 +238,14 @@ const portfolioItemBaseSchema = z.object({
   title: z.string().trim().min(2).max(120),
   summary: z.string().trim().max(120).optional(),
   projectType: projectTypeSchema.default('personal'),
-  coverPath: z.string().max(260).optional(),
+  coverPath: z.string().max(500).optional(),
   problem: z.string().max(1000).optional(),
   contribution: z.string().max(1500).optional(),
   outcome: z.string().max(500).optional(),
   role: z.string().trim().max(100).optional(),
   teamMode: projectTeamModeSchema.optional(),
   description: z.string().max(1500).optional(),
-  mediaUrls: z.array(z.string().max(260)).max(MAX_PROJECT_MEDIA).default([]),
+  mediaUrls: z.array(z.string().max(500)).max(MAX_PROJECT_MEDIA).default([]),
   externalUrl: optionalHttpUrlSchema,
   liveUrl: optionalHttpUrlSchema,
   repoUrl: optionalHttpUrlSchema,

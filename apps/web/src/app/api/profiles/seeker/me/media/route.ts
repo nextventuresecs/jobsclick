@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   }
 
   const kind = req.nextUrl.searchParams.get('kind') || 'photo';
-  if (kind !== 'photo' && kind !== 'cover' && kind !== 'logo') {
+  if (kind !== 'photo' && kind !== 'cover' && kind !== 'logo' && kind !== 'project') {
     return NextResponse.json({ code: 'INVALID_MEDIA_KIND', error: 'INVALID_MEDIA_KIND' }, { status: 400 });
   }
 

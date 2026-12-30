@@ -64,7 +64,7 @@ export const noticePeriodSchema = z.enum([
 ]);
 export type NoticePeriod = z.infer<typeof noticePeriodSchema>;
 
-export const seekerMediaKindSchema = z.enum(['photo', 'cover', 'logo']);
+export const seekerMediaKindSchema = z.enum(['photo', 'cover', 'logo', 'project']);
 export type SeekerMediaKind = z.infer<typeof seekerMediaKindSchema>;
 
 export const seekerExperienceSchema = z.object({
