@@ -7,6 +7,7 @@ import { InstitutionMessages } from './InstitutionMessages';
 import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
 import {
   DEFAULT_FEATURE_FLAGS,
   type SeekerFeatureFlags,
@@ -29,6 +30,7 @@ const seekerTabs = ['home', 'my-jobs', 'messages', 'notifications', 'profile', '
 export function SeekerWorkspace() {
   const inboxT = useTranslations('workspaceInbox');
   const t = useTranslations('SeekerWorkspace');
+  const { setDisplayIdentity } = useApp();
   const [editInitialStep, setEditInitialStep] = useState<0 | 1 | 2>(0);
   const [featureFlags, setFeatureFlags] = useState<SeekerFeatureFlags>(DEFAULT_FEATURE_FLAGS);
 
@@ -83,6 +85,14 @@ export function SeekerWorkspace() {
   } = useSeekerWorkspace();
 
   const [activeTab, navigate, activeSection] = useWorkspaceTabs(seekerTabs);
+
+  useEffect(() => {
+    if (profileStatus !== 'loaded') return;
+    setDisplayIdentity({
+      displayName: profile.name?.trim() || undefined,
+      avatarUrl: profile.avatar?.trim() || undefined,
+    });
+  }, [profileStatus, profile.name, profile.avatar, setDisplayIdentity]);
   const inbox = useInbox(activeTab === 'messages' || activeTab === 'notifications');
   const myJobsSubTab: MyJobsSubTab =
     activeSection === 'interviews' || activeSection === 'saved' ? activeSection : 'applied';

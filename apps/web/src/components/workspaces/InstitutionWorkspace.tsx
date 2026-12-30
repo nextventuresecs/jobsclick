@@ -1,7 +1,7 @@
 'use client';
 
 import { WorkspaceInbox, useInbox } from './WorkspaceInbox';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { WorkspaceShell } from './WorkspaceShell';
 import { useTranslations } from 'next-intl';
 import { useApp } from '../../context/AppContext';
@@ -27,7 +27,7 @@ export function InstitutionWorkspace() {
   const inboxT = useTranslations('workspaceInbox');
   const t = useTranslations('InstitutionWorkspace');
   const tp = useTranslations('institutionPolish');
-  const { user, accessToken, addToast } = useApp();
+  const { user, accessToken, addToast, setDisplayIdentity } = useApp();
 
   const {
     profileStatus,
@@ -105,6 +105,13 @@ export function InstitutionWorkspace() {
       });
     }
   };
+
+  useEffect(() => {
+    if (!institution.institutionName) return;
+    setDisplayIdentity({
+      displayName: institution.institutionName.trim() || undefined,
+    });
+  }, [institution.institutionName, setDisplayIdentity]);
 
   return (
     <WorkspaceShell
