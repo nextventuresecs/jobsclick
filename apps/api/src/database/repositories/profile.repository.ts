@@ -1,4 +1,4 @@
-import { Injectable, Inject, Optional, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, Inject, Optional, ConflictException, InternalServerErrorException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -6,6 +6,8 @@ import {
   isTestEnv,
   isStrictEnv,
   isUuid,
+  buildProjectSlug,
+  MAX_FEATURED_PROJECTS,
   type InstitutionStudentApplication,
   type InstitutionStudentMessage,
   type PortfolioItem,
@@ -42,17 +44,34 @@ export interface SeekerVisibilityFields {
 export interface SeekerPortfolioItemRow {
   id: string;
   profile_id: string;
+  slug: string;
   title: string;
+  summary: string | null;
+  project_type: string;
+  cover_path: string | null;
+  problem: string | null;
+  contribution: string | null;
+  outcome: string | null;
+  role: string | null;
+  team_mode: string | null;
   description: string | null;
   media_urls: string[];
   external_url: string | null;
+  live_url: string | null;
+  repo_url: string | null;
+  video_url: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  is_ongoing: boolean;
   skills: string[];
   completed_month: number | null;
   completed_year: number | null;
   client_name: string | null;
   client_display_confirmed: boolean;
+  visibility: 'public' | 'employers_only' | 'only_me';
   is_featured: boolean;
   sort_order: number;
+  deleted_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -69,6 +88,7 @@ export interface SeekerSocialPostRow {
 }
 
 export interface PublicPortfolioSourceRecord {
+  user_id?: string | null;
   handle: string;
   full_name: string;
   photo_url: string | null;
@@ -96,6 +116,7 @@ export interface PublicPortfolioSourceRecord {
 
 const DEFAULT_PUBLIC_SECTIONS: PublicSectionsConfig = {
   showcase: true,
+  projects: true,
   skills: true,
   experience: true,
   education: true,
@@ -789,12 +810,32 @@ export class ProfileRepository {
         : (existing.handle ?? null);
     const nextPublishedAt =
       input.visibility === 'public' ? (existing.published_at ?? now) : null;
+    const existingSections: Partial<PublicSectionsConfig> =
+      existing.public_sections && typeof existing.public_sections === 'object'
+        ? existing.public_sections
+        : {};
+    const incomingSections = input.publicSections ?? {};
+    const resolvedProjects =
+      incomingSections.projects !== undefined
+        ? incomingSections.projects
+        : existingSections.projects !== undefined
+          ? existingSections.projects
+          : DEFAULT_PUBLIC_SECTIONS.projects;
+    const mergedSections: PublicSectionsConfig = {
+      ...DEFAULT_PUBLIC_SECTIONS,
+      ...existingSections,
+      ...incomingSections,
+      projects: resolvedProjects,
+      // showcase gates nothing else (only legacy /p/[handle] ProjectsShowcaseSection)
+      showcase: resolvedProjects,
+    };
+
     const patch: SeekerVisibilityFields & { updated_at: string; updated_by: string } = {
       handle: nextHandle,
       visibility: input.visibility,
       indexable: input.indexable,
       availability: input.availability,
-      public_sections: input.publicSections,
+      public_sections: mergedSections,
       published_at: nextPublishedAt,
       updated_at: now,
       updated_by: userId,
@@ -822,6 +863,64 @@ export class ProfileRepository {
     return (data as unknown as (JobSeekerProfileRow & SeekerVisibilityFields)) || merged;
   }
 
+  private readonly profileLocks = new Map<string, Promise<unknown>>();
+
+  private async withProfileLock<T>(profileId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.profileLocks.get(profileId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => current);
+    this.profileLocks.set(profileId, chained);
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.profileLocks.get(profileId) === chained) {
+        this.profileLocks.delete(profileId);
+      }
+    }
+  }
+
+  private mapSeekerProjectDbError(error: { code?: string; message: string }): never {
+    if (error.message?.includes('MAX_FEATURED_PROJECTS')) {
+      throw new ConflictException({ code: 'MAX_FEATURED_PROJECTS' });
+    }
+    throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+  }
+
+  private async countActiveFeaturedProjects(
+    profileId: string,
+    excludeProjectId?: string,
+  ): Promise<number> {
+    if (this.isTestMode) {
+      const table = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
+      return Object.values(table).filter(
+        (row) =>
+          row.profile_id === profileId &&
+          !row.deleted_at &&
+          row.is_featured &&
+          row.id !== excludeProjectId,
+      ).length;
+    }
+
+    let query = this.untypedTable('seeker_portfolio_items')
+      .select('id', { count: 'exact', head: true })
+      .eq('profile_id', profileId)
+      .is('deleted_at', null)
+      .eq('is_featured', true);
+    if (excludeProjectId) {
+      query = query.neq('id', excludeProjectId);
+    }
+    const { count, error } = await query;
+    if (error) {
+      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+    }
+    return count ?? 0;
+  }
+
   async listSeekerProjects(userId: string): Promise<SeekerPortfolioItemRow[]> {
     const profile = await this.findSeekerProfileByUserId(userId);
     if (!profile) return [];
@@ -831,6 +930,7 @@ export class ProfileRepository {
         const { data, error } = await this.untypedTable('seeker_portfolio_items')
           .select('*')
           .eq('profile_id', profile.id)
+          .is('deleted_at', null)
           .order('is_featured', { ascending: false })
           .order('sort_order', { ascending: true })
           .order('created_at', { ascending: false });
@@ -849,7 +949,7 @@ export class ProfileRepository {
 
     const rows = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
     return Object.values(rows)
-      .filter((row) => row.profile_id === profile.id)
+      .filter((row) => row.profile_id === profile.id && !row.deleted_at)
       .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || a.sort_order - b.sort_order);
   }
 
@@ -857,113 +957,242 @@ export class ProfileRepository {
     const profile = await this.findSeekerProfileByUserId(userId);
     if (!profile) return null;
 
-    const now = new Date().toISOString();
-    const row: SeekerPortfolioItemRow = {
-      id: item.id,
-      profile_id: profile.id,
-      title: item.title,
-      description: item.description ?? null,
-      media_urls: item.mediaUrls ?? [],
-      external_url: item.externalUrl || null,
-      skills: item.skills ?? [],
-      completed_month: item.completedMonth ?? null,
-      completed_year: item.completedYear ?? null,
-      client_name: item.clientName ?? null,
-      client_display_confirmed: item.clientDisplayConfirmed ?? false,
-      is_featured: item.isFeatured ?? false,
-      sort_order: item.sortOrder ?? 0,
-      created_at: now,
-      updated_at: now,
-    };
+    return this.withProfileLock(profile.id, async () => {
+      if (item.isFeatured) {
+        const activeFeatured = await this.countActiveFeaturedProjects(profile.id);
+        if (activeFeatured >= MAX_FEATURED_PROJECTS) {
+          throw new ConflictException({ code: 'MAX_FEATURED_PROJECTS' });
+        }
+      }
 
-    if (this.isTestMode) {
-      this.persistentStore.setRow('seeker_portfolio_items', row.id, row);
-      return row;
-    }
+      const now = new Date().toISOString();
+      const row: SeekerPortfolioItemRow = {
+        id: item.id,
+        profile_id: profile.id,
+        slug: item.slug?.trim() || buildProjectSlug(item.title, item.id),
+        title: item.title,
+        summary: item.summary ?? null,
+        project_type: item.projectType ?? 'personal',
+        cover_path: item.coverPath ?? null,
+        problem: item.problem ?? null,
+        contribution: item.contribution ?? null,
+        outcome: item.outcome ?? null,
+        role: item.role ?? null,
+        team_mode: item.teamMode ?? null,
+        description: item.description ?? null,
+        media_urls: item.mediaUrls ?? [],
+        external_url: item.externalUrl || null,
+        live_url: item.liveUrl || null,
+        repo_url: item.repoUrl || null,
+        video_url: item.videoUrl || null,
+        start_date: item.startDate ?? null,
+        end_date: item.endDate ?? null,
+        is_ongoing: Boolean(item.isOngoing),
+        skills: item.skills ?? [],
+        completed_month: item.completedMonth ?? null,
+        completed_year: item.completedYear ?? null,
+        client_name: item.clientName ?? null,
+        client_display_confirmed: item.clientDisplayConfirmed ?? false,
+        visibility: item.visibility ?? 'only_me',
+        is_featured: Boolean(item.isFeatured),
+        sort_order: item.sortOrder ?? 0,
+        deleted_at: null,
+        created_at: now,
+        updated_at: now,
+      };
 
-    const { data, error } = await this.untypedTable('seeker_portfolio_items')
-      .insert(row)
-      .select('*')
-      .maybeSingle();
+      if (this.isTestMode) {
+        this.persistentStore.setRow('seeker_portfolio_items', row.id, row);
+        return row;
+      }
 
-    if (error) {
-      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
-    }
-    return (data as unknown as SeekerPortfolioItemRow) || row;
+      const { data, error } = await this.untypedTable('seeker_portfolio_items')
+        .insert(row)
+        .select('*')
+        .maybeSingle();
+
+      if (error) {
+        this.mapSeekerProjectDbError(error);
+      }
+      return (data as unknown as SeekerPortfolioItemRow) || row;
+    });
   }
 
   async updateSeekerProject(
     userId: string,
     projectId: string,
-    item: PortfolioItem,
+    item: Omit<PortfolioItem, 'slug'>,
   ): Promise<SeekerPortfolioItemRow | null> {
     const profile = await this.findSeekerProfileByUserId(userId);
     if (!profile) return null;
 
-    const now = new Date().toISOString();
-    const patch = {
-      title: item.title,
-      description: item.description ?? null,
-      media_urls: item.mediaUrls ?? [],
-      external_url: item.externalUrl || null,
-      skills: item.skills ?? [],
-      completed_month: item.completedMonth ?? null,
-      completed_year: item.completedYear ?? null,
-      client_name: item.clientName ?? null,
-      client_display_confirmed: item.clientDisplayConfirmed ?? false,
-      is_featured: item.isFeatured ?? false,
-      sort_order: item.sortOrder ?? 0,
-      updated_at: now,
-    };
-
-    if (this.isTestMode) {
-      const table = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
-      const existing = table[projectId];
-      if (!existing || existing.profile_id !== profile.id) {
-        return null;
+    return this.withProfileLock(profile.id, async () => {
+      if (item.isFeatured) {
+        const otherFeatured = await this.countActiveFeaturedProjects(profile.id, projectId);
+        if (otherFeatured >= MAX_FEATURED_PROJECTS) {
+          throw new ConflictException({ code: 'MAX_FEATURED_PROJECTS' });
+        }
       }
-      const updated: SeekerPortfolioItemRow = { ...existing, ...patch };
-      this.persistentStore.setRow('seeker_portfolio_items', projectId, updated);
-      return updated;
-    }
 
-    const { data, error } = await this.untypedTable('seeker_portfolio_items')
-      .update(patch)
-      .eq('id', projectId)
-      .eq('profile_id', profile.id)
-      .select('*')
-      .maybeSingle();
+      const now = new Date().toISOString();
+      // Slug is intentionally excluded so it remains immutable after creation.
+      const patch = {
+        title: item.title,
+        summary: item.summary ?? null,
+        project_type: item.projectType ?? 'personal',
+        cover_path: item.coverPath ?? null,
+        problem: item.problem ?? null,
+        contribution: item.contribution ?? null,
+        outcome: item.outcome ?? null,
+        role: item.role ?? null,
+        team_mode: item.teamMode ?? null,
+        description: item.description ?? null,
+        media_urls: item.mediaUrls ?? [],
+        external_url: item.externalUrl || null,
+        live_url: item.liveUrl || null,
+        repo_url: item.repoUrl || null,
+        video_url: item.videoUrl || null,
+        start_date: item.startDate ?? null,
+        end_date: item.endDate ?? null,
+        is_ongoing: Boolean(item.isOngoing),
+        skills: item.skills ?? [],
+        completed_month: item.completedMonth ?? null,
+        completed_year: item.completedYear ?? null,
+        client_name: item.clientName ?? null,
+        client_display_confirmed: item.clientDisplayConfirmed ?? false,
+        visibility: item.visibility ?? 'only_me',
+        is_featured: Boolean(item.isFeatured),
+        sort_order: item.sortOrder ?? 0,
+        updated_at: now,
+      };
 
-    if (error) {
-      throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
-    }
-    return (data as unknown as SeekerPortfolioItemRow) || null;
+      if (this.isTestMode) {
+        const table = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
+        const existing = table[projectId];
+        if (!existing || existing.profile_id !== profile.id || existing.deleted_at) {
+          return null;
+        }
+        const updated: SeekerPortfolioItemRow = { ...existing, ...patch };
+        this.persistentStore.setRow('seeker_portfolio_items', projectId, updated);
+        return updated;
+      }
+
+      const { data, error } = await this.untypedTable('seeker_portfolio_items')
+        .update(patch)
+        .eq('id', projectId)
+        .eq('profile_id', profile.id)
+        .is('deleted_at', null)
+        .select('*')
+        .maybeSingle();
+
+      if (error) {
+        this.mapSeekerProjectDbError(error);
+      }
+      return (data as unknown as SeekerPortfolioItemRow) || null;
+    });
   }
 
   async deleteSeekerProject(userId: string, projectId: string): Promise<boolean> {
     const profile = await this.findSeekerProfileByUserId(userId);
     if (!profile) return false;
 
+    const now = new Date().toISOString();
+
     if (this.isTestMode) {
       const table = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
       const existing = table[projectId];
-      if (!existing || existing.profile_id !== profile.id) {
+      if (!existing || existing.profile_id !== profile.id || existing.deleted_at) {
         return false;
       }
-      delete table[projectId];
+      this.persistentStore.setRow('seeker_portfolio_items', projectId, {
+        ...existing,
+        deleted_at: now,
+        updated_at: now,
+      });
       return true;
     }
 
     const { data, error } = await this.untypedTable('seeker_portfolio_items')
-      .delete()
+      .update({ deleted_at: now, updated_at: now })
       .eq('id', projectId)
       .eq('profile_id', profile.id)
+      .is('deleted_at', null)
       .select('id');
 
     if (error) {
       throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
     }
     return Array.isArray(data) && data.length > 0;
+  }
+
+  async restoreSeekerProject(
+    userId: string,
+    projectId: string,
+  ): Promise<{ row: SeekerPortfolioItemRow; unfeaturedOnRestore: boolean } | null> {
+    const profile = await this.findSeekerProfileByUserId(userId);
+    if (!profile) return null;
+
+    return this.withProfileLock(profile.id, async () => {
+      const now = new Date().toISOString();
+      let existing: SeekerPortfolioItemRow | null = null;
+
+      if (this.isTestMode) {
+        const table = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
+        const found = table[projectId];
+        if (!found || found.profile_id !== profile.id || !found.deleted_at) {
+          return null;
+        }
+        existing = found;
+      } else {
+        const { data, error } = await this.untypedTable('seeker_portfolio_items')
+          .select('*')
+          .eq('id', projectId)
+          .eq('profile_id', profile.id)
+          .not('deleted_at', 'is', null)
+          .maybeSingle();
+        if (error) {
+          throw new InternalServerErrorException(`DATABASE_ERROR: ${error.message}`);
+        }
+        existing = (data as unknown as SeekerPortfolioItemRow) || null;
+      }
+
+      if (!existing) return null;
+
+      let unfeaturedOnRestore = false;
+      let nextFeatured = Boolean(existing.is_featured);
+      if (nextFeatured) {
+        const activeFeatured = await this.countActiveFeaturedProjects(profile.id, projectId);
+        if (activeFeatured >= MAX_FEATURED_PROJECTS) {
+          nextFeatured = false;
+          unfeaturedOnRestore = true;
+        }
+      }
+
+      if (this.isTestMode) {
+        const restored: SeekerPortfolioItemRow = {
+          ...existing,
+          deleted_at: null,
+          is_featured: nextFeatured,
+          updated_at: now,
+        };
+        this.persistentStore.setRow('seeker_portfolio_items', projectId, restored);
+        return { row: restored, unfeaturedOnRestore };
+      }
+
+      const { data, error } = await this.untypedTable('seeker_portfolio_items')
+        .update({ deleted_at: null, is_featured: nextFeatured, updated_at: now })
+        .eq('id', projectId)
+        .eq('profile_id', profile.id)
+        .not('deleted_at', 'is', null)
+        .select('*')
+        .maybeSingle();
+
+      if (error) {
+        this.mapSeekerProjectDbError(error);
+      }
+      if (!data) return null;
+      return { row: data as unknown as SeekerPortfolioItemRow, unfeaturedOnRestore };
+    });
   }
 
   async listSeekerSocialPosts(userId: string): Promise<SeekerSocialPostRow[]> {
@@ -1118,6 +1347,7 @@ export class ProfileRepository {
           this.untypedTable('seeker_portfolio_items')
             .select('*')
             .eq('profile_id', raw.id)
+            .is('deleted_at', null)
             .order('is_featured', { ascending: false })
             .order('sort_order', { ascending: true })
             .order('created_at', { ascending: false }),
@@ -1153,7 +1383,7 @@ export class ProfileRepository {
 
       const itemsTable = this.persistentStore.getTable<SeekerPortfolioItemRow>('seeker_portfolio_items');
       portfolioItems = Object.values(itemsTable)
-        .filter((r) => r.profile_id === matched.id)
+        .filter((r) => r.profile_id === matched.id && !r.deleted_at)
         .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || a.sort_order - b.sort_order);
 
       const postsTable = this.persistentStore.getTable<SeekerSocialPostRow>('seeker_social_posts');
@@ -1167,6 +1397,7 @@ export class ProfileRepository {
     }
 
     return {
+      user_id: (raw as { user_id?: string | null }).user_id ?? null,
       handle: raw.handle.toLowerCase(),
       full_name: raw.full_name,
       photo_url: raw.photo_url ?? null,

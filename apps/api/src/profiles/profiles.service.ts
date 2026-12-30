@@ -33,8 +33,11 @@ import {
   publicSectionsSchema,
   publicSeekerPortfolioSchema,
   isEligibleForPublicPortfolio,
+  isOwnedProjectMediaPath,
   isSafePublicUrl,
+  canViewSeekerProject,
   scrubPublicText,
+  type ProjectViewerContext,
   FREE_SOCIAL_POST_LIMIT,
   MAX_SOCIAL_POSTS,
   type PortfolioItem,
@@ -1232,18 +1235,68 @@ export class ProfilesService {
   private mapPortfolioItemRow(row: SeekerPortfolioItemRow): PortfolioItem {
     return portfolioItemSchema.parse({
       id: row.id,
+      slug: row.slug ?? undefined,
       title: row.title,
+      summary: row.summary ?? undefined,
+      projectType: row.project_type ?? 'personal',
+      coverPath: row.cover_path ?? undefined,
+      problem: row.problem ?? undefined,
+      contribution: row.contribution ?? undefined,
+      outcome: row.outcome ?? undefined,
+      role: row.role ?? undefined,
+      teamMode: row.team_mode ?? undefined,
       description: row.description ?? undefined,
       mediaUrls: row.media_urls ?? [],
       externalUrl: row.external_url ?? undefined,
+      liveUrl: row.live_url ?? undefined,
+      repoUrl: row.repo_url ?? undefined,
+      videoUrl: row.video_url ?? undefined,
+      startDate: row.start_date ?? undefined,
+      endDate: row.end_date ?? undefined,
+      isOngoing: Boolean(row.is_ongoing),
       skills: row.skills ?? [],
       completedMonth: row.completed_month ?? undefined,
       completedYear: row.completed_year ?? undefined,
       clientName: row.client_name ?? undefined,
       clientDisplayConfirmed: Boolean(row.client_display_confirmed),
+      visibility: row.visibility ?? 'only_me',
       isFeatured: Boolean(row.is_featured),
       sortOrder: row.sort_order ?? 0,
     });
+  }
+
+  private assertOwnedProjectMedia(
+    userId: string,
+    item: Pick<PortfolioItem, 'coverPath' | 'mediaUrls'>,
+  ): void {
+    if (item.coverPath && !isOwnedProjectMediaPath(userId, item.coverPath)) {
+      throw new ForbiddenException({ code: 'MEDIA_OWNERSHIP_DENIED' });
+    }
+    for (const entry of item.mediaUrls ?? []) {
+      if (!isOwnedProjectMediaPath(userId, entry)) {
+        throw new ForbiddenException({ code: 'MEDIA_OWNERSHIP_DENIED' });
+      }
+    }
+  }
+
+  private sanitizeProjectForVisitor(item: PortfolioItem): PortfolioItem {
+    return {
+      ...item,
+      title: scrubPublicText(item.title),
+      summary: item.summary ? scrubPublicText(item.summary) : undefined,
+      problem: item.problem ? scrubPublicText(item.problem) : undefined,
+      contribution: item.contribution ? scrubPublicText(item.contribution) : undefined,
+      outcome: item.outcome ? scrubPublicText(item.outcome) : undefined,
+      role: item.role ? scrubPublicText(item.role) : undefined,
+      description: item.description ? scrubPublicText(item.description) : undefined,
+      skills: item.skills.map((skill) => scrubPublicText(skill)),
+      externalUrl:
+        item.externalUrl && isSafePublicUrl(item.externalUrl) ? item.externalUrl : undefined,
+      liveUrl: item.liveUrl && isSafePublicUrl(item.liveUrl) ? item.liveUrl : undefined,
+      repoUrl: item.repoUrl && isSafePublicUrl(item.repoUrl) ? item.repoUrl : undefined,
+      videoUrl: item.videoUrl && isSafePublicUrl(item.videoUrl) ? item.videoUrl : undefined,
+      clientName: item.clientDisplayConfirmed ? item.clientName : undefined,
+    };
   }
 
   private mapSocialPostRow(row: SeekerSocialPostRow): SocialPostItem {
@@ -1309,6 +1362,7 @@ export class ProfilesService {
   }
 
   async createSeekerProject(userId: string, item: PortfolioItem): Promise<PortfolioItem> {
+    this.assertOwnedProjectMedia(userId, item);
     const created = await this.profileRepository.createSeekerProject(userId, item);
     if (!created) {
       throw new NotFoundException({ code: 'PROFILE_NOT_FOUND' });
@@ -1319,8 +1373,9 @@ export class ProfilesService {
   async updateSeekerProject(
     userId: string,
     projectId: string,
-    item: PortfolioItem,
+    item: Omit<PortfolioItem, 'slug'>,
   ): Promise<PortfolioItem> {
+    this.assertOwnedProjectMedia(userId, item);
     const updated = await this.profileRepository.updateSeekerProject(userId, projectId, item);
     if (!updated) {
       throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
@@ -1334,6 +1389,137 @@ export class ProfilesService {
       throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
     }
     return { deleted: true, id: projectId };
+  }
+
+  async restoreSeekerProject(
+    userId: string,
+    projectId: string,
+  ): Promise<{ restored: true; unfeaturedOnRestore: boolean; project: PortfolioItem }> {
+    const result = await this.profileRepository.restoreSeekerProject(userId, projectId);
+    if (!result) {
+      throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
+    }
+    return {
+      restored: true,
+      unfeaturedOnRestore: result.unfeaturedOnRestore,
+      project: this.mapPortfolioItemRow(result.row),
+    };
+  }
+
+  private async signPrivateMediaPath(storagePath: string): Promise<string | undefined> {
+    if (!this.supabase?.storage?.from) return undefined;
+    try {
+      const { data, error } = await this.supabase.storage
+        .from('private')
+        .createSignedUrl(storagePath, 300);
+      if (error || !data?.signedUrl) return undefined;
+      return data.signedUrl;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async attachAuthorizedMedia(
+    item: PortfolioItem,
+  ): Promise<PortfolioItem & { signedCoverUrl?: string; signedMediaUrls?: string[] }> {
+    const signedCoverUrl = item.coverPath
+      ? await this.signPrivateMediaPath(item.coverPath)
+      : undefined;
+    const signedMediaUrls =
+      item.mediaUrls.length > 0
+        ? (await Promise.all(item.mediaUrls.map((p) => this.signPrivateMediaPath(p)))).filter(
+            (u): u is string => Boolean(u),
+          )
+        : undefined;
+    return {
+      ...item,
+      ...(signedCoverUrl ? { signedCoverUrl } : {}),
+      ...(signedMediaUrls && signedMediaUrls.length > 0 ? { signedMediaUrls } : {}),
+    };
+  }
+
+  async resolveProjectViewer(
+    ownerUserId?: string | null,
+    actor?: { id: string; role: string; status?: string } | null,
+  ): Promise<ProjectViewerContext> {
+    if (!actor?.id) return { kind: 'public' };
+    if (ownerUserId && actor.id === ownerUserId) return { kind: 'owner' };
+    if (actor.role === 'employer' && actor.status === 'active') {
+      const businessProfile = await this.profileRepository.findBusinessProfileByUserId(actor.id);
+      if (businessProfile) {
+        return { kind: 'employer_with_profile' };
+      }
+    }
+    return { kind: 'public' };
+  }
+
+  async getPublicProjectBySlug(
+    handle: string,
+    slug: string,
+    actor?: { id: string; role: string; status?: string } | null,
+  ): Promise<PortfolioItem & { signedCoverUrl?: string; signedMediaUrls?: string[] }> {
+    const source = await this.profileRepository.getPublicPortfolioByHandle(handle);
+    if (!source) {
+      throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
+    }
+    const viewer = await this.resolveProjectViewer(source.user_id, actor);
+    const parsedSections = publicSectionsSchema.safeParse(source.public_sections);
+    const publicSections = parsedSections.success
+      ? parsedSections.data
+      : publicSectionsSchema.parse({});
+    const projectsEnabled = Boolean(publicSections.projects);
+
+    const normalizedSlug = slug.trim().toLowerCase();
+    const row = source.portfolio_items.find(
+      (item) => (item.slug ?? '').trim().toLowerCase() === normalizedSlug,
+    );
+    if (
+      !row ||
+      !canViewSeekerProject(
+        viewer,
+        { visibility: 'public', projectsSectionEnabled: projectsEnabled },
+        { visibility: row.visibility ?? 'only_me', deletedAt: row.deleted_at },
+      )
+    ) {
+      throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
+    }
+
+    const mapped = this.sanitizeProjectForVisitor(this.mapPortfolioItemRow(row));
+    return this.attachAuthorizedMedia(mapped);
+  }
+
+  async previewSeekerProjects(
+    userId: string,
+    audience: 'employer' | 'public',
+  ): Promise<PortfolioItem[]> {
+    const profile = await this.profileRepository.findSeekerProfileByUserId(userId);
+    if (!profile) {
+      throw new NotFoundException({ code: 'PROFILE_NOT_FOUND' });
+    }
+    const profileVisibility = profile as typeof profile & {
+      public_sections?: unknown;
+      visibility?: 'private' | 'public';
+    };
+    const parsedSections = publicSectionsSchema.safeParse(profileVisibility.public_sections);
+    const publicSections = parsedSections.success
+      ? parsedSections.data
+      : publicSectionsSchema.parse({});
+    const projectsEnabled = Boolean(publicSections.projects);
+    const viewer: ProjectViewerContext =
+      audience === 'employer' ? { kind: 'employer_with_profile' } : { kind: 'public' };
+    const rows = await this.profileRepository.listSeekerProjects(userId);
+    return rows
+      .filter((row) =>
+        canViewSeekerProject(
+          viewer,
+          {
+            visibility: profileVisibility.visibility ?? 'private',
+            projectsSectionEnabled: projectsEnabled,
+          },
+          { visibility: row.visibility ?? 'only_me', deletedAt: row.deleted_at },
+        ),
+      )
+      .map((row) => this.sanitizeProjectForVisitor(this.mapPortfolioItemRow(row)));
   }
 
   async listSeekerSocialPosts(userId: string): Promise<{
@@ -1388,7 +1574,10 @@ export class ProfilesService {
     return { deleted: true, id: postId };
   }
 
-  async getPublicPortfolioByHandle(handle: string): Promise<PublicSeekerPortfolio> {
+  async getPublicPortfolioByHandle(
+    handle: string,
+    viewer: ProjectViewerContext = { kind: 'public' },
+  ): Promise<PublicSeekerPortfolio> {
     const source = await this.profileRepository.getPublicPortfolioByHandle(handle);
     if (!source) {
       throw new NotFoundException({ code: 'PORTFOLIO_NOT_FOUND' });
@@ -1430,22 +1619,16 @@ export class ProfilesService {
         }))
       : [];
 
-    const portfolioItems = publicSections.showcase
-      ? source.portfolio_items.map((item) => {
-          const parsed = this.mapPortfolioItemRow(item);
-          return {
-            ...parsed,
-            title: scrubPublicText(parsed.title),
-            description: parsed.description ? scrubPublicText(parsed.description) : undefined,
-            skills: parsed.skills.map((skill) => scrubPublicText(skill)),
-            externalUrl:
-              parsed.externalUrl && isSafePublicUrl(parsed.externalUrl)
-                ? parsed.externalUrl
-                : undefined,
-            clientName: parsed.clientDisplayConfirmed ? parsed.clientName : undefined,
-          };
-        })
-      : [];
+    const projectsEnabled = Boolean(publicSections.projects);
+    const portfolioItems = source.portfolio_items
+      .filter((item) =>
+        canViewSeekerProject(
+          viewer,
+          { visibility: 'public', projectsSectionEnabled: projectsEnabled },
+          { visibility: item.visibility ?? 'only_me', deletedAt: item.deleted_at },
+        ),
+      )
+      .map((item) => this.sanitizeProjectForVisitor(this.mapPortfolioItemRow(item)));
 
     const socialPosts = publicSections.social
       ? source.social_posts.map((post) => {

@@ -28,7 +28,8 @@ import {
   jobSeekerProfileSchema,
   seekerMediaKindSchema,
   profileVisibilityUpdateSchema,
-  portfolioItemSchema,
+  createFeaturedProjectSchema,
+  updateFeaturedProjectSchema,
   socialPostSchema,
   businessProfileSchema,
   institutionProfileSchema,
@@ -166,12 +167,23 @@ export class ProfilesController {
   }
 
   @Roles('job_seeker', 'admin')
+  @Get('seeker/me/projects/preview')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  async previewSeekerProjectsMe(
+    @CurrentUser() user: AuthUser,
+    @Query('audience') audience?: string,
+  ) {
+    const normalized: 'employer' | 'public' = audience === 'employer' ? 'employer' : 'public';
+    return this.profilesService.previewSeekerProjects(user.id, normalized);
+  }
+
+  @Roles('job_seeker', 'admin')
   @Post('seeker/me/projects')
   async createSeekerProjectMe(
     @CurrentUser() user: AuthUser,
     @Body() body: PortfolioItem,
   ) {
-    const validated = portfolioItemSchema.parse(body);
+    const validated = createFeaturedProjectSchema.parse(body);
     return this.profilesService.createSeekerProject(user.id, validated);
   }
 
@@ -182,8 +194,17 @@ export class ProfilesController {
     @Param('projectId') projectId: string,
     @Body() body: PortfolioItem,
   ) {
-    const validated = portfolioItemSchema.parse(body);
+    const validated = updateFeaturedProjectSchema.parse(body);
     return this.profilesService.updateSeekerProject(user.id, projectId, validated);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Post('seeker/me/projects/:projectId/restore')
+  async restoreSeekerProjectMe(
+    @CurrentUser() user: AuthUser,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.profilesService.restoreSeekerProject(user.id, projectId);
   }
 
   @Roles('job_seeker', 'admin')
@@ -221,8 +242,21 @@ export class ProfilesController {
   }
 
   @Public()
+  @Get('public/p/:handle/projects/:slug')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  @Header('Vary', 'Cookie')
+  async getPublicProjectBySlug(
+    @Param('handle') handle: string,
+    @Param('slug') slug: string,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.profilesService.getPublicProjectBySlug(handle, slug, user ?? null);
+  }
+
+  @Public()
   @Get('public/p/:handle')
-  @Header('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  @Header('Vary', 'Cookie')
   async getPublicPortfolioByHandle(@Param('handle') handle: string) {
     return this.profilesService.getPublicPortfolioByHandle(handle);
   }
