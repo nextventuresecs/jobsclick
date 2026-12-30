@@ -32,14 +32,20 @@ import {
   portfolioItemSchema,
   publicSectionsSchema,
   publicSeekerPortfolioSchema,
+  availabilitySchema,
+  visibilitySchema,
   isEligibleForPublicPortfolio,
-  isOwnedProjectMediaPath,
+  isAllowedProjectMediaRef,
+  isSafeExternalImageUrl,
   isSafePublicUrl,
   canViewSeekerProject,
   scrubPublicText,
   type ProjectViewerContext,
   FREE_SOCIAL_POST_LIMIT,
   MAX_SOCIAL_POSTS,
+  type AvailabilityStatus,
+  type ProfileVisibility,
+  type PublicSectionsConfig,
   type PortfolioItem,
   type ProfileVisibilityUpdateInput,
   type PublicSeekerPortfolio,
@@ -79,6 +85,12 @@ import type {
 export interface SeekerProfileRecord extends JobSeekerProfileInput {
   id: string;
   slug?: string;
+  handle?: string | null;
+  visibility?: ProfileVisibility;
+  indexable?: boolean;
+  availability?: AvailabilityStatus;
+  publicSections?: PublicSectionsConfig;
+  publishedAt?: string | null;
   userId: string;
   phone: string | null;
   email: string | null;
@@ -101,6 +113,7 @@ export interface QuickAddedStudentRecord extends JobSeekerProfileRow {
 
 export interface SeekerPublicRecord {
   slug: string;
+  handle?: string;
   firstName: string;
   skills: string[];
   city: string;
@@ -309,6 +322,25 @@ export class ProfilesService {
       throw new ServiceUnavailableException({ code: 'MEDIA_STORAGE_UNAVAILABLE' });
     }
 
+    if (kind === 'project') {
+      const projectPath = `seekers/${userId}/projects/${randomUUID()}.${detectedExt}`;
+      const { error } = await this.supabase.storage
+        .from('profile-media')
+        .upload(projectPath, buffer, {
+          contentType: canonicalMime,
+          upsert: false,
+        });
+      if (error) {
+        this.logger.warn(`Failed to upload seeker project media: ${error.message}`);
+        throw new ServiceUnavailableException({ code: 'MEDIA_STORAGE_UNAVAILABLE' });
+      }
+      const { data } = this.supabase.storage.from('profile-media').getPublicUrl(projectPath);
+      if (!data?.publicUrl) {
+        throw new ServiceUnavailableException({ code: 'MEDIA_STORAGE_UNAVAILABLE' });
+      }
+      return { url: this.toPublicMediaUrl(data.publicUrl), path: projectPath, kind };
+    }
+
     const storagePath = `${userId}/${kind}-${randomUUID()}.${detectedExt}`;
     const { error } = await this.supabase.storage
       .from('profile-media')
@@ -489,6 +521,36 @@ export class ProfilesService {
       sponsorshipId: sponsorship.sponsorshipId,
       sponsorshipExpiresAt: sponsorship.sponsorshipExpiresAt,
       sponsoredByInstitution: sponsorship.sponsoredByInstitution,
+      ...this.extractSeekerVisibility(profile),
+    };
+  }
+
+  private extractSeekerVisibility(profile: JobSeekerProfileRow): {
+    handle: string | null;
+    visibility: ProfileVisibility;
+    indexable: boolean;
+    availability: AvailabilityStatus;
+    publicSections: PublicSectionsConfig;
+    publishedAt: string | null;
+  } {
+    const raw = profile as JobSeekerProfileRow & {
+      handle?: string | null;
+      visibility?: string | null;
+      indexable?: boolean | null;
+      availability?: string | null;
+      public_sections?: unknown;
+      published_at?: string | null;
+    };
+    const parsedVisibility = visibilitySchema.safeParse(raw.visibility);
+    const parsedAvailability = availabilitySchema.safeParse(raw.availability);
+    const parsedSections = publicSectionsSchema.safeParse(raw.public_sections);
+    return {
+      handle: typeof raw.handle === 'string' && raw.handle.trim() ? raw.handle.trim().toLowerCase() : null,
+      visibility: parsedVisibility.success ? parsedVisibility.data : 'private',
+      indexable: Boolean(raw.indexable),
+      availability: parsedAvailability.success ? parsedAvailability.data : 'open',
+      publicSections: parsedSections.success ? parsedSections.data : publicSectionsSchema.parse({}),
+      publishedAt: typeof raw.published_at === 'string' ? raw.published_at : null,
     };
   }
 
@@ -627,6 +689,7 @@ export class ProfilesService {
       sponsorshipId: sponsorship.sponsorshipId,
       sponsorshipExpiresAt: sponsorship.sponsorshipExpiresAt,
       sponsoredByInstitution: sponsorship.sponsoredByInstitution,
+      ...this.extractSeekerVisibility(row),
     };
   }
 
@@ -645,9 +708,16 @@ export class ProfilesService {
       throw new NotFoundException('Job seeker profile not found');
     }
 
+    const rawHandle = (profile as { handle?: string | null }).handle;
+    const publicHandle =
+      visibility === 'public' && typeof rawHandle === 'string' && rawHandle.trim()
+        ? rawHandle.trim().toLowerCase()
+        : undefined;
+
     const firstName = profile.full_name ? profile.full_name.trim().split(/\s+/)[0] || '' : '';
     return {
       slug: profile.public_slug,
+      ...(publicHandle ? { handle: publicHandle } : {}),
       firstName,
       skills: profile.skills || [],
       city: profile.city || '',
@@ -1269,11 +1339,11 @@ export class ProfilesService {
     userId: string,
     item: Pick<PortfolioItem, 'coverPath' | 'mediaUrls'>,
   ): void {
-    if (item.coverPath && !isOwnedProjectMediaPath(userId, item.coverPath)) {
+    if (item.coverPath && !isAllowedProjectMediaRef(userId, item.coverPath)) {
       throw new ForbiddenException({ code: 'MEDIA_OWNERSHIP_DENIED' });
     }
     for (const entry of item.mediaUrls ?? []) {
-      if (!isOwnedProjectMediaPath(userId, entry)) {
+      if (!isAllowedProjectMediaRef(userId, entry)) {
         throw new ForbiddenException({ code: 'MEDIA_OWNERSHIP_DENIED' });
       }
     }
@@ -1356,9 +1426,11 @@ export class ProfilesService {
     };
   }
 
-  async listSeekerProjects(userId: string): Promise<PortfolioItem[]> {
+  async listSeekerProjects(userId: string): Promise<(PortfolioItem & { signedCoverUrl?: string; signedMediaUrls?: string[] })[]> {
     const rows = await this.profileRepository.listSeekerProjects(userId);
-    return rows.map((row) => this.mapPortfolioItemRow(row));
+    return Promise.all(
+      rows.map((row) => this.attachAuthorizedMedia(this.mapPortfolioItemRow(row))),
+    );
   }
 
   async createSeekerProject(userId: string, item: PortfolioItem): Promise<PortfolioItem> {
@@ -1406,12 +1478,23 @@ export class ProfilesService {
     };
   }
 
-  private async signPrivateMediaPath(storagePath: string): Promise<string | undefined> {
+  private async resolveProjectMediaRef(rawRef: string): Promise<string | undefined> {
+    if (isSafeExternalImageUrl(rawRef)) {
+      return rawRef.trim();
+    }
     if (!this.supabase?.storage?.from) return undefined;
+    // Prefer public profile-media URL; fall back to private signed URL for legacy rows.
+    const pubBucket = this.supabase.storage.from('profile-media');
+    if (typeof pubBucket.getPublicUrl === 'function') {
+      const { data: pubData } = pubBucket.getPublicUrl(rawRef);
+      if (pubData?.publicUrl) {
+        return this.toPublicMediaUrl(pubData.publicUrl);
+      }
+    }
     try {
       const { data, error } = await this.supabase.storage
         .from('private')
-        .createSignedUrl(storagePath, 300);
+        .createSignedUrl(rawRef, 300);
       if (error || !data?.signedUrl) return undefined;
       return data.signedUrl;
     } catch {
@@ -1423,11 +1506,11 @@ export class ProfilesService {
     item: PortfolioItem,
   ): Promise<PortfolioItem & { signedCoverUrl?: string; signedMediaUrls?: string[] }> {
     const signedCoverUrl = item.coverPath
-      ? await this.signPrivateMediaPath(item.coverPath)
+      ? await this.resolveProjectMediaRef(item.coverPath)
       : undefined;
     const signedMediaUrls =
       item.mediaUrls.length > 0
-        ? (await Promise.all(item.mediaUrls.map((p) => this.signPrivateMediaPath(p)))).filter(
+        ? (await Promise.all(item.mediaUrls.map((p) => this.resolveProjectMediaRef(p)))).filter(
             (u): u is string => Boolean(u),
           )
         : undefined;
@@ -1491,7 +1574,7 @@ export class ProfilesService {
   async previewSeekerProjects(
     userId: string,
     audience: 'employer' | 'public',
-  ): Promise<PortfolioItem[]> {
+  ): Promise<(PortfolioItem & { signedCoverUrl?: string; signedMediaUrls?: string[] })[]> {
     const profile = await this.profileRepository.findSeekerProfileByUserId(userId);
     if (!profile) {
       throw new NotFoundException({ code: 'PROFILE_NOT_FOUND' });
@@ -1508,7 +1591,7 @@ export class ProfilesService {
     const viewer: ProjectViewerContext =
       audience === 'employer' ? { kind: 'employer_with_profile' } : { kind: 'public' };
     const rows = await this.profileRepository.listSeekerProjects(userId);
-    return rows
+    const filtered = rows
       .filter((row) =>
         canViewSeekerProject(
           viewer,
@@ -1520,6 +1603,7 @@ export class ProfilesService {
         ),
       )
       .map((row) => this.sanitizeProjectForVisitor(this.mapPortfolioItemRow(row)));
+    return Promise.all(filtered.map((item) => this.attachAuthorizedMedia(item)));
   }
 
   async listSeekerSocialPosts(userId: string): Promise<{
