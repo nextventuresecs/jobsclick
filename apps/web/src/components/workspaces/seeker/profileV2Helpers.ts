@@ -8,10 +8,13 @@ export type ProfilePreviewAudience = 'employer' | 'public';
 export type EditableProfileSection =
   | 'hero'
   | 'about'
+  | 'projects'
   | 'skills'
   | 'experience'
   | 'education'
   | 'certifications'
+  | 'interests'
+  | 'locations'
   | 'preferences'
   | 'privacy'
   | 'social';

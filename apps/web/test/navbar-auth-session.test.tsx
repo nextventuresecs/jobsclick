@@ -16,6 +16,7 @@ import hi from '../messages/hi.json';
 const app = vi.hoisted(() => ({
   isAuthenticated: true,
   currentUserRole: 'employer',
+  displayIdentity: null as { displayName?: string; avatarUrl?: string } | null,
   logout: vi.fn<(_all?: boolean) => Promise<void>>(),
   addToast: vi.fn(),
 }));
@@ -265,4 +266,69 @@ describe('AUTH-06 navigation', () => {
     expect(app.logout).toHaveBeenLastCalledWith();
     expect(confirm).toHaveBeenCalledTimes(2);
   });
+
+  it('renders uploaded avatar image in Navbar when displayIdentity has avatarUrl', () => {
+    const originalRole = app.currentUserRole;
+    app.currentUserRole = 'jobseeker';
+    app.displayIdentity = {
+      displayName: 'Rahul Verma',
+      avatarUrl: 'https://cdn.example.com/rahul.jpg',
+    };
+    try {
+      const markup = renderToStaticMarkup(
+        <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+          <Navbar />
+        </NextIntlClientProvider>,
+      );
+      expect(markup).toContain('<img');
+      expect(markup).toContain('src="https://cdn.example.com/rahul.jpg"');
+      expect(markup).toContain('object-cover');
+      expect(markup).toContain('alt=""');
+    } finally {
+      app.currentUserRole = originalRole;
+      app.displayIdentity = null;
+    }
+  });
+
+  it('falls back to displayName initial when avatarUrl is absent in Navbar', () => {
+    const originalRole = app.currentUserRole;
+    app.currentUserRole = 'jobseeker';
+    app.displayIdentity = { displayName: 'Rahul Verma' };
+    try {
+      const markup = renderToStaticMarkup(
+        <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+          <Navbar />
+        </NextIntlClientProvider>,
+      );
+      expect(markup).not.toContain('<img');
+      expect(markup).toContain('>R</span>');
+    } finally {
+      app.currentUserRole = originalRole;
+      app.displayIdentity = null;
+    }
+  });
+
+  it.each([
+    ['jobseeker', 'J'],
+    ['employer', 'E'],
+    ['institution', 'I'],
+  ] as const)(
+    'falls back to role initial %s -> %s when displayIdentity is empty',
+    (role, expected) => {
+      const originalRole = app.currentUserRole;
+      app.currentUserRole = role;
+      app.displayIdentity = null;
+      try {
+        const markup = renderToStaticMarkup(
+          <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+            <Navbar />
+          </NextIntlClientProvider>,
+        );
+        expect(markup).not.toContain('<img');
+        expect(markup).toContain(`>${expected}</span>`);
+      } finally {
+        app.currentUserRole = originalRole;
+      }
+    },
+  );
 });

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { WorkspaceAccountMenu } from '../layout/WorkspaceAccountMenu';
+import { UserAvatar } from '../layout/UserAvatar';
 import { useWorkspaceSignOut } from '../layout/useWorkspaceSignOut';
 import { useApp } from '../../context/AppContext';
 import Link from 'next/link';
@@ -10,7 +11,6 @@ import { JobsClickLogo } from '@indian-job-portal/ui';
 import { Bell, Menu, type LucideIcon } from 'lucide-react';
 import type { ClientRole } from '@indian-job-portal/validation';
 import { LanguageSwitcher } from '../language-switcher';
-import { getAvatarInitial } from '../../lib/display-identity';
 
 const ROLE_LABEL_KEYS: Record<ClientRole, 'jobseeker' | 'employer' | 'institution' | 'msmeDept' | 'admin'> = {
   jobseeker: 'jobseeker',
@@ -59,7 +59,6 @@ export function WorkspaceShell<T extends string>({
   const { signingOutAll, handleSignOutAll } = useWorkspaceSignOut(app);
   const locale = useLocale();
   const homeHref = locale === 'hi' ? '/hi' : '/';
-  const initial = getAvatarInitial(userName, app.currentUserRole);
 
   const focusRing =
     'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal';
@@ -181,13 +180,11 @@ export function WorkspaceShell<T extends string>({
               onProfile={() => onSelectTab(profile)}
               profileLabel={nav('navProfile')}
               avatar={
-                <span className="grid size-10 place-items-center overflow-hidden rounded-full border border-orange-100 bg-[#FFF0E5] text-sm font-bold text-[#C2410C]">
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt="" className="size-full object-cover" />
-                  ) : (
-                    initial
-                  )}
-                </span>
+                <UserAvatar
+                  avatarUrl={avatarUrl}
+                  userName={userName}
+                  role={app.currentUserRole}
+                />
               }
             />
           </div>

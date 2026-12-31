@@ -73,8 +73,27 @@ export const handleSchema = z
   .refine((val) => !val.includes('--'), 'Handle cannot contain consecutive hyphens')
   .refine((val) => !RESERVED_HANDLES.has(val), 'This handle is reserved');
 
+export const MAX_FEATURED_PROJECTS = 3;
+export const MAX_PROJECT_MEDIA = 5;
+
+export const projectTypeSchema = z.enum([
+  'personal',
+  'work',
+  'college',
+  'freelance',
+  'open_source',
+]);
+export type ProjectType = z.infer<typeof projectTypeSchema>;
+
+export const projectTeamModeSchema = z.enum(['solo', 'team']);
+export type ProjectTeamMode = z.infer<typeof projectTeamModeSchema>;
+
+export const projectVisibilitySchema = z.enum(['public', 'employers_only', 'only_me']);
+export type ProjectVisibility = z.infer<typeof projectVisibilitySchema>;
+
 export const publicSectionsSchema = z.object({
   showcase: z.boolean().default(true),
+  projects: z.boolean().default(true),
   skills: z.boolean().default(true),
   experience: z.boolean().default(true),
   education: z.boolean().default(true),
@@ -84,44 +103,215 @@ export const publicSectionsSchema = z.object({
 });
 export type PublicSectionsConfig = z.infer<typeof publicSectionsSchema>;
 
-export const portfolioItemSchema = z
-  .object({
-    id: z.string().min(1).max(64),
-    title: z.string().trim().min(2).max(120),
-    description: z.string().max(1500).optional(),
-    mediaUrls: z.array(z.string().url()).max(6).default([]),
-    externalUrl: optionalHttpUrlSchema,
-    skills: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
-    completedMonth: z.number().int().min(1).max(12).optional(),
-    completedYear: z.number().int().min(1990).max(2100).optional(),
-    clientName: z.string().trim().max(120).optional(),
-    clientDisplayConfirmed: z.boolean().default(false),
-    isFeatured: z.boolean().default(false),
-    sortOrder: z.number().int().min(0).default(0),
-  })
-  .refine(
-    (item) => !item.clientName || item.clientName.length === 0 || item.clientDisplayConfirmed,
-    {
+export const publicSectionsUpdateSchema = z.object({
+  showcase: z.boolean().optional(),
+  projects: z.boolean().optional(),
+  skills: z.boolean().optional(),
+  experience: z.boolean().optional(),
+  education: z.boolean().optional(),
+  certifications: z.boolean().optional(),
+  social: z.boolean().optional(),
+  institutionBadge: z.boolean().optional(),
+});
+export type PublicSectionsUpdateInput = z.infer<typeof publicSectionsUpdateSchema>;
+
+const SAFE_PROJECT_FILE_RE = /^[a-zA-Z0-9._-]+$/;
+
+/**
+ * Blocks non-http(s) schemes and private/internal/loopback hosts to prevent SSRF or
+ * unsafe URL injection when accepting external image URLs.
+ */
+export function isSafeExternalImageUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl || !isSafePublicUrl(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^0\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Allows either the caller's own storage path (`seekers/<userId>/projects/<file>`)
+ * or a validated safe external http(s) image URL.
+ */
+export function isAllowedProjectMediaRef(userId: string, rawRef: string): boolean {
+  if (typeof rawRef !== 'string') return false;
+  const trimmed = rawRef.trim();
+  if (!trimmed) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return isSafeExternalImageUrl(trimmed);
+  }
+  return isOwnedProjectMediaPath(userId, trimmed);
+}
+
+/**
+ * Verifies a storage path belongs strictly to the caller's own private project folder:
+ * `seekers/<userId>/projects/<filename>` (rejects schemes, traversal, backslashes, other users).
+ */
+export function isOwnedProjectMediaPath(userId: string, rawPath: string): boolean {
+  if (!userId || typeof rawPath !== 'string') return false;
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed.includes('..') || trimmed.includes('\\')) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return false;
+  const prefix = `seekers/${userId.toLowerCase()}/projects/`;
+  if (!trimmed.toLowerCase().startsWith(prefix)) return false;
+  const fileName = trimmed.slice(prefix.length);
+  return Boolean(fileName) && !fileName.includes('/') && SAFE_PROJECT_FILE_RE.test(fileName);
+}
+
+/**
+ * Builds a stable URL slug from title + short id; falls back to `project-<shortId>` for
+ * non-ASCII / Hindi-only titles.
+ */
+export function buildProjectSlug(title: string, id: string): string {
+  const shortId = id.replace(/-/g, '').toLowerCase().slice(0, 6) || 'item';
+  const ascii = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/g, '');
+  return ascii && /[a-z0-9]/.test(ascii) ? `${ascii}-${shortId}` : `project-${shortId}`;
+}
+
+export interface ProjectViewerContext {
+  readonly kind: 'owner' | 'employer_with_profile' | 'public';
+}
+
+export interface ProjectProfileVisibilityContext {
+  readonly visibility: ProfileVisibility;
+  readonly projectsSectionEnabled: boolean;
+}
+
+export interface ProjectItemVisibilityContext {
+  readonly visibility: ProjectVisibility;
+  readonly deletedAt?: string | null;
+}
+
+/**
+ * Single centralized access rule for every seeker project read path (owner preview,
+ * public portfolio, case study, and media access).
+ */
+export function canViewSeekerProject(
+  viewer: ProjectViewerContext,
+  profile: ProjectProfileVisibilityContext,
+  item: ProjectItemVisibilityContext,
+): boolean {
+  if (item.deletedAt) return false;
+  if (viewer.kind === 'owner') return true;
+  if (profile.visibility !== 'public' || !profile.projectsSectionEnabled) {
+    return false;
+  }
+  if (item.visibility === 'public') return true;
+  if (item.visibility === 'employers_only' && viewer.kind === 'employer_with_profile') {
+    return true;
+  }
+  return false;
+}
+
+const isoDateOptionalSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must use YYYY-MM-DD')
+  .optional();
+
+const portfolioItemBaseSchema = z.object({
+  id: z.string().min(1).max(64),
+  slug: z.string().min(1).max(120).optional(),
+  title: z.string().trim().min(2).max(120),
+  summary: z.string().trim().max(120).optional(),
+  projectType: projectTypeSchema.default('personal'),
+  coverPath: z.string().max(500).optional(),
+  problem: z.string().max(1000).optional(),
+  contribution: z.string().max(1500).optional(),
+  outcome: z.string().max(500).optional(),
+  role: z.string().trim().max(100).optional(),
+  teamMode: projectTeamModeSchema.optional(),
+  description: z.string().max(1500).optional(),
+  mediaUrls: z.array(z.string().max(500)).max(MAX_PROJECT_MEDIA).default([]),
+  externalUrl: optionalHttpUrlSchema,
+  liveUrl: optionalHttpUrlSchema,
+  repoUrl: optionalHttpUrlSchema,
+  videoUrl: optionalHttpUrlSchema,
+  startDate: isoDateOptionalSchema,
+  endDate: isoDateOptionalSchema,
+  isOngoing: z.boolean().default(false),
+  skills: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
+  completedMonth: z.number().int().min(1).max(12).optional(),
+  completedYear: z.number().int().min(1990).max(2100).optional(),
+  clientName: z.string().trim().max(120).optional(),
+  clientDisplayConfirmed: z.boolean().default(false),
+  visibility: projectVisibilitySchema.default('only_me'),
+  isFeatured: z.boolean().default(false),
+  sortOrder: z.number().int().min(0).default(0),
+});
+
+function validatePortfolioItemRefinements<T extends z.infer<typeof portfolioItemBaseSchema>>(
+  item: T,
+  ctx: z.RefinementCtx,
+): void {
+  if (item.clientName && item.clientName.length > 0 && !item.clientDisplayConfirmed) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
       message: 'Confirm permission before displaying a client name publicly',
       path: ['clientDisplayConfirmed'],
-    },
-  );
+    });
+  }
+  if (item.isOngoing && item.endDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Ongoing projects cannot have an end date',
+      path: ['endDate'],
+    });
+  }
+  if (!item.isOngoing && item.startDate && item.endDate && item.endDate < item.startDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'End date cannot be before start date',
+      path: ['endDate'],
+    });
+  }
+}
+
+export const portfolioItemSchema = portfolioItemBaseSchema.superRefine(
+  validatePortfolioItemRefinements,
+);
 export type PortfolioItem = z.infer<typeof portfolioItemSchema>;
+
+export const createFeaturedProjectSchema = portfolioItemBaseSchema
+  .extend({
+    summary: z.string().trim().min(1).max(120),
+    projectType: projectTypeSchema,
+  })
+  .superRefine(validatePortfolioItemRefinements);
+
+export const updateFeaturedProjectSchema = portfolioItemBaseSchema
+  .omit({ slug: true })
+  .superRefine(validatePortfolioItemRefinements);
 
 export const profileVisibilityUpdateSchema = z.object({
   handle: handleSchema.optional(),
   visibility: visibilitySchema,
   indexable: z.boolean().default(false),
   availability: availabilitySchema.default('open'),
-  publicSections: publicSectionsSchema.default({
-    showcase: true,
-    skills: true,
-    experience: true,
-    education: true,
-    certifications: true,
-    social: true,
-    institutionBadge: false,
-  }),
+  publicSections: publicSectionsUpdateSchema.optional(),
 });
 export type ProfileVisibilityUpdateInput = z.infer<typeof profileVisibilityUpdateSchema>;
 

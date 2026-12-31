@@ -6,17 +6,18 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   const csrf = validateCsrf(req);
   if (!csrf.valid) {
-    return NextResponse.json({ error: csrf.error || 'FORBIDDEN' }, { status: 403 });
+    const code = csrf.error || 'FORBIDDEN';
+    return NextResponse.json({ code, error: code }, { status: 403 });
   }
 
   const token = extractSessionToken(req);
   if (!token) {
-    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+    return NextResponse.json({ code: 'UNAUTHORIZED', error: 'UNAUTHORIZED' }, { status: 401 });
   }
 
   const kind = req.nextUrl.searchParams.get('kind') || 'photo';
-  if (kind !== 'photo' && kind !== 'cover' && kind !== 'logo') {
-    return NextResponse.json({ error: 'INVALID_MEDIA_KIND' }, { status: 400 });
+  if (kind !== 'photo' && kind !== 'cover' && kind !== 'logo' && kind !== 'project') {
+    return NextResponse.json({ code: 'INVALID_MEDIA_KIND', error: 'INVALID_MEDIA_KIND' }, { status: 400 });
   }
 
   const apiBase =
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
   const incomingForm = await req.formData().catch(() => null);
   const file = incomingForm?.get('file');
   if (!(file instanceof File)) {
-    return NextResponse.json({ error: 'MEDIA_FILE_REQUIRED' }, { status: 400 });
+    return NextResponse.json({ code: 'MEDIA_FILE_REQUIRED', error: 'MEDIA_FILE_REQUIRED' }, { status: 400 });
   }
 
   const forwardForm = new FormData();
@@ -50,6 +51,9 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch {
-    return NextResponse.json({ error: 'MEDIA_STORAGE_UNAVAILABLE' }, { status: 503 });
+    return NextResponse.json(
+      { code: 'MEDIA_STORAGE_UNAVAILABLE', error: 'MEDIA_STORAGE_UNAVAILABLE' },
+      { status: 503 },
+    );
   }
 }

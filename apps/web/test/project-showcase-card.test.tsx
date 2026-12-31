@@ -26,13 +26,16 @@ import {
 const baseItem: PortfolioItem = {
   id: 'proj-1',
   title: 'Solar Switchgear Panel Upgrade',
+  projectType: 'personal',
   description: 'Commissioned a 3-phase switchgear panel upgrade for a manufacturing bay.',
   mediaUrls: [],
+  isOngoing: false,
   skills: ['PLC', 'AutoCAD', 'Switchgear', 'Safety', 'Wiring', 'Testing', 'ExtraSkill'],
   completedMonth: 3,
   completedYear: 2025,
   clientName: 'Confidential Motors Ltd',
   clientDisplayConfirmed: false,
+  visibility: 'public',
   isFeatured: false,
   sortOrder: 0,
 };

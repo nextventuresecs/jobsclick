@@ -83,6 +83,19 @@ export function middleware(req: NextRequest) {
     configuredOrigin(process.env.NEXT_PUBLIC_API_URL),
     configuredOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL),
   ].filter(Boolean).join(' ');
+  const localSupabaseOrigins = isStrictEnv()
+    ? []
+    : ['http://127.0.0.1:54321', 'http://localhost:54321'];
+  const imageSources = [
+    "'self'",
+    'data:',
+    'blob:',
+    'https:',
+    configuredOrigin(process.env.NEXT_PUBLIC_API_URL),
+    configuredOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    configuredOrigin(process.env.SUPABASE_URL),
+    ...localSupabaseOrigins,
+  ].filter(Boolean).join(' ');
   const developmentScripts = process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : '';
   const csp = [
     "default-src 'self'",
@@ -90,7 +103,7 @@ export function middleware(req: NextRequest) {
     "worker-src 'self' blob:",
     "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com",
     `connect-src ${connectSources}`,
-    "img-src 'self' data: blob: https:",
+    `img-src ${imageSources}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "object-src 'none'",

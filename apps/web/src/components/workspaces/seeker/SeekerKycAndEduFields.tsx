@@ -3,19 +3,27 @@
 import React, { useId } from 'react';
 import { useTranslations } from 'next-intl';
 import type { SeekerFormData } from './seekerFormTypes';
+import { InlineFieldError } from './InlineFieldError';
 
 interface SeekerKycAndEduFieldsProps {
   section?: 'education' | 'privacy';
   formData: SeekerFormData;
   updateField: <K extends keyof SeekerFormData>(key: K, value: SeekerFormData[K]) => void;
+  errors?: Record<string, string>;
 }
 
-export function SeekerKycAndEduFields({ formData, updateField, section }: SeekerKycAndEduFieldsProps) {
+export function SeekerKycAndEduFields({ formData, updateField, section, errors }: SeekerKycAndEduFieldsProps) {
   const t = useTranslations('SeekerWorkspace');
   const id = useId();
   const inputClass =
-    'min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-xs transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20';
+    'min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20';
+  const errorBorderClass = 'border-red-400 focus:border-red-500 focus:ring-red-500/20';
   const labelClass = 'mb-1.5 block text-xs font-semibold text-slate-700';
+
+  const dpdpErrorId = `${id}-dpdp-err`;
+  const aadhaarErrorId = `${id}-aadhaar-err`;
+  const apaarErrorId = `${id}-apaar-err`;
+  const gradYearErrorId = `${id}-gradYear-err`;
 
   return (
     <>
@@ -25,7 +33,7 @@ export function SeekerKycAndEduFields({ formData, updateField, section }: Seeker
             {t('secDpdp')}
           </h4>
 
-          <div className="space-y-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 text-xs text-emerald-950">
+          <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-xs text-emerald-950">
             <div className="flex items-start gap-3">
               <input
                 type="checkbox"
@@ -33,12 +41,15 @@ export function SeekerKycAndEduFields({ formData, updateField, section }: Seeker
                 required={Boolean(formData.formAadhaarLastFour || formData.formApaarId)}
                 checked={formData.formDpdpConsent}
                 onChange={(e) => updateField('formDpdpConsent', e.target.checked)}
+                aria-invalid={Boolean(errors?.dpdpConsentGiven)}
+                aria-describedby={errors?.dpdpConsentGiven ? dpdpErrorId : undefined}
                 className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-emerald-300 text-[#C2410C] focus:ring-[#C2410C]"
               />
               <label htmlFor="dpdp-consent-checkbox" className="cursor-pointer font-medium leading-relaxed">
                 {t('labelDpdpCheckbox')}
               </label>
             </div>
+            <InlineFieldError id={dpdpErrorId} message={errors?.dpdpConsentGiven} />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -54,8 +65,11 @@ export function SeekerKycAndEduFields({ formData, updateField, section }: Seeker
                 pattern="[0-9]{4}"
                 value={formData.formAadhaarLastFour}
                 onChange={(e) => updateField('formAadhaarLastFour', e.target.value.replace(/\D/g, ''))}
-                className={`${inputClass} font-mono tracking-widest`}
+                aria-invalid={Boolean(errors?.aadhaarLastFour)}
+                aria-describedby={errors?.aadhaarLastFour ? aadhaarErrorId : undefined}
+                className={`${inputClass} font-mono tracking-widest ${errors?.aadhaarLastFour ? errorBorderClass : ''}`}
               />
+              <InlineFieldError id={aadhaarErrorId} message={errors?.aadhaarLastFour} />
               <p className="mt-1.5 text-[11px] text-slate-500">
                 {t('labelAadhaarHelp')}
               </p>
@@ -70,8 +84,11 @@ export function SeekerKycAndEduFields({ formData, updateField, section }: Seeker
                 type="text"
                 value={formData.formApaarId}
                 onChange={(e) => updateField('formApaarId', e.target.value)}
-                className={`${inputClass} font-mono`}
+                aria-invalid={Boolean(errors?.apaarId)}
+                aria-describedby={errors?.apaarId ? apaarErrorId : undefined}
+                className={`${inputClass} font-mono ${errors?.apaarId ? errorBorderClass : ''}`}
               />
+              <InlineFieldError id={apaarErrorId} message={errors?.apaarId} />
             </div>
           </div>
         </div>
@@ -119,8 +136,11 @@ export function SeekerKycAndEduFields({ formData, updateField, section }: Seeker
                 type="text"
                 value={formData.formGraduationYear}
                 onChange={(e) => updateField('formGraduationYear', e.target.value)}
-                className={`${inputClass} font-mono tabular-nums`}
+                aria-invalid={Boolean(errors?.graduationYear)}
+                aria-describedby={errors?.graduationYear ? gradYearErrorId : undefined}
+                className={`${inputClass} font-mono tabular-nums ${errors?.graduationYear ? errorBorderClass : ''}`}
               />
+              <InlineFieldError id={gradYearErrorId} message={errors?.graduationYear} />
             </div>
           </div>
         </div>

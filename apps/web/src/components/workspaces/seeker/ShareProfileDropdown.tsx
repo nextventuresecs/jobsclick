@@ -107,7 +107,7 @@ export function ShareProfileDropdown({
         <div
           role="menu"
           aria-label={t('shareProfileMenuLabel')}
-          className="absolute right-0 top-12 z-30 w-60 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.22)]"
+          className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.22)]"
         >
           <button
             type="button"

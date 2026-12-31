@@ -28,7 +28,8 @@ import {
   jobSeekerProfileSchema,
   seekerMediaKindSchema,
   profileVisibilityUpdateSchema,
-  portfolioItemSchema,
+  createFeaturedProjectSchema,
+  updateFeaturedProjectSchema,
   socialPostSchema,
   businessProfileSchema,
   institutionProfileSchema,
@@ -106,19 +107,40 @@ export class ProfilesController {
   ) {
     const parsedKind = seekerMediaKindSchema.safeParse(rawKind || 'photo');
     if (!parsedKind.success) {
-      throw new BadRequestException('INVALID_MEDIA_KIND');
+      throw new BadRequestException({ code: 'INVALID_MEDIA_KIND' });
     }
     const multipartReq = req as FastifyRequest & {
       file?: () => Promise<{
         mimetype?: string;
+        file?: { truncated?: boolean };
         toBuffer: () => Promise<Buffer>;
       } | undefined>;
     };
-    const file = await multipartReq.file?.();
-    if (!file) {
-      throw new BadRequestException('MEDIA_FILE_REQUIRED');
+    let file:
+      | {
+          mimetype?: string;
+          file?: { truncated?: boolean };
+          toBuffer: () => Promise<Buffer>;
+        }
+      | undefined;
+    let buffer: Buffer;
+    try {
+      file = await multipartReq.file?.();
+      if (!file) {
+        throw new BadRequestException({ code: 'MEDIA_FILE_REQUIRED' });
+      }
+      buffer = await file.toBuffer();
+      if (file.file?.truncated) {
+        throw new BadRequestException({ code: 'MEDIA_TOO_LARGE' });
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      const errCode = (err as { code?: string } | null)?.code;
+      if (errCode === 'FST_REQ_FILE_TOO_LARGE') {
+        throw new BadRequestException({ code: 'MEDIA_TOO_LARGE' });
+      }
+      throw new BadRequestException({ code: 'MEDIA_UPLOAD_FAILED' });
     }
-    const buffer = await file.toBuffer();
     return this.profilesService.uploadSeekerMedia(
       user.id,
       parsedKind.data,
@@ -145,12 +167,23 @@ export class ProfilesController {
   }
 
   @Roles('job_seeker', 'admin')
+  @Get('seeker/me/projects/preview')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  async previewSeekerProjectsMe(
+    @CurrentUser() user: AuthUser,
+    @Query('audience') audience?: string,
+  ) {
+    const normalized: 'employer' | 'public' = audience === 'employer' ? 'employer' : 'public';
+    return this.profilesService.previewSeekerProjects(user.id, normalized);
+  }
+
+  @Roles('job_seeker', 'admin')
   @Post('seeker/me/projects')
   async createSeekerProjectMe(
     @CurrentUser() user: AuthUser,
     @Body() body: PortfolioItem,
   ) {
-    const validated = portfolioItemSchema.parse(body);
+    const validated = createFeaturedProjectSchema.parse(body);
     return this.profilesService.createSeekerProject(user.id, validated);
   }
 
@@ -161,8 +194,17 @@ export class ProfilesController {
     @Param('projectId') projectId: string,
     @Body() body: PortfolioItem,
   ) {
-    const validated = portfolioItemSchema.parse(body);
+    const validated = updateFeaturedProjectSchema.parse(body);
     return this.profilesService.updateSeekerProject(user.id, projectId, validated);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Post('seeker/me/projects/:projectId/restore')
+  async restoreSeekerProjectMe(
+    @CurrentUser() user: AuthUser,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.profilesService.restoreSeekerProject(user.id, projectId);
   }
 
   @Roles('job_seeker', 'admin')
@@ -200,8 +242,21 @@ export class ProfilesController {
   }
 
   @Public()
+  @Get('public/p/:handle/projects/:slug')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  @Header('Vary', 'Cookie')
+  async getPublicProjectBySlug(
+    @Param('handle') handle: string,
+    @Param('slug') slug: string,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.profilesService.getPublicProjectBySlug(handle, slug, user ?? null);
+  }
+
+  @Public()
   @Get('public/p/:handle')
-  @Header('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  @Header('Vary', 'Cookie')
   async getPublicPortfolioByHandle(@Param('handle') handle: string) {
     return this.profilesService.getPublicPortfolioByHandle(handle);
   }

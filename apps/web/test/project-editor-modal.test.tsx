@@ -43,14 +43,17 @@ function makeDraft(overrides: Partial<ProjectEditorDraft> = {}): ProjectEditorDr
 const sampleItem: PortfolioItem = {
   id: 'proj-1',
   title: 'Solar Pump Retrofit',
+  projectType: 'personal',
   description: 'Installed MPPT inverter and telemetry module.',
   mediaUrls: ['https://cdn.example.com/solar.jpg'],
   externalUrl: 'https://example.com/solar',
+  isOngoing: false,
   skills: ['Solar', 'Wiring'],
   completedMonth: 3,
   completedYear: 2024,
   clientName: 'Apex Agro Pvt Ltd',
   clientDisplayConfirmed: true,
+  visibility: 'public',
   isFeatured: true,
   sortOrder: 2,
 };

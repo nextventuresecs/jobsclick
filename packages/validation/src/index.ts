@@ -24,6 +24,7 @@ export * from './auth';
 export * from './jobs';
 export * from './locations';
 export * from './profiles';
+export * from './experience-duration';
 export * from './portfolio';
 export * from './bulk';
 export * from './csv';

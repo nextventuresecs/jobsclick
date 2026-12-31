@@ -22,6 +22,7 @@ import {
 } from './profileExtras';
 import { EntityLogoPlaceholder } from './PremiumFieldControls';
 import { SocialLinksStrip } from './SocialLinksEditor';
+import { SafeMarkdownText } from './SafeMarkdownText';
 
 interface SeekerDigitalCvPreviewProps {
   readonly profile: SeekerProfileData;
@@ -94,7 +95,7 @@ export function SeekerDigitalCvPreview({
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl"
             >
               <Download className="h-4 w-4 text-slate-600" aria-hidden="true" />
-              <span>{isDownloadingPdf ? '...' : t('downloadPdf')}</span>
+              <span>{isDownloadingPdf ? t('downloading') : t('downloadPdf')}</span>
             </Button>
           )}
           <Button
@@ -116,7 +117,7 @@ export function SeekerDigitalCvPreview({
         className="overflow-hidden rounded-3xl border border-slate-200/90 border-t-4 border-t-[#C2410C] bg-white shadow-[0_12px_40px_-16px_rgba(15,23,42,0.12)] print:rounded-none print:border-none print:shadow-none"
       >
         {/* Masthead */}
-        <header className="border-b border-slate-200/80 bg-gradient-to-b from-slate-50/70 to-white px-6 py-7 sm:px-10 sm:py-9 print:bg-white print:px-0 print:pt-0">
+        <header className="border-b border-slate-200 bg-slate-50 px-6 py-7 sm:px-10 sm:py-9 print:bg-white print:px-0 print:pt-0">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-3">
               <JobsClickLogo variant="full" size="sm" />
@@ -176,16 +177,16 @@ export function SeekerDigitalCvPreview({
           <div className="min-w-0 space-y-7">
             {profile.bio && (
               <section className="space-y-2">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+                <h2 className="text-xs font-semibold text-[#C2410C]">
                   {t('secBio')}
                 </h2>
-                <p className="text-sm leading-relaxed text-slate-700">{profile.bio}</p>
+                <SafeMarkdownText content={profile.bio} />
               </section>
             )}
 
             {experiences.length > 0 && (
               <section className="space-y-4">
-                <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+                <h2 className="flex items-center gap-2 text-xs font-semibold text-[#C2410C]">
                   <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t('experiencesSectionTitle')}</span>
                 </h2>
@@ -215,12 +216,10 @@ export function SeekerDigitalCvPreview({
                               .join(' – '),
                           ]
                             .filter(Boolean)
-                            .join(' · ')}
+                            .join(', ')}
                         </p>
                         {exp.description && (
-                          <p className="pt-0.5 text-xs leading-relaxed text-slate-700">
-                            {exp.description}
-                          </p>
+                          <SafeMarkdownText content={exp.description} className="pt-0.5 text-xs" />
                         )}
                       </div>
                     </li>
@@ -231,7 +230,7 @@ export function SeekerDigitalCvPreview({
 
             {certifications.length > 0 && (
               <section className="space-y-3.5">
-                <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+                <h2 className="flex items-center gap-2 text-xs font-semibold text-[#C2410C]">
                   <Award className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t('certificationsSectionTitle')}</span>
                 </h2>
@@ -243,12 +242,10 @@ export function SeekerDigitalCvPreview({
                     >
                       <p className="text-sm font-semibold text-slate-900">{cert.title}</p>
                       <p className="mt-0.5 text-xs font-medium tabular-nums text-slate-600">
-                        {[cert.issuer, cert.issueYear].filter(Boolean).join(' · ')}
+                        {[cert.issuer, cert.issueYear].filter(Boolean).join(', ')}
                       </p>
                       {cert.description && (
-                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                          {cert.description}
-                        </p>
+                        <SafeMarkdownText content={cert.description} className="mt-1 text-xs" />
                       )}
                     </li>
                   ))}
@@ -258,7 +255,7 @@ export function SeekerDigitalCvPreview({
 
             {(profile.qualification || profile.institution || educations.length > 0) && (
               <section className="space-y-3.5">
-                <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+                <h2 className="flex items-center gap-2 text-xs font-semibold text-[#C2410C]">
                   <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t('secEducation')}</span>
                 </h2>
@@ -283,6 +280,9 @@ export function SeekerDigitalCvPreview({
                           {t('labelPassingYear')}: {edu.passingYear}
                         </p>
                       )}
+                      {edu.description && (
+                        <SafeMarkdownText content={edu.description} className="mt-1 text-xs" />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -293,7 +293,7 @@ export function SeekerDigitalCvPreview({
           {/* Summary Side Rail */}
           <aside className="space-y-6 border-t border-slate-100 pt-6 md:border-l md:border-t-0 md:pl-7 md:pt-0">
             <section className="space-y-2.5">
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+              <h2 className="text-xs font-semibold text-[#C2410C]">
                 {t('experienceHeading')}
               </h2>
               <dl className="space-y-2 text-xs">
@@ -344,7 +344,7 @@ export function SeekerDigitalCvPreview({
 
             {profile.skills.length > 0 && (
               <section className="space-y-2.5 border-t border-slate-100 pt-5">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+                <h2 className="text-xs font-semibold text-[#C2410C]">
                   {t('labelTradeSkills')}
                 </h2>
                 <div className="flex flex-wrap gap-1.5">
@@ -362,7 +362,7 @@ export function SeekerDigitalCvPreview({
 
             {profile.languages.length > 0 && (
               <section className="space-y-2.5 border-t border-slate-100 pt-5">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C]">
+                <h2 className="text-xs font-semibold text-[#C2410C]">
                   {t('labelLanguages')}
                 </h2>
                 <div className="flex flex-wrap gap-1.5">

@@ -29,6 +29,44 @@ import {
 export type { JobFeedFilter, SavedJobEntry } from './seekerWorkspaceHelpers';
 export type SeekerProfileStatus = 'loading' | 'loaded' | 'missing' | 'error';
 
+export type SaveProfileResult =
+  | { ok: true }
+  | { ok: false; fieldErrors?: Record<string, string>; message?: string };
+
+const ZOD_FIELD_ERROR_KEY: Record<string, string> = {
+  fullName: 'valFullName',
+  city: 'valCity',
+  pincode: 'valPincode',
+  aadhaarLastFour: 'valAadhaarLastFour',
+  apaarId: 'valApaarId',
+  dpdpConsentGiven: 'valDpdpConsent',
+  dob: 'valDob',
+  graduationYear: 'valYear',
+  passingYear: 'valYear',
+  issueYear: 'valYear',
+  experienceYears: 'valExpYears',
+  bio: 'valBio',
+  role: 'valRole',
+  company: 'valCompany',
+  qualification: 'valQualification',
+  institution: 'valInstitution',
+  title: 'valCertTitle',
+  issuer: 'valCertIssuer',
+  linkedinUrl: 'valUrl',
+  githubUrl: 'valUrl',
+  portfolioUrl: 'valUrl',
+  twitterUrl: 'valUrl',
+  instagramUrl: 'valUrl',
+};
+
+export function mapZodIssueToErrorKey(path: readonly PropertyKey[]): string {
+  const leaf = String(path[path.length - 1] ?? '');
+  if (leaf && ZOD_FIELD_ERROR_KEY[leaf]) return ZOD_FIELD_ERROR_KEY[leaf];
+  const root = String(path[0] ?? '');
+  if (root && ZOD_FIELD_ERROR_KEY[root]) return ZOD_FIELD_ERROR_KEY[root];
+  return 'valGeneric';
+}
+
 const defaultEmptySeekerProfile: SeekerProfileData = {
   id: '',
   name: '',
@@ -441,100 +479,156 @@ export function useSeekerWorkspace() {
     [loadJobs]
   );
 
-  const handleSaveProfile = async (e: Pick<React.FormEvent, 'preventDefault'>) => {
+  const handleSaveProfile = async (
+    e: Pick<React.FormEvent, 'preventDefault'>,
+    overrides?: Partial<SeekerFormData>,
+  ): Promise<SaveProfileResult> => {
     e.preventDefault();
 
-    const skillsArray = formData.formSkillsInput.split(',').map((s) => s.trim()).filter(Boolean);
-    const languagesArray = formData.formLanguagesInput.split(',').map((l) => l.trim()).filter(Boolean);
-    const locationsArray = formData.formLocationsInput.split(',').map((loc) => loc.trim()).filter(Boolean);
+    const effectiveForm: SeekerFormData = overrides ? { ...formData, ...overrides } : formData;
+    const skillsArray = effectiveForm.formSkillsInput.split(',').map((s) => s.trim()).filter(Boolean);
+    const languagesArray = effectiveForm.formLanguagesInput.split(',').map((l) => l.trim()).filter(Boolean);
+    const locationsArray = effectiveForm.formLocationsInput.split(',').map((loc) => loc.trim()).filter(Boolean);
 
     const validationResult = jobSeekerProfileSchema.safeParse({
-      fullName: formData.formName,
-      photoUrl: formData.formPhotoUrl || '',
-      coverUrl: formData.formCoverUrl || '',
-      seekerType: formData.formSeekerType,
-      gender: formData.formGender || undefined,
-      dob: formData.formDob,
-      city: formData.formCity,
-      district: formData.formDistrict,
-      state: formData.formState,
-      stateCode: formData.formStateCode,
-      districtId: formData.formDistrictId,
-      pincode: formData.formPincode || undefined,
-      qualification: formData.formQualification,
-      institution: formData.formInstitution,
-      graduationYear: formData.formGraduationYear,
-      experienceYears: Number(formData.formExperienceYears),
-      currentRole: formData.formCurrentRole,
-      experiences: formData.formExperiences,
-      educations: formData.formEducations,
-      certifications: formData.formCertifications,
+      fullName: effectiveForm.formName,
+      photoUrl: effectiveForm.formPhotoUrl || '',
+      coverUrl: effectiveForm.formCoverUrl || '',
+      seekerType: effectiveForm.formSeekerType,
+      gender: effectiveForm.formGender || undefined,
+      dob: effectiveForm.formDob,
+      city: effectiveForm.formCity,
+      district: effectiveForm.formDistrict,
+      state: effectiveForm.formState,
+      stateCode: effectiveForm.formStateCode,
+      districtId: effectiveForm.formDistrictId,
+      pincode: effectiveForm.formPincode || undefined,
+      qualification: effectiveForm.formQualification,
+      institution: effectiveForm.formInstitution,
+      graduationYear: effectiveForm.formGraduationYear,
+      experienceYears: Number(effectiveForm.formExperienceYears),
+      currentRole: effectiveForm.formCurrentRole,
+      experiences: effectiveForm.formExperiences,
+      educations: effectiveForm.formEducations,
+      certifications: effectiveForm.formCertifications,
       skills: skillsArray,
       languages: languagesArray,
-      preferredCategories: formData.formCategories ?? profile.preferredCategories,
+      preferredCategories: effectiveForm.formCategories ?? profile.preferredCategories,
       preferredLocations: locationsArray,
-      willingToRelocate: formData.formWillingToRelocate,
-      bio: formData.formBio,
-      aadhaarLastFour: formData.formAadhaarLastFour || undefined,
-      apaarId: formData.formApaarId || undefined,
-      dpdpConsentGiven: formData.formDpdpConsent,
+      willingToRelocate: effectiveForm.formWillingToRelocate,
+      bio: effectiveForm.formBio,
+      ...(effectiveForm.formHeadline !== undefined ? { headline: effectiveForm.formHeadline } : {}),
+      ...(effectiveForm.formEmploymentTypes !== undefined
+        ? {
+            employmentTypes: effectiveForm.formEmploymentTypes,
+            employmentType: effectiveForm.formEmploymentTypes[0] ?? undefined,
+          }
+        : effectiveForm.formEmploymentType
+          ? { employmentType: effectiveForm.formEmploymentType }
+          : {}),
+      ...(effectiveForm.formWorkModes !== undefined
+        ? {
+            workModes: effectiveForm.formWorkModes,
+            workMode: effectiveForm.formWorkModes[0] ?? undefined,
+          }
+        : effectiveForm.formWorkMode
+          ? { workMode: effectiveForm.formWorkMode }
+          : {}),
+      ...(effectiveForm.formNoticePeriod ? { noticePeriod: effectiveForm.formNoticePeriod } : {}),
+      ...(effectiveForm.formSocialLinks ? { socialLinks: effectiveForm.formSocialLinks } : {}),
+      aadhaarLastFour: effectiveForm.formAadhaarLastFour || undefined,
+      apaarId: effectiveForm.formApaarId || undefined,
+      dpdpConsentGiven: effectiveForm.formDpdpConsent,
     });
 
     if (!validationResult.success) {
-      const err = validationResult.error.issues[0]?.message || t('toastValidationError');
-      addToast({ type: 'error', title: t('toastValidationError'), description: err });
-      return;
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of validationResult.error.issues) {
+        const key = String(issue.path[issue.path.length - 1] ?? issue.path[0] ?? 'generic');
+        if (!fieldErrors[key]) {
+          fieldErrors[key] = t(mapZodIssueToErrorKey(issue.path));
+        }
+      }
+      const firstKey = mapZodIssueToErrorKey(validationResult.error.issues[0]?.path ?? []);
+      const message = t(firstKey);
+      addToast({ type: 'error', title: t('toastValidationError'), description: message });
+      return { ok: false, fieldErrors, message };
     }
 
     if (!user?.id) {
+      const message = t('signInAgain');
       addToast({
         type: 'error',
         title: t('loadFailed'),
-        description: t('signInAgain'),
+        description: message,
       });
-      return;
+      return { ok: false, message };
     }
 
     try {
       const saveResult = await saveSeekerProfile(apiUrl, '', user.id, validationResult.data);
       const completeness = saveResult.completenessScore ?? profile.completionPercentage;
 
-      setProfile((prev) => ({
-        ...prev,
-        name: formData.formName,
-        avatar: formData.formPhotoUrl || undefined,
-        coverUrl: formData.formCoverUrl || undefined,
+      const nextProfile: SeekerProfileData = {
+        ...profileRef.current,
+        name: validationResult.data.fullName,
+        avatar: effectiveForm.formPhotoUrl || undefined,
+        coverUrl: effectiveForm.formCoverUrl || undefined,
         preferredCategories: validationResult.data.preferredCategories,
-        seekerType: formData.formSeekerType,
-        gender: formData.formGender,
-        dob: formData.formDob,
-        address: formData.formAddress,
-        city: formData.formCity,
-        district: formData.formDistrict,
-        state: formData.formState,
-        stateCode: formData.formStateCode,
-        districtId: formData.formDistrictId,
-        pincode: formData.formPincode,
-        qualification: formData.formQualification,
-        institution: formData.formInstitution,
-        graduationYear: formData.formGraduationYear,
-        experienceYears: Number(formData.formExperienceYears),
-        currentRole: formData.formCurrentRole,
-        experiences: formData.formExperiences,
-        educations: formData.formEducations,
-        certifications: formData.formCertifications,
+        seekerType: effectiveForm.formSeekerType,
+        gender: effectiveForm.formGender,
+        dob: effectiveForm.formDob,
+        address: effectiveForm.formAddress,
+        city: validationResult.data.city,
+        district: effectiveForm.formDistrict,
+        state: effectiveForm.formState,
+        stateCode: effectiveForm.formStateCode,
+        districtId: effectiveForm.formDistrictId,
+        pincode: effectiveForm.formPincode,
+        qualification: effectiveForm.formQualification,
+        institution: effectiveForm.formInstitution,
+        graduationYear: effectiveForm.formGraduationYear,
+        experienceYears: Number(effectiveForm.formExperienceYears),
+        currentRole: effectiveForm.formCurrentRole,
+        experiences: effectiveForm.formExperiences,
+        educations: effectiveForm.formEducations,
+        certifications: effectiveForm.formCertifications,
         skills: skillsArray,
         languages: languagesArray,
         preferredLocations: locationsArray,
-        willingToRelocate: formData.formWillingToRelocate,
-        bio: formData.formBio,
-        aadhaarLastFour: formData.formAadhaarLastFour,
-        aadhaarVerified: prev.aadhaarVerified ?? false,
-        apaarId: formData.formApaarId,
-        dpdpConsentGiven: formData.formDpdpConsent,
+        willingToRelocate: effectiveForm.formWillingToRelocate,
+        ...(effectiveForm.formHeadline !== undefined ? { headline: effectiveForm.formHeadline } : {}),
+        ...(effectiveForm.formEmploymentTypes !== undefined
+          ? {
+              employmentTypes: effectiveForm.formEmploymentTypes,
+              employmentType: effectiveForm.formEmploymentTypes[0] ?? undefined,
+            }
+          : effectiveForm.formEmploymentType
+            ? { employmentType: effectiveForm.formEmploymentType }
+            : {}),
+        ...(effectiveForm.formWorkModes !== undefined
+          ? {
+              workModes: effectiveForm.formWorkModes,
+              workMode: effectiveForm.formWorkModes[0] ?? undefined,
+            }
+          : effectiveForm.formWorkMode
+            ? { workMode: effectiveForm.formWorkMode }
+            : {}),
+        ...(effectiveForm.formNoticePeriod ? { noticePeriod: effectiveForm.formNoticePeriod } : {}),
+        ...(effectiveForm.formSocialLinks ? { socialLinks: effectiveForm.formSocialLinks } : {}),
+        bio: effectiveForm.formBio,
+        aadhaarLastFour: effectiveForm.formAadhaarLastFour,
+        aadhaarVerified: profileRef.current.aadhaarVerified ?? false,
+        apaarId: effectiveForm.formApaarId,
+        dpdpConsentGiven: effectiveForm.formDpdpConsent,
         completionPercentage: completeness,
         isOnboardingComplete: true,
-      }));
+      };
+      profileRef.current = nextProfile;
+      setProfile(nextProfile);
+      if (overrides) {
+        syncFromProfile(nextProfile);
+      }
 
       setProfileStatus('loaded');
       setIsOnboardingComplete(true);
@@ -545,13 +639,20 @@ export function useSeekerWorkspace() {
         title: t('toastProfileSaved'),
         description: t('toastProfileSavedDesc'),
       });
+      return { ok: true };
     } catch {
+      const message = t('saveFailed');
       addToast({
         type: 'error',
-        title: t('saveFailed'),
+        title: message,
         description: t('retry'),
       });
+      return { ok: false, message };
     }
+  };
+
+  const saveSeekerPatch = async (patch: Partial<SeekerFormData>): Promise<SaveProfileResult> => {
+    return handleSaveProfile({ preventDefault: () => undefined }, patch);
   };
 
   const handlePrint = () => {
@@ -605,6 +706,7 @@ export function useSeekerWorkspace() {
     updateField,
     handleCancelEdit,
     handleSaveProfile,
+    saveSeekerPatch,
     handlePrint,
     handleDownloadPdf,
     isDownloadingPdf,

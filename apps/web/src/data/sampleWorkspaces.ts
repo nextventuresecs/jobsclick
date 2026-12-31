@@ -6,6 +6,9 @@ import type {
   SeekerExperience,
   SeekerEducation,
   SeekerCertification,
+  AvailabilityStatus,
+  ProfileVisibility,
+  PublicSectionsConfig,
 } from '@indian-job-portal/validation';
 
 export type CorporateTieUpData = CorporateTieUp;
@@ -13,6 +16,13 @@ export type PlacementApplicationRecord = PlacementApplication;
 
 export interface SeekerProfileData {
   readonly id: string;
+  readonly slug?: string;
+  readonly handle?: string | null;
+  readonly visibility?: ProfileVisibility;
+  readonly indexable?: boolean;
+  readonly availability?: AvailabilityStatus;
+  readonly publicSections?: PublicSectionsConfig;
+  readonly publishedAt?: string | null;
   readonly name: string;
   readonly phone: string; // Stored securely; masked for employers
   readonly email: string; // Stored securely; masked for employers

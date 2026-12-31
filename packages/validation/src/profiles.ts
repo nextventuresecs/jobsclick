@@ -64,7 +64,7 @@ export const noticePeriodSchema = z.enum([
 ]);
 export type NoticePeriod = z.infer<typeof noticePeriodSchema>;
 
-export const seekerMediaKindSchema = z.enum(['photo', 'cover', 'logo']);
+export const seekerMediaKindSchema = z.enum(['photo', 'cover', 'logo', 'project']);
 export type SeekerMediaKind = z.infer<typeof seekerMediaKindSchema>;
 
 export const seekerExperienceSchema = z.object({
@@ -76,17 +76,64 @@ export const seekerExperienceSchema = z.object({
   startDate: z.string().max(32).optional(),
   endDate: z.string().max(32).optional(),
   isCurrent: z.boolean().default(false),
-  description: z.string().max(1000).optional(),
+  description: z.string().max(5000).optional(),
 });
 export type SeekerExperience = z.infer<typeof seekerExperienceSchema>;
+
+const optionalYearStringSchema = z
+  .string()
+  .trim()
+  .refine((val) => {
+    if (val === '') return true;
+    if (!/^\d{4}$/.test(val)) return false;
+    const year = Number(val);
+    const maxYear = new Date().getFullYear() + 10;
+    return year >= 1950 && year <= maxYear;
+  }, 'Must be a valid 4-digit year')
+  .optional();
+
+const optionalDobSchema = z
+  .string()
+  .trim()
+  .refine((val) => {
+    if (val === '') return true;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val);
+    if (!match) return false;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    if (
+      parsed.getUTCFullYear() !== year ||
+      parsed.getUTCMonth() !== month - 1 ||
+      parsed.getUTCDate() !== day
+    ) {
+      return false;
+    }
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    return parsed.getTime() <= todayUtc;
+  }, 'Must be a valid past date (YYYY-MM-DD)')
+  .optional();
+
+const optionalApaarIdSchema = z
+  .string()
+  .trim()
+  .max(32, 'APAAR ID must be at most 32 characters')
+  .refine(
+    (val) => val === '' || /^[A-Za-z0-9-]+$/.test(val),
+    'APAAR ID must contain only letters, numbers, or hyphens',
+  )
+  .optional();
 
 export const seekerEducationSchema = z.object({
   id: z.string().min(1).max(64),
   qualification: z.string().min(1).max(160),
   institution: z.string().min(1).max(160),
   logoUrl: optionalHttpUrlSchema,
-  passingYear: z.string().max(16).optional(),
-  description: z.string().max(1000).optional(),
+  passingYear: optionalYearStringSchema,
+  description: z.string().max(5000).optional(),
 });
 export type SeekerEducation = z.infer<typeof seekerEducationSchema>;
 
@@ -95,64 +142,128 @@ export const seekerCertificationSchema = z.object({
   title: z.string().min(1).max(160),
   issuer: z.string().min(1).max(160),
   logoUrl: optionalHttpUrlSchema,
-  issueYear: z.string().max(16).optional(),
-  description: z.string().max(1000).optional(),
+  issueYear: optionalYearStringSchema,
+  description: z.string().max(5000).optional(),
 });
 export type SeekerCertification = z.infer<typeof seekerCertificationSchema>;
 
-export const jobSeekerProfileSchema = z
-  .object({
-    fullName: z.string().min(2, 'Full name is required'),
-    photoUrl: optionalHttpUrlSchema,
-    coverUrl: optionalHttpUrlSchema,
-    seekerType: seekerTypeSchema.default('individual'),
-    gender: z.enum(['Male', 'Female', 'Other']).optional(),
-    dob: z.string().optional(),
-    apaarId: z.string().optional(),
-    aadhaarLastFour: z
-      .string()
-      .regex(/^\d{4}$/, 'Must be exactly the last 4 digits of Aadhaar')
-      .optional(),
-    dpdpConsentGiven: z.boolean().default(false),
-    skills: z.array(z.string()).default([]),
-    preferredCategories: z.array(jobCategorySchema).default(['manufacturing']),
-    city: z.string().min(2, 'City is required'),
-    district: z.string().optional(),
-    state: z.string().optional(),
-    stateCode: z.number().int().positive().nullable().optional(),
-    districtId: z.guid().nullable().optional(),
-    pincode: z.string().regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code').optional().or(z.literal('')),
-    qualification: z.string().optional(),
-    institution: z.string().optional(),
-    graduationYear: z.string().optional(),
-    experienceYears: z.coerce.number().min(0).optional(),
-    currentRole: z.string().optional(),
-    languages: z.array(z.string()).optional(),
-    preferredLocations: z.array(z.string()).optional(),
-    willingToRelocate: z.boolean().optional(),
-    bio: z.string().max(2000).optional(),
-    headline: z.string().trim().max(140).optional(),
-    employmentType: seekerEmploymentTypeSchema.optional(),
-    workMode: workModeSchema.optional(),
-    noticePeriod: noticePeriodSchema.optional(),
-    openToWork: z.boolean().optional(),
-    socialLinks: socialLinksSchema.optional(),
-    experiences: z.array(seekerExperienceSchema).max(20).optional(),
-    educations: z.array(seekerEducationSchema).max(20).optional(),
-    certifications: z.array(seekerCertificationSchema).max(20).optional(),
+const jobSeekerProfileBaseSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name is required'),
+  photoUrl: optionalHttpUrlSchema,
+  coverUrl: optionalHttpUrlSchema,
+  seekerType: seekerTypeSchema.default('individual'),
+  gender: z.enum(['Male', 'Female', 'Other']).optional(),
+  dob: optionalDobSchema,
+  apaarId: optionalApaarIdSchema,
+  aadhaarLastFour: z
+    .string()
+    .regex(/^\d{4}$/, 'Must be exactly the last 4 digits of Aadhaar')
+    .optional(),
+  dpdpConsentGiven: z.boolean().default(false),
+  skills: z.array(z.string()).default([]),
+  preferredCategories: z.array(jobCategorySchema).default(['manufacturing']),
+  city: z.string().trim().min(2, 'City is required'),
+  district: z.string().optional(),
+  state: z.string().optional(),
+  stateCode: z.number().int().positive().nullable().optional(),
+  districtId: z.guid().nullable().optional(),
+  pincode: z.string().regex(/^\d{6}$/, 'Must be a 6-digit Indian PIN code').optional().or(z.literal('')),
+  qualification: z.string().optional(),
+  institution: z.string().optional(),
+  graduationYear: optionalYearStringSchema,
+  experienceYears: z.coerce.number().min(0).max(60).optional(),
+  currentRole: z.string().optional(),
+  languages: z.array(z.string()).optional(),
+  preferredLocations: z.array(z.string()).optional(),
+  willingToRelocate: z.boolean().optional(),
+  bio: z.string().max(5000).optional(),
+  headline: z.string().trim().max(140).optional(),
+  employmentType: seekerEmploymentTypeSchema.optional(),
+  employmentTypes: z.array(seekerEmploymentTypeSchema).max(6).optional(),
+  workMode: workModeSchema.optional(),
+  workModes: z.array(workModeSchema).max(3).optional(),
+  noticePeriod: noticePeriodSchema.optional(),
+  openToWork: z.boolean().optional(),
+  socialLinks: socialLinksSchema.optional(),
+  experiences: z.array(seekerExperienceSchema).max(20).optional(),
+  educations: z.array(seekerEducationSchema).max(20).optional(),
+  certifications: z.array(seekerCertificationSchema).max(20).optional(),
+});
+
+const dpdpConsentCheck = (data: {
+  aadhaarLastFour?: string;
+  apaarId?: string;
+  dpdpConsentGiven?: boolean;
+}) => {
+  if ((data.aadhaarLastFour || data.apaarId) && !data.dpdpConsentGiven) {
+    return false;
+  }
+  return true;
+};
+
+const dpdpConsentError = {
+  message: 'DPDP consent must be accepted before submitting Aadhaar or APAAR ID',
+  path: ['dpdpConsentGiven'],
+};
+
+export const jobSeekerProfileSchema = jobSeekerProfileBaseSchema.refine(
+  dpdpConsentCheck,
+  dpdpConsentError,
+);
+
+export const seekerBasicInfoSchema = jobSeekerProfileBaseSchema.pick({
+  fullName: true,
+  headline: true,
+  seekerType: true,
+  gender: true,
+  dob: true,
+  photoUrl: true,
+  coverUrl: true,
+  city: true,
+  district: true,
+  state: true,
+  stateCode: true,
+  districtId: true,
+  pincode: true,
+  openToWork: true,
+});
+export type SeekerBasicInfoInput = z.infer<typeof seekerBasicInfoSchema>;
+
+export const seekerAboutSchema = jobSeekerProfileBaseSchema.pick({
+  bio: true,
+  socialLinks: true,
+});
+export type SeekerAboutInput = z.infer<typeof seekerAboutSchema>;
+
+export const seekerSkillsSchema = jobSeekerProfileBaseSchema.pick({
+  skills: true,
+  languages: true,
+});
+export type SeekerSkillsInput = z.infer<typeof seekerSkillsSchema>;
+
+export const seekerPreferencesSchema = jobSeekerProfileBaseSchema.pick({
+  preferredCategories: true,
+  preferredLocations: true,
+  willingToRelocate: true,
+  experienceYears: true,
+  currentRole: true,
+  employmentType: true,
+  employmentTypes: true,
+  workMode: true,
+  workModes: true,
+  noticePeriod: true,
+  openToWork: true,
+});
+export type SeekerPreferencesInput = z.infer<typeof seekerPreferencesSchema>;
+
+export const seekerPrivacySchema = jobSeekerProfileBaseSchema
+  .pick({
+    aadhaarLastFour: true,
+    apaarId: true,
+    dpdpConsentGiven: true,
   })
-  .refine(
-    (data) => {
-      if ((data.aadhaarLastFour || data.apaarId) && !data.dpdpConsentGiven) {
-        return false;
-      }
-      return true;
-    },
-    {
-      message: 'DPDP consent must be accepted before submitting Aadhaar or APAAR ID',
-      path: ['dpdpConsentGiven'],
-    },
-  );
+  .refine(dpdpConsentCheck, dpdpConsentError);
+export type SeekerPrivacyInput = z.infer<typeof seekerPrivacySchema>;
 
 export const businessProfileSchema = z.object({
   companyName: z.string().min(2, 'Company name is required'),
@@ -231,7 +342,7 @@ export const institutionProfileSchema = z.object({
   tradesOffered: z.array(z.string()).optional(),
   annualCapacity: z.coerce.number().int().nonnegative().optional(),
   placementBrochureUrl: optionalHttpUrlSchema,
-  about: z.string().max(2000).optional(),
+  about: z.string().max(5000).optional(),
 });
 
 export const quickAddStudentSchema = z.object({

@@ -1,14 +1,17 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Copy, Download, Lock, QrCode, Share2, X } from 'lucide-react';
 import {
   generateQrDataUrl,
   getShareChannelUrls,
-  getSharePalette,
   renderShareCardPng,
+  renderShareCardToCanvas,
+  resolveShareCardContent,
+  SHARE_CARD_DIMENSIONS,
   type ShareCardData,
+  type ShareCardLabels,
   type ShareCardSize,
   type ShareCardStyle,
 } from './shareCardHelpers';
@@ -35,23 +38,33 @@ export function ShareProfileSheet({
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     setCanNativeShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   }, []);
 
-  const palette = getSharePalette(style);
-  const channelUrls = useMemo(
-    () => getShareChannelUrls(data.publicUrl, data.fullName),
-    [data.publicUrl, data.fullName],
+  const content = useMemo(() => resolveShareCardContent(data), [data]);
+  const labels = useMemo<ShareCardLabels>(
+    () => ({
+      scanToViewPortfolio: t('shareScanToViewPortfolio'),
+      featuredProjectLabel: t('shareFeaturedProjectLabel'),
+      openToWorkLabel: t('shareOpenToWork'),
+    }),
+    [t],
   );
-  const topSkills = useMemo(() => data.topSkills.slice(0, 3), [data.topSkills]);
+  const channelUrls = useMemo(
+    () => getShareChannelUrls(content.publicUrl, content.fullName),
+    [content.publicUrl, content.fullName],
+  );
 
+  // Generate standalone QR for the "Download QR" button
   useEffect(() => {
-    if (!open || !isPublic) return;
+    if (!open || !isPublic || !content.publicUrl) return;
     let active = true;
-    generateQrDataUrl(data.publicUrl, 160)
+    generateQrDataUrl(content.publicUrl, 512)
       .then((url) => {
         if (active) setQrUrl(url);
       })
@@ -61,14 +74,44 @@ export function ShareProfileSheet({
     return () => {
       active = false;
     };
-  }, [open, isPublic, data.publicUrl]);
+  }, [open, isPublic, content.publicUrl]);
+
+  // Draw the live preview with the EXACT same canvas renderer used for PNG export
+  useEffect(() => {
+    if (!open || !isPublic) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let active = true;
+    setPreviewReady(false);
+    renderShareCardToCanvas(canvas, data, style, size, labels)
+      .then(() => {
+        if (active) setPreviewReady(true);
+      })
+      .catch(() => {
+        if (active) setPreviewReady(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, isPublic, data, style, size, labels]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
   const handleCopyLink = async () => {
     if (!navigator.clipboard?.writeText) return;
     try {
-      await navigator.clipboard.writeText(data.publicUrl);
+      await navigator.clipboard.writeText(content.publicUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -80,8 +123,8 @@ export function ShareProfileSheet({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `${data.fullName} — JobsClick`,
-          url: data.publicUrl,
+          title: `${content.fullName} — JobsClick`,
+          url: content.publicUrl,
         });
       } catch {
         // User cancelled share
@@ -93,11 +136,11 @@ export function ShareProfileSheet({
     setDownloading(true);
     setDownloadError(false);
     try {
-      const blob = await renderShareCardPng(data, style, size);
+      const blob = await renderShareCardPng(data, style, size, labels);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `jobsclick-profile-${size}.png`;
+      a.download = `jobsclick-profile-${style}-${size}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -119,6 +162,8 @@ export function ShareProfileSheet({
     a.remove();
   };
 
+  const dimensions = SHARE_CARD_DIMENSIONS[size];
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
@@ -129,7 +174,7 @@ export function ShareProfileSheet({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-[#09090B]/40"
+        className="fixed inset-0 bg-[#09090B]/50"
       />
       <div className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-[#E4E4E7] bg-white shadow-xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-4">
@@ -138,15 +183,15 @@ export function ShareProfileSheet({
             type="button"
             onClick={onClose}
             aria-label={t('v2CloseEditor')}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#52525B] hover:bg-[#FAFAFA] cursor-pointer"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#52525B] hover:bg-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
           {!isPublic ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
+            <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
               <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
                 <Lock className="h-4 w-4 text-amber-700" aria-hidden="true" />
                 <span>{t('sharePrivateTitle')}</span>
@@ -156,7 +201,7 @@ export function ShareProfileSheet({
                 <button
                   type="button"
                   onClick={onRequestMakePublic}
-                  className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-4 text-sm font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+                  className="inline-flex min-h-11 items-center rounded-xl bg-[#C2410C] px-4 text-sm font-semibold text-white hover:bg-[#9A3412] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30 cursor-pointer"
                 >
                   {t('shareMakePublicCta')}
                 </button>
@@ -165,17 +210,18 @@ export function ShareProfileSheet({
           ) : (
             <>
               {/* Style & Size Pickers */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex gap-1.5" role="group" aria-label={t('shareStyleLabel')}>
                   {(['minimal', 'warm', 'dark'] as const).map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setStyle(s)}
-                      className={`min-h-10 rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
+                      aria-pressed={style === s}
+                      className={`min-h-11 rounded-xl border px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30 cursor-pointer ${
                         style === s
                           ? 'border-[#C2410C] bg-[#FFF0E5] text-[#C2410C]'
-                          : 'border-[#E4E4E7] bg-white text-[#3F3F46]'
+                          : 'border-[#E4E4E7] bg-white text-[#3F3F46] hover:bg-[#FAFAFA]'
                       }`}
                     >
                       {t(`shareStyle_${s}`)}
@@ -188,10 +234,11 @@ export function ShareProfileSheet({
                       key={sz}
                       type="button"
                       onClick={() => setSize(sz)}
-                      className={`min-h-10 rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
+                      aria-pressed={size === sz}
+                      className={`min-h-11 rounded-xl border px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18181B]/30 cursor-pointer ${
                         size === sz
                           ? 'border-[#18181B] bg-[#18181B] text-white'
-                          : 'border-[#E4E4E7] bg-white text-[#3F3F46]'
+                          : 'border-[#E4E4E7] bg-white text-[#3F3F46] hover:bg-[#FAFAFA]'
                       }`}
                     >
                       {t(`shareSize_${sz}`)}
@@ -200,53 +247,41 @@ export function ShareProfileSheet({
                 </div>
               </div>
 
-              {/* Live Card Preview */}
-              <div
-                style={{ backgroundColor: palette.bg, borderColor: palette.border }}
-                className={`mx-auto rounded-2xl border p-4 ${size === 'portrait' ? 'max-w-[260px]' : 'w-full'}`}
-              >
+              {/* Exact Canvas Preview (matches downloaded PNG pixel-for-pixel) */}
+              <div className="flex items-center justify-center rounded-2xl border border-[#E4E4E7] bg-[#F4F4F5] p-3 sm:p-4">
                 <div
-                  style={{ backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }}
-                  className="space-y-4 rounded-xl border p-4"
+                  className={`relative mx-auto overflow-hidden rounded-xl shadow-sm ${
+                    size === 'portrait'
+                      ? 'w-full max-w-[260px] sm:max-w-[300px]'
+                      : 'w-full max-w-[580px]'
+                  }`}
                 >
-                  <p style={{ color: palette.accent }} className="text-xs font-bold tracking-tight">
-                    JobsClick
-                  </p>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <p className="truncate text-lg font-bold">{data.fullName}</p>
-                      <p style={{ color: palette.muted }} className="text-xs font-medium">
-                        {data.headline}
-                      </p>
-                      {data.location && (
-                        <p style={{ color: palette.muted }} className="text-xs">
-                          {data.location}
-                        </p>
-                      )}
-                    </div>
-                    {qrUrl && (
-                      <img
-                        src={qrUrl}
-                        alt={t('shareQrAlt')}
-                        className="size-16 shrink-0 rounded-lg bg-white p-1"
-                      />
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {topSkills.map((skill) => (
-                      <span
-                        key={skill}
-                        style={{ backgroundColor: palette.chipBg, color: palette.chipText }}
-                        className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
-                      >
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-                  <p style={{ color: palette.muted }} className="truncate text-[11px]">
-                    {data.publicUrl}
-                  </p>
+                  <canvas
+                    ref={canvasRef}
+                    width={dimensions.width}
+                    height={dimensions.height}
+                    role="img"
+                    aria-label={t('shareCardPreviewAlt')}
+                    className={`block h-auto w-full rounded-xl transition-opacity duration-200 motion-reduce:transition-none ${
+                      previewReady ? 'opacity-100' : 'opacity-60'
+                    }`}
+                  />
                 </div>
+              </div>
+
+              {/* Screen-reader & text summary for accessibility / semantic parity */}
+              <div className="sr-only">
+                <span>{content.fullName}</span>
+                {content.headline && <span>{content.headline}</span>}
+                {content.location && <span>{content.location}</span>}
+                {content.totalExperience && <span>{content.totalExperience}</span>}
+                {content.openToWork && <span>{t('shareOpenToWork')}</span>}
+                {content.topSkills.map((skill) => (
+                  <span key={skill}>{skill}</span>
+                ))}
+                {content.featuredProject && <span>{content.featuredProject.title}</span>}
+                <span>{t('shareScanToViewPortfolio')}</span>
+                <span>{content.displayUrl}</span>
               </div>
 
               {/* Primary Export Buttons */}
@@ -255,7 +290,7 @@ export function ShareProfileSheet({
                   type="button"
                   disabled={downloading}
                   onClick={() => void handleDownloadCard()}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-4 text-sm font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60 cursor-pointer"
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-4 text-sm font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30 cursor-pointer"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   <span>{downloading ? t('v2Saving') : t('shareDownloadPng')}</span>
@@ -263,7 +298,7 @@ export function ShareProfileSheet({
                 <button
                   type="button"
                   onClick={handleDownloadQr}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#18181B] hover:bg-[#FAFAFA] cursor-pointer"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#18181B] hover:bg-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30 cursor-pointer"
                 >
                   <QrCode className="h-4 w-4" aria-hidden="true" />
                   <span>{t('shareDownloadQr')}</span>
@@ -271,7 +306,7 @@ export function ShareProfileSheet({
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#18181B] hover:bg-[#FAFAFA] cursor-pointer"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#18181B] hover:bg-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30 cursor-pointer"
                 >
                   {copied ? (
                     <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -295,7 +330,7 @@ export function ShareProfileSheet({
                     <button
                       type="button"
                       onClick={() => void handleNativeShare()}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 text-xs font-semibold text-[#18181B] cursor-pointer"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 text-xs font-semibold text-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30 cursor-pointer"
                     >
                       <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t('shareNative')}</span>
@@ -316,7 +351,7 @@ export function ShareProfileSheet({
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-xs font-semibold text-[#18181B] hover:border-[#C2410C]/40"
+                      className="inline-flex min-h-11 items-center rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-xs font-semibold text-[#18181B] hover:border-[#C2410C]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C]/30"
                     >
                       {label}
                     </a>

@@ -1455,6 +1455,7 @@ export type Database = {
           dpdp_consent_given: boolean | null
           educations: NonNullable<Json>
           employment_type: string | null
+          employment_types: string[]
           experience_years: number | null
           experiences: NonNullable<Json>
           full_name: string
@@ -1492,6 +1493,7 @@ export type Database = {
           visibility: string
           willing_to_relocate: boolean | null
           work_mode: string | null
+          work_modes: string[]
         }
         ComputedFields: never
         Insert: {
@@ -1512,6 +1514,7 @@ export type Database = {
           dpdp_consent_given?: boolean | null
           educations?: NonNullable<Json>
           employment_type?: string | null
+          employment_types?: string[]
           experience_years?: number | null
           experiences?: NonNullable<Json>
           full_name: string
@@ -1549,6 +1552,7 @@ export type Database = {
           visibility?: string
           willing_to_relocate?: boolean | null
           work_mode?: string | null
+          work_modes?: string[]
         }
         Update: {
           aadhaar_last_four?: string | null
@@ -1568,6 +1572,7 @@ export type Database = {
           dpdp_consent_given?: boolean | null
           educations?: NonNullable<Json>
           employment_type?: string | null
+          employment_types?: string[]
           experience_years?: number | null
           experiences?: NonNullable<Json>
           full_name?: string
@@ -1605,6 +1610,7 @@ export type Database = {
           visibility?: string
           willing_to_relocate?: boolean | null
           work_mode?: string | null
+          work_modes?: string[]
         }
         Relationships: [
           {
@@ -2277,17 +2283,34 @@ export type Database = {
           client_name: string | null
           completed_month: number | null
           completed_year: number | null
+          contribution: string | null
+          cover_path: string | null
           created_at: string
+          deleted_at: string | null
           description: string | null
+          end_date: string | null
           external_url: string | null
           id: string
           is_featured: boolean
+          is_ongoing: boolean
+          live_url: string | null
           media_urls: string[]
+          outcome: string | null
+          problem: string | null
           profile_id: string
+          project_type: string
+          repo_url: string | null
+          role: string | null
           skills: string[]
+          slug: string
           sort_order: number
+          start_date: string | null
+          summary: string | null
+          team_mode: string | null
           title: string
           updated_at: string
+          video_url: string | null
+          visibility: string
         }
         ComputedFields: never
         Insert: {
@@ -2295,34 +2318,68 @@ export type Database = {
           client_name?: string | null
           completed_month?: number | null
           completed_year?: number | null
+          contribution?: string | null
+          cover_path?: string | null
           created_at?: string
+          deleted_at?: string | null
           description?: string | null
+          end_date?: string | null
           external_url?: string | null
           id?: string
           is_featured?: boolean
+          is_ongoing?: boolean
+          live_url?: string | null
           media_urls?: string[]
+          outcome?: string | null
+          problem?: string | null
           profile_id: string
+          project_type?: string
+          repo_url?: string | null
+          role?: string | null
           skills?: string[]
+          slug?: string
           sort_order?: number
+          start_date?: string | null
+          summary?: string | null
+          team_mode?: string | null
           title: string
           updated_at?: string
+          video_url?: string | null
+          visibility?: string
         }
         Update: {
           client_display_confirmed?: boolean
           client_name?: string | null
           completed_month?: number | null
           completed_year?: number | null
+          contribution?: string | null
+          cover_path?: string | null
           created_at?: string
+          deleted_at?: string | null
           description?: string | null
+          end_date?: string | null
           external_url?: string | null
           id?: string
           is_featured?: boolean
+          is_ongoing?: boolean
+          live_url?: string | null
           media_urls?: string[]
+          outcome?: string | null
+          problem?: string | null
           profile_id?: string
+          project_type?: string
+          repo_url?: string | null
+          role?: string | null
           skills?: string[]
+          slug?: string
           sort_order?: number
+          start_date?: string | null
+          summary?: string | null
+          team_mode?: string | null
           title?: string
           updated_at?: string
+          video_url?: string | null
+          visibility?: string
         }
         Relationships: [
           {

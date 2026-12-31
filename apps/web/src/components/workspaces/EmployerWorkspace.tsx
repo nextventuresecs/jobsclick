@@ -1,7 +1,7 @@
 'use client';
 
 import { WorkspaceInbox, useInbox } from './WorkspaceInbox';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { WorkspaceShell } from './WorkspaceShell';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
@@ -25,7 +25,7 @@ export function EmployerWorkspace() {
   const inboxT = useTranslations('workspaceInbox');
   const t = useTranslations('EmployerWorkspace');
   const tPolish = useTranslations('employerPolish');
-  const { user, accessToken, addToast } = useApp();
+  const { user, accessToken, addToast, setDisplayIdentity } = useApp();
 
   const {
     activeTab,
@@ -71,6 +71,19 @@ export function EmployerWorkspace() {
   const activeJobFilterTitle =
     jobFilter !== 'all' ? companyJobs.find((j) => j.id === jobFilter)?.title : undefined;
 
+  const companyLogoUrl =
+    company.logoUrl && company.logoUrl !== '/images/companies/company-placeholder.svg'
+      ? company.logoUrl
+      : undefined;
+
+  useEffect(() => {
+    if (!company.name && !companyLogoUrl) return;
+    setDisplayIdentity({
+      displayName: company.name?.trim() || undefined,
+      avatarUrl: companyLogoUrl,
+    });
+  }, [company.name, companyLogoUrl, setDisplayIdentity]);
+
   return (
     <WorkspaceShell
       activeTab={activeTab}
@@ -79,6 +92,7 @@ export function EmployerWorkspace() {
       notifications="notifications"
       hasUnreadNotifications={inbox.unread > 0}
       userName={company.name}
+      avatarUrl={companyLogoUrl}
       primary={[
         { id: 'overview', label: t('tabOverview'), icon: Home },
         { id: 'manage-jobs', label: nav('navVacancies'), icon: Briefcase },

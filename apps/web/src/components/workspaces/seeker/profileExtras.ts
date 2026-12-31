@@ -22,7 +22,9 @@ export type NoticePeriodValue =
 export interface SeekerProfileExtras {
   headline: string;
   employmentType: EmploymentTypeValue;
+  employmentTypes: Exclude<EmploymentTypeValue, ''>[];
   workMode: WorkModeValue;
+  workModes: Exclude<WorkModeValue, ''>[];
   noticePeriod: NoticePeriodValue;
   openToWork: boolean;
   linkedinUrl: string;
@@ -35,7 +37,9 @@ export interface SeekerProfileExtras {
 export const EMPTY_PROFILE_EXTRAS: SeekerProfileExtras = {
   headline: '',
   employmentType: '',
+  employmentTypes: [],
   workMode: '',
+  workModes: [],
   noticePeriod: '',
   openToWork: true,
   linkedinUrl: '',
@@ -56,11 +60,44 @@ export function normalizeSocialUrl(raw: string): string {
   return safeHttpUrl(withScheme) ?? '';
 }
 
+const SOCIAL_LINK_KEYS = [
+  'linkedinUrl',
+  'githubUrl',
+  'portfolioUrl',
+  'twitterUrl',
+  'instagramUrl',
+] as const;
+
+/**
+ * Validates every non-empty social link using safeHttpUrl without silently stripping invalid input.
+ * Returns a map of field key -> i18n error code ('valUrl').
+ */
+export function validateSocialLinks(
+  extras: Partial<SeekerProfileExtras>,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const key of SOCIAL_LINK_KEYS) {
+    const raw = typeof extras[key] === 'string' ? extras[key].trim() : '';
+    if (!raw) continue;
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    if (!safeHttpUrl(withScheme)) {
+      errors[key] = 'valUrl';
+    }
+  }
+  return errors;
+}
+
 export function sanitizeProfileExtras(extras: Partial<SeekerProfileExtras>): SeekerProfileExtras {
   return {
     headline: typeof extras.headline === 'string' ? extras.headline.trim().slice(0, 140) : '',
     employmentType: extras.employmentType ?? '',
+    employmentTypes: Array.isArray(extras.employmentTypes) && extras.employmentTypes.length > 0
+      ? extras.employmentTypes
+      : (extras.employmentType ? [extras.employmentType] : []),
     workMode: extras.workMode ?? '',
+    workModes: Array.isArray(extras.workModes) && extras.workModes.length > 0
+      ? extras.workModes
+      : (extras.workMode ? [extras.workMode] : []),
     noticePeriod: extras.noticePeriod ?? '',
     openToWork: typeof extras.openToWork === 'boolean' ? extras.openToWork : true,
     linkedinUrl: normalizeSocialUrl(extras.linkedinUrl ?? ''),

@@ -1,5 +1,11 @@
 import * as Sentry from '@sentry/nextjs';
-import type { SeekerMediaKind } from '@indian-job-portal/validation';
+import type {
+  AvailabilityStatus,
+  ProfileVisibility,
+  ProfileVisibilityUpdateInput,
+  PublicSectionsConfig,
+  SeekerMediaKind,
+} from '@indian-job-portal/validation';
 import type { SeekerProfileData, ApplicationData } from '../../../data/sampleWorkspaces';
 
 interface ApiCandidateAppRow {
@@ -23,11 +29,22 @@ interface ApiCandidateAppRow {
   interviewAt?: string;
 }
 
+export interface SeekerProfileApiPayload extends Partial<SeekerProfileData> {
+  headline?: string;
+  employmentType?: string;
+  employmentTypes?: string[];
+  workMode?: string;
+  workModes?: string[];
+  noticePeriod?: string;
+  openToWork?: boolean;
+  socialLinks?: Record<string, string>;
+}
+
 export async function fetchSeekerProfile(
   _apiUrl: string,
   _authHeader: string,
   _userId: string
-): Promise<Partial<SeekerProfileData> | null> {
+): Promise<SeekerProfileApiPayload | null> {
   try {
     const res = await fetch('/api/bff/profiles/seeker/me', {
       credentials: 'include',
@@ -40,36 +57,66 @@ export async function fetchSeekerProfile(
 
     return {
       id: data.id,
+      slug: typeof data.slug === 'string' ? data.slug : undefined,
+      handle: typeof data.handle === 'string' ? data.handle : null,
+      visibility: data.visibility === 'public' ? 'public' : 'private',
+      indexable: Boolean(data.indexable),
+      availability:
+        data.availability === 'freelance' || data.availability === 'not_looking'
+          ? data.availability
+          : 'open',
+      publicSections:
+        data.publicSections && typeof data.publicSections === 'object'
+          ? (data.publicSections as PublicSectionsConfig)
+          : undefined,
+      publishedAt: typeof data.publishedAt === 'string' ? data.publishedAt : null,
       name: data.fullName,
       avatar: data.photoUrl || undefined,
       coverUrl: data.coverUrl || undefined,
       seekerType: data.seekerType,
       gender: data.gender ?? '',
-      dob: data.dob,
-      address: data.address,
-      city: data.city,
-      district: data.district,
-      state: data.state,
+      dob: data.dob ?? '',
+      address: data.address ?? '',
+      city: data.city ?? '',
+      district: data.district ?? '',
+      state: data.state ?? '',
       stateCode: data.stateCode ?? null,
       districtId: data.districtId ?? null,
-      pincode: data.pincode,
-      qualification: data.qualification,
-      institution: data.institution,
-      graduationYear: data.graduationYear,
+      pincode: data.pincode ?? '',
+      qualification: data.qualification ?? '',
+      institution: data.institution ?? '',
+      graduationYear: data.graduationYear ?? '',
       experienceYears: data.experienceYears ?? 0,
-      currentRole: data.currentRole,
+      currentRole: data.currentRole ?? '',
       experiences: Array.isArray(data.experiences) ? data.experiences : [],
       educations: Array.isArray(data.educations) ? data.educations : [],
       certifications: Array.isArray(data.certifications) ? data.certifications : [],
-      skills: data.skills && data.skills.length > 0 ? data.skills : undefined,
-      languages: data.languages && data.languages.length > 0 ? data.languages : undefined,
-      preferredCategories: data.preferredCategories || [],
-      preferredLocations: data.preferredLocations && data.preferredLocations.length > 0 ? data.preferredLocations : undefined,
-      willingToRelocate: data.willingToRelocate,
-      bio: data.bio,
-      aadhaarLastFour: data.aadhaarLastFour,
-      apaarId: data.apaarId,
-      dpdpConsentGiven: data.dpdpConsentGiven,
+      skills: Array.isArray(data.skills) ? data.skills : [],
+      languages: Array.isArray(data.languages) ? data.languages : [],
+      preferredCategories: Array.isArray(data.preferredCategories) ? data.preferredCategories : [],
+      preferredLocations: Array.isArray(data.preferredLocations) ? data.preferredLocations : [],
+      willingToRelocate: Boolean(data.willingToRelocate),
+      bio: data.bio ?? '',
+      aadhaarLastFour: data.aadhaarLastFour ?? '',
+      aadhaarVerified: Boolean(data.aadhaarVerified),
+      isVerified: Boolean(data.isVerified ?? data.aadhaarVerified),
+      apaarId: data.apaarId ?? '',
+      dpdpConsentGiven: Boolean(data.dpdpConsentGiven),
+      headline: typeof data.headline === 'string' ? data.headline : undefined,
+      employmentType: typeof data.employmentType === 'string' ? data.employmentType : undefined,
+      employmentTypes: Array.isArray(data.employmentTypes)
+        ? data.employmentTypes.filter((v: unknown): v is string => typeof v === 'string')
+        : undefined,
+      workMode: typeof data.workMode === 'string' ? data.workMode : undefined,
+      workModes: Array.isArray(data.workModes)
+        ? data.workModes.filter((v: unknown): v is string => typeof v === 'string')
+        : undefined,
+      noticePeriod: typeof data.noticePeriod === 'string' ? data.noticePeriod : undefined,
+      openToWork: typeof data.openToWork === 'boolean' ? data.openToWork : undefined,
+      socialLinks:
+        data.socialLinks && typeof data.socialLinks === 'object'
+          ? (data.socialLinks as Record<string, string>)
+          : undefined,
       completionPercentage: data.completenessScore ?? 0,
       isOnboardingComplete: true,
       enrolledViaInstitution:
@@ -178,10 +225,58 @@ export async function uploadSeekerMediaApi(
     body: formData,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(typeof err?.code === 'string' ? err.code : 'MEDIA_UPLOAD_FAILED');
+    const err = (await res.json().catch(() => ({}))) as {
+      code?: unknown;
+      error?: unknown;
+      message?: unknown;
+    };
+    const code =
+      typeof err?.code === 'string'
+        ? err.code
+        : typeof err?.error === 'string'
+          ? err.error
+          : typeof err?.message === 'string'
+            ? err.message
+            : 'MEDIA_UPLOAD_FAILED';
+    throw new Error(code);
   }
   return res.json();
+}
+
+export interface SeekerVisibilityResponse {
+  handle: string | null;
+  visibility: ProfileVisibility;
+  indexable: boolean;
+  availability: AvailabilityStatus;
+  publicSections: PublicSectionsConfig;
+  publishedAt: string | null;
+}
+
+export async function updateSeekerVisibilityApi(
+  payload: ProfileVisibilityUpdateInput,
+): Promise<{ ok: true; data: SeekerVisibilityResponse } | { ok: false; code: string }> {
+  try {
+    const res = await fetch('/api/bff/profiles/seeker/me/visibility', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { code?: unknown; error?: unknown };
+      const code =
+        typeof err?.code === 'string'
+          ? err.code
+          : typeof err?.error === 'string'
+            ? err.error
+            : 'VISIBILITY_SAVE_FAILED';
+      return { ok: false, code };
+    }
+    const data = (await res.json()) as SeekerVisibilityResponse;
+    return { ok: true, data };
+  } catch {
+    return { ok: false, code: 'VISIBILITY_SAVE_FAILED' };
+  }
 }
 
 export async function downloadSeekerPdfApi(candidateName?: string): Promise<void> {

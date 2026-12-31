@@ -3,9 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@indian-job-portal/ui';
+import { jobSeekerProfileSchema } from '@indian-job-portal/validation';
 import { useProfileSave } from '../useProfileSave';
 import { ArrowLeft, ArrowRight, Check, Save, Download } from 'lucide-react';
 import type { SeekerFormData } from './seekerFormTypes';
+import { mapZodIssueToErrorKey } from './useSeekerWorkspace';
 import { SeekerDemographicsFields } from './SeekerDemographicsFields';
 import { SeekerKycAndEduFields } from './SeekerKycAndEduFields';
 import { SeekerExperienceAndCertFields } from './SeekerExperienceAndCertFields';
@@ -23,12 +25,98 @@ interface SeekerProfileFormProps {
   showCancel?: boolean;
 }
 
+const STEP_FIELDS: Record<0 | 1 | 2, ReadonlySet<string>> = {
+  0: new Set(['fullName', 'photoUrl', 'coverUrl', 'seekerType', 'gender', 'dob', 'city', 'district', 'state', 'stateCode', 'districtId', 'pincode']),
+  1: new Set([
+    'aadhaarLastFour',
+    'apaarId',
+    'dpdpConsentGiven',
+    'qualification',
+    'institution',
+    'graduationYear',
+    'experienceYears',
+    'currentRole',
+    'experiences',
+    'educations',
+    'certifications',
+  ]),
+  2: new Set(['bio', 'skills', 'languages', 'preferredCategories', 'preferredLocations', 'willingToRelocate']),
+};
+
+function fieldToStep(rootField: string): 0 | 1 | 2 {
+  if (STEP_FIELDS[0].has(rootField)) return 0;
+  if (STEP_FIELDS[1].has(rootField)) return 1;
+  return 2;
+}
+
+function buildPayloadFromFormData(formData: SeekerFormData) {
+  return {
+    fullName: formData.formName,
+    photoUrl: formData.formPhotoUrl || '',
+    coverUrl: formData.formCoverUrl || '',
+    seekerType: formData.formSeekerType,
+    gender: formData.formGender || undefined,
+    dob: formData.formDob,
+    city: formData.formCity,
+    district: formData.formDistrict,
+    state: formData.formState,
+    stateCode: formData.formStateCode,
+    districtId: formData.formDistrictId,
+    pincode: formData.formPincode || undefined,
+    qualification: formData.formQualification,
+    institution: formData.formInstitution,
+    graduationYear: formData.formGraduationYear,
+    experienceYears: Number(formData.formExperienceYears),
+    currentRole: formData.formCurrentRole,
+    experiences: formData.formExperiences,
+    educations: formData.formEducations,
+    certifications: formData.formCertifications,
+    skills: formData.formSkillsInput.split(',').map((s) => s.trim()).filter(Boolean),
+    languages: formData.formLanguagesInput.split(',').map((l) => l.trim()).filter(Boolean),
+    preferredCategories: formData.formCategories ?? [],
+    preferredLocations: formData.formLocationsInput.split(',').map((loc) => loc.trim()).filter(Boolean),
+    willingToRelocate: formData.formWillingToRelocate,
+    bio: formData.formBio,
+    aadhaarLastFour: formData.formAadhaarLastFour || undefined,
+    apaarId: formData.formApaarId || undefined,
+    dpdpConsentGiven: formData.formDpdpConsent,
+  };
+}
+
+function deepEqualValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    return a.every((item, idx) => deepEqualValue(item, b[idx]));
+  }
+  if (
+    a &&
+    b &&
+    typeof a === 'object' &&
+    typeof b === 'object' &&
+    !Array.isArray(a) &&
+    !Array.isArray(b)
+  ) {
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((k) =>
+      Object.prototype.hasOwnProperty.call(b, k) &&
+      deepEqualValue(
+        (a as Record<string, unknown>)[k],
+        (b as Record<string, unknown>)[k],
+      ),
+    );
+  }
+  return false;
+}
+
 export function hasSeekerFormChanges(
   initial: SeekerFormData,
   current: SeekerFormData,
 ): boolean {
   return (Object.keys(initial) as Array<keyof SeekerFormData>).some(
-    (key) => initial[key] !== current[key],
+    (key) => !deepEqualValue(initial[key], current[key]),
   );
 }
 
@@ -48,6 +136,7 @@ export function SeekerProfileForm({
   const { saving, submit } = useProfileSave(onSubmit);
   const [step, setStep] = useState<number>(initialStep);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const initialFormDataRef = useRef<SeekerFormData | null>(null);
   if (initialFormDataRef.current === null) {
     initialFormDataRef.current = { ...formData };
@@ -61,13 +150,57 @@ export function SeekerProfileForm({
     if (focusStep.current) stepHeading.current?.focus();
   }, [step]);
 
+  function validateStep(targetStep: 0 | 1 | 2): { valid: boolean; errors: Record<string, string> } {
+    const parsed = jobSeekerProfileSchema.safeParse(buildPayloadFromFormData(formData));
+    if (parsed.success) return { valid: true, errors: {} };
+    const stepErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const root = String(issue.path[0] ?? '');
+      if (STEP_FIELDS[targetStep].has(root)) {
+        const key = String(issue.path[issue.path.length - 1] ?? root);
+        if (!stepErrors[key]) {
+          stepErrors[key] = t(mapZodIssueToErrorKey(issue.path));
+        }
+      }
+    }
+    return { valid: Object.keys(stepErrors).length === 0, errors: stepErrors };
+  }
+
   function goToStep(nextStep: number) {
+    if (nextStep > step) {
+      const check = validateStep(step as 0 | 1 | 2);
+      if (!check.valid) {
+        setFieldErrors(check.errors);
+        return;
+      }
+    }
+    setFieldErrors({});
     focusStep.current = true;
     setStep(nextStep);
   }
 
   function submitStep(event: React.FormEvent<HTMLFormElement>) {
     if (step === lastStep) {
+      const parsed = jobSeekerProfileSchema.safeParse(buildPayloadFromFormData(formData));
+      if (!parsed.success) {
+        event.preventDefault();
+        const allErrors: Record<string, string> = {};
+        let earliestStep: 0 | 1 | 2 = 2;
+        for (const issue of parsed.error.issues) {
+          const root = String(issue.path[0] ?? '');
+          const issueStep = fieldToStep(root);
+          if (issueStep < earliestStep) earliestStep = issueStep;
+          const key = String(issue.path[issue.path.length - 1] ?? root);
+          if (!allErrors[key]) {
+            allErrors[key] = t(mapZodIssueToErrorKey(issue.path));
+          }
+        }
+        setFieldErrors(allErrors);
+        focusStep.current = true;
+        setStep(earliestStep);
+        return;
+      }
+      setFieldErrors({});
       void submit(event);
       return;
     }
@@ -83,12 +216,13 @@ export function SeekerProfileForm({
 
   return (
     <form
+      noValidate
       onSubmit={submitStep}
       aria-busy={saving}
       className={`${fullWidth ? 'w-full' : 'mx-auto max-w-3xl'} overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-card`}
     >
       {/* Header & Stepper */}
-      <div className="space-y-6 border-b border-slate-200/80 bg-gradient-to-b from-slate-50/90 to-white px-5 py-6 sm:px-8 sm:py-7">
+      <div className="space-y-6 border-b border-slate-200 bg-slate-50 px-5 py-6 sm:px-8 sm:py-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -163,10 +297,20 @@ export function SeekerProfileForm({
         >
           {steps[step]?.label}
         </h3>
-        {step === 0 && <SeekerDemographicsFields formData={formData} updateField={updateField} />}
+        {Object.keys(fieldErrors).length > 0 && (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700"
+          >
+            {Object.values(fieldErrors)[0]}
+          </p>
+        )}
+        {step === 0 && (
+          <SeekerDemographicsFields formData={formData} updateField={updateField} errors={fieldErrors} />
+        )}
         {step === 1 && (
           <>
-            <SeekerKycAndEduFields formData={formData} updateField={updateField} />
+            <SeekerKycAndEduFields formData={formData} updateField={updateField} errors={fieldErrors} />
             <SeekerExperienceAndCertFields formData={formData} updateField={updateField} />
           </>
         )}

@@ -1,19 +1,34 @@
 'use client';
 
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 export function ProfileCover({ url }: { readonly url?: string }) {
   const id = useId().replace(/:/g, '');
   const glowId = `${id}-glow`;
   const t = useTranslations('SeekerWorkspace');
+  const [imgFailed, setImgFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    setImgFailed(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth === 0) {
+      setImgFailed(true);
+    }
+  }, [url]);
+
+  const showImage = Boolean(url) && !imgFailed;
+
   return (
     <div className="relative h-36 w-full overflow-hidden bg-[#0F172A] sm:h-48">
-      {url ? (
+      {showImage ? (
         <>
           <img
+            ref={imgRef}
             src={url}
             alt={t('coverImageLabel')}
+            onError={() => setImgFailed(true)}
             className="h-full w-full object-cover"
           />
           <div
