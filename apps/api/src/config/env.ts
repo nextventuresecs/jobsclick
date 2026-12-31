@@ -103,6 +103,8 @@ const baseSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  // Resume Pro one-time payment price (integer paise, server config only)
+  RESUME_PRO_PRICE_PAISE: z.coerce.number().int().positive().default(9900),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   // Feature Flags (PRN-06: Scope Isolation for P2/P3 Modules)
   ENABLE_P2_PAYMENTS: safeBoolean,

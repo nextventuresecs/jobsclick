@@ -62,23 +62,31 @@ export class PdfProcessor {
 
     if (await this.isOwnerErased(data.seekerId)) return this.skipped(data.seekerId);
 
-    const { buffer, fromCache, generationTimeMs } = await this.pdfService.generateSeekerPdf({
-      seekerId: data.seekerId,
-      fullName: data.fullName,
-      seekerType: data.seekerType,
-      city: data.city,
-      state: data.state,
-      skills: data.skills || [],
-      summary: data.summary,
-      education: data.education,
-      experience: data.experience,
-      verificationUrl: data.verificationUrl,
-      updatedAt: data.updatedAt || Date.now(),
-    });
+    const { buffer, fromCache, generationTimeMs } = await this.pdfService.generateSeekerPdf(
+      {
+        seekerId: data.seekerId,
+        fullName: data.fullName,
+        seekerType: data.seekerType,
+        city: data.city,
+        state: data.state,
+        skills: data.skills || [],
+        summary: data.summary,
+        education: data.education,
+        experience: data.experience,
+        storagePath: data.storagePath,
+        resume: data.resume,
+        photoDataUri: data.photoDataUri,
+        updatedAt: data.updatedAt || Date.now(),
+      },
+      this.supabase,
+    );
 
     let storagePath: string | undefined;
     if (this.supabase) {
-      storagePath = `resumes/${data.seekerId}.pdf`;
+      storagePath =
+        data.storagePath && /^resumes\/[a-zA-Z0-9._-]+\.pdf$/.test(data.storagePath)
+          ? data.storagePath
+          : `resumes/${data.seekerId}.pdf`;
       const { error: uploadError } = await this.supabase.storage
         .from('private')
         .upload(storagePath, buffer, {

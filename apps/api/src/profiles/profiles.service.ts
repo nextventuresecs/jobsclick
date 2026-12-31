@@ -7,6 +7,7 @@ import {
   HttpException,
   HttpStatus,
   ServiceUnavailableException,
+  UnprocessableEntityException,
   Inject,
   Optional,
   Logger,
@@ -24,6 +25,19 @@ import {
   seekerExperienceSchema,
   seekerEducationSchema,
   seekerCertificationSchema,
+  formatResumeDate,
+  normalizeSafeExternalUrl,
+  resolveServerResumeStyle,
+  RESUME_CHAR_LIMITS,
+  RESUME_MAX_PROJECTS,
+  RESUME_SECTION_ORDER,
+  resumePayloadSchema,
+  resumeSelectionQuerySchema,
+  type ResumeEntitlement,
+  type ResumePayload,
+  type ResumeSelectionQuery,
+  type ResumeSectionKey,
+  type ResumeSocialLink,
   seekerEmploymentTypeSchema,
   workModeSchema,
   noticePeriodSchema,
@@ -64,6 +78,7 @@ import {
   type SeekerSocialPostRow,
 } from '../database/repositories/profile.repository.js';
 import { CreditLedgerRepository } from '../database/repositories/credit-ledger.repository.js';
+import { ResumeEntitlementService, getResumeProPricePaise } from './resume-entitlement.service.js';
 import { CacheService } from '../cache/cache.service.js';
 import { CacheInvalidationService } from '../cache/cache-invalidation.service.js';
 import { buildCacheKey } from '../cache/cache.keys.js';
@@ -186,6 +201,7 @@ export class ProfilesService {
     @Optional() @Inject(CacheService) private readonly cacheService?: CacheService,
     @Optional() @Inject(CacheInvalidationService) private readonly invalidation?: CacheInvalidationService,
     @Optional() @Inject(CreditLedgerRepository) private readonly creditLedgerRepo?: CreditLedgerRepository,
+    @Optional() @Inject(ResumeEntitlementService) private readonly resumeEntitlementService?: ResumeEntitlementService,
   ) {}
 
   private async resolveLocationRefs(
@@ -204,28 +220,333 @@ export class ProfilesService {
     return this.locationRepository.validateDistrictForState(stateCode, districtId, options);
   }
 
-  // JS-03: Authenticated candidate CV PDF retrieval and generation dispatch
-  async getSeekerPdfDownload(userId: string): Promise<{ downloadUrl: string | null; cached: boolean }> {
+  // JS-03: Allow-listed owner-only Digital CV data (shared by preview UI and server-generated A4 PDF)
+  private formatProjectPeriod(item: SeekerPortfolioItemRow, locale: 'en' | 'hi'): string | undefined {
+    const present = locale === 'hi' ? 'वर्तमान' : 'Present';
+    if (item.completed_year) {
+      if (item.completed_month && item.completed_month >= 1 && item.completed_month <= 12) {
+        const ym = `${item.completed_year}-${String(item.completed_month).padStart(2, '0')}`;
+        return formatResumeDate(ym, locale);
+      }
+      return String(item.completed_year);
+    }
+    if (item.start_date || item.end_date || item.is_ongoing) {
+      const start = formatResumeDate(item.start_date || undefined, locale);
+      const end = item.is_ongoing ? present : formatResumeDate(item.end_date || undefined, locale);
+      return [start, end].filter(Boolean).join(' – ') || undefined;
+    }
+    return undefined;
+  }
+
+  private buildResumeCacheKey(profileId: string, payload: ResumePayload): { cacheKey: string; storagePath: string } {
+    const deterministic = {
+      ...payload,
+      updatedAt: 0,
+      availableProjects: [],
+      warnings: [],
+    };
+    const hash = createHash('sha256')
+      .update(JSON.stringify(deterministic))
+      .digest('hex')
+      .slice(0, 16);
+    const cacheKey = `${profileId}-${hash}`;
+    return {
+      cacheKey,
+      storagePath: `resumes/${profileId}-${hash}.pdf`,
+    };
+  }
+
+  async getResumeEntitlementMe(userId: string): Promise<ResumeEntitlement> {
+    if (!this.resumeEntitlementService) {
+      return {
+        tier: 'free',
+        status: 'none',
+        pricePaise: getResumeProPricePaise(),
+        currency: 'INR',
+      };
+    }
+    return this.resumeEntitlementService.getStatus(userId);
+  }
+
+  async createResumeProCheckoutMe(userId: string, idempotencyKey?: string) {
+    if (!this.resumeEntitlementService) {
+      throw new ServiceUnavailableException({
+        code: 'PAYMENT_SERVICE_UNAVAILABLE',
+        message: 'Resume Pro checkout service is not configured',
+      });
+    }
+    return this.resumeEntitlementService.createCheckout(userId, idempotencyKey);
+  }
+
+  async buildSeekerResume(
+    profile: JobSeekerProfileRow,
+    rawSelection?: Partial<ResumeSelectionQuery>,
+    contactUser?: { phone?: string | null; email?: string | null } | null,
+  ): Promise<ResumePayload> {
+    const selection = resumeSelectionQuerySchema.parse(rawSelection ?? {});
+    const locale = selection.lang;
+    const selectedSections: ResumeSectionKey[] = selection.sections && selection.sections.length > 0
+      ? RESUME_SECTION_ORDER.filter((key) => selection.sections?.includes(key))
+      : [...RESUME_SECTION_ORDER];
+
+    const visibility = (profile as { visibility?: string | null }).visibility;
+    const rawHandle = (profile as { handle?: string | null }).handle;
+    const publicHandle =
+      visibility === 'public' && typeof rawHandle === 'string' && rawHandle.trim()
+        ? rawHandle.trim().toLowerCase()
+        : undefined;
+    const webUrl = (process.env['WEB_URL'] || 'https://jobsclick.in').replace(/\/+$/, '');
+    const publicProfileUrl = publicHandle
+      ? `${webUrl}/p/${encodeURIComponent(publicHandle)}`
+      : undefined;
+
+    const photoUrl = profile.photo_url ? normalizeSafeExternalUrl(profile.photo_url) : undefined;
+
+    // Sanitize top social links from existing social_links JSONB
+    const parsedLinks = socialLinksSchema.safeParse(profile.social_links ?? undefined);
+    const socialLinks: ResumeSocialLink[] = [];
+    if (parsedLinks.success) {
+      for (const [platform, rawUrl] of Object.entries(parsedLinks.data)) {
+        const safe = normalizeSafeExternalUrl(rawUrl);
+        if (safe) {
+          socialLinks.push({ platform, url: safe });
+        }
+      }
+    }
+
+    // Server-derived entitlement & style enforcement (never trust client template/accent/watermark)
+    const entitlement = await this.getResumeEntitlementMe(profile.user_id);
+    const style = resolveServerResumeStyle(entitlement.tier, selection.template, selection.accent);
+
+    let allProjects: SeekerPortfolioItemRow[] = [];
+    if (typeof this.profileRepository.listSeekerProjects === 'function' && profile.user_id) {
+      try {
+        allProjects = (await this.profileRepository.listSeekerProjects(profile.user_id))
+          .filter((item) => !item.deleted_at);
+      } catch {
+        allProjects = [];
+      }
+    }
+
+    const availableProjects = allProjects.map((item) => ({
+      id: item.id,
+      title: item.title,
+      isFeatured: Boolean(item.is_featured),
+    }));
+
+    const selectedProjectRows: SeekerPortfolioItemRow[] = (() => {
+      if (selection.projectIds && selection.projectIds.length > 0) {
+        const byId = new Map(allProjects.map((p) => [p.id, p]));
+        return selection.projectIds
+          .map((id) => byId.get(id))
+          .filter((p): p is SeekerPortfolioItemRow => Boolean(p))
+          .slice(0, RESUME_MAX_PROJECTS);
+      }
+      const featured = allProjects.filter((p) => p.is_featured);
+      const pool = featured.length > 0 ? featured : allProjects;
+      return pool.slice(0, RESUME_MAX_PROJECTS);
+    })();
+
+    const warnings: string[] = [];
+    const summaryText = profile.bio?.trim() || undefined;
+    if (summaryText && summaryText.length > RESUME_CHAR_LIMITS.summary) {
+      warnings.push('SUMMARY_EXCEEDS_RECOMMENDED_LENGTH');
+    }
+
+    const rawEducations = this.parseJsonArray(profile.educations, seekerEducationSchema).map((edu) => {
+      const description = edu.description?.trim() || undefined;
+      if (description && description.length > RESUME_CHAR_LIMITS.educationDescription) {
+        warnings.push('EDUCATION_DESC_EXCEEDS_RECOMMENDED_LENGTH');
+      }
+      return {
+        qualification: edu.qualification.trim(),
+        institution: edu.institution.trim(),
+        passingYear: formatResumeDate(edu.passingYear, locale),
+        description,
+      };
+    });
+
+    const primaryQual = profile.qualification?.trim();
+    const primaryInst = profile.institution?.trim();
+    const primaryYear = formatResumeDate(profile.graduation_year || undefined, locale);
+    const hasPrimaryDup = Boolean(
+      primaryQual && rawEducations.some(
+        (e) => e.qualification.toLowerCase() === primaryQual.toLowerCase()
+          && (!primaryInst || e.institution.toLowerCase() === primaryInst.toLowerCase()),
+      ),
+    );
+    const education = [
+      ...(primaryQual && !hasPrimaryDup
+        ? [{
+            qualification: primaryQual,
+            institution: primaryInst || '',
+            passingYear: primaryYear,
+          }]
+        : []),
+      ...rawEducations,
+    ];
+
+    const experience = this.parseJsonArray(profile.experiences, seekerExperienceSchema).map((exp) => {
+      const description = exp.description?.trim() || undefined;
+      if (description && description.length > RESUME_CHAR_LIMITS.experienceDescription) {
+        warnings.push('EXPERIENCE_DESC_EXCEEDS_RECOMMENDED_LENGTH');
+      }
+      return {
+        role: exp.role.trim(),
+        company: exp.company.trim(),
+        location: exp.location?.trim() || undefined,
+        startDate: formatResumeDate(exp.startDate, locale),
+        endDate: exp.isCurrent ? undefined : formatResumeDate(exp.endDate, locale),
+        isCurrent: Boolean(exp.isCurrent),
+        description,
+      };
+    });
+
+    const certifications = this.parseJsonArray(profile.certifications, seekerCertificationSchema).map((cert) => {
+      const description = cert.description?.trim() || undefined;
+      if (description && description.length > RESUME_CHAR_LIMITS.certificationDescription) {
+        warnings.push('CERTIFICATION_DESC_EXCEEDS_RECOMMENDED_LENGTH');
+      }
+      return {
+        title: cert.title.trim(),
+        issuer: cert.issuer.trim(),
+        issueYear: formatResumeDate(cert.issueYear, locale),
+        description,
+      };
+    });
+
+    const projects = selectedProjectRows.map((item) => {
+      const description = item.description?.trim() || undefined;
+      if (description && description.length > RESUME_CHAR_LIMITS.projectDescription) {
+        warnings.push('PROJECT_DESC_EXCEEDS_RECOMMENDED_LENGTH');
+      }
+      return {
+        title: item.title.trim(),
+        description,
+        externalUrl:
+          normalizeSafeExternalUrl(item.live_url || undefined) ||
+          normalizeSafeExternalUrl(item.external_url || undefined),
+        skills: (item.skills ?? []).map((s) => s.trim()).filter(Boolean),
+        period: this.formatProjectPeriod(item, locale),
+      };
+    });
+
+    const phone = selection.includePhone ? contactUser?.phone?.trim() || undefined : undefined;
+    const email = selection.includeEmail ? contactUser?.email?.trim() || undefined : undefined;
+    const contact = phone || email ? { phone, email } : undefined;
+
+    return resumePayloadSchema.parse({
+      brand: 'JobsClick',
+      locale,
+      fullName: (profile.full_name || '').trim(),
+      headline: profile.headline?.trim() || profile.current_role?.trim() || undefined,
+      photoUrl,
+      city: profile.city?.trim() || undefined,
+      state: profile.state?.trim() || undefined,
+      experienceYears:
+        typeof profile.experience_years === 'number' && profile.experience_years >= 0
+          ? profile.experience_years
+          : undefined,
+      isVerified: Boolean(profile.aadhaar_verified),
+      publicHandle,
+      publicProfileUrl,
+      socialLinks,
+      contact,
+      includePhone: selection.includePhone,
+      includeEmail: selection.includeEmail,
+      entitlement,
+      style,
+      selectedSections,
+      summary: summaryText,
+      skills: (profile.skills ?? []).map((s) => s.trim()).filter(Boolean),
+      experience,
+      projects,
+      education,
+      certifications,
+      languages: (profile.languages ?? []).map((l) => l.trim()).filter(Boolean),
+      selectedProjectIds: selectedProjectRows.map((p) => p.id),
+      availableProjects,
+      warnings: Array.from(new Set(warnings)),
+      updatedAt: (profile.updated_at ? Date.parse(profile.updated_at) : NaN) || Date.now(),
+    });
+  }
+
+  async getSeekerResumeMe(
+    userId: string,
+    selection?: Partial<ResumeSelectionQuery>,
+  ): Promise<ResumePayload> {
     const profile = await this.profileRepository.findSeekerProfileByUserId(userId);
     if (!profile) {
       throw new NotFoundException('Job seeker profile not found');
     }
-
-    return this.resolveOrQueueSeekerPdf(profile);
+    const wantsContact = Boolean(selection?.includePhone || selection?.includeEmail);
+    const contactUser = wantsContact
+      ? await this.userRepository.findById(userId).catch(() => null)
+      : null;
+    return this.buildSeekerResume(profile, selection, contactUser);
   }
 
-  async resolveOrQueueSeekerPdf(profile: {
-    id: string;
-    full_name: string;
-    seeker_type: string;
-    city?: string | null;
-    skills?: string[] | null;
-    updated_at?: string | null;
-  }): Promise<{ downloadUrl: string | null; cached: boolean }> {
+  // JS-03: Authenticated candidate CV PDF retrieval and generation dispatch
+  async getSeekerPdfDownload(
+    userId: string,
+    selection?: Partial<ResumeSelectionQuery>,
+  ): Promise<{ downloadUrl: string | null; cached: boolean }> {
+    const profile = await this.profileRepository.findSeekerProfileByUserId(userId);
+    if (!profile) {
+      throw new NotFoundException('Job seeker profile not found');
+    }
+    const wantsContact = Boolean(selection?.includePhone || selection?.includeEmail);
+    const contactUser = wantsContact
+      ? await this.userRepository.findById(userId).catch(() => null)
+      : null;
+    const resume = await this.buildSeekerResume(profile, selection, contactUser);
+
+    // Mandatory photo gate: block PDF download & print when seeker has no profile photo
+    if (!resume.photoUrl) {
+      throw new UnprocessableEntityException({
+        code: 'PHOTO_REQUIRED_FOR_RESUME',
+        message: 'A profile photo is required to download or print your resume.',
+      });
+    }
+
+    return this.resolveOrQueueSeekerPdf(profile, resume);
+  }
+
+  // Same-origin PDF byte stream for pop-up-free iframe printing
+  async getSeekerPdfStream(
+    userId: string,
+    selection?: Partial<ResumeSelectionQuery>,
+  ): Promise<{ buffer: Buffer | null; pending: boolean }> {
+    const resolved = await this.getSeekerPdfDownload(userId, selection);
+    if (!resolved.downloadUrl) {
+      return { buffer: null, pending: true };
+    }
+    const response = await fetch(resolved.downloadUrl, { cache: 'no-store' });
+    if (!response.ok) {
+      throw new ServiceUnavailableException('Resume PDF stream unavailable');
+    }
+    const arrayBuffer = await response.arrayBuffer();
+    return { buffer: Buffer.from(arrayBuffer), pending: false };
+  }
+
+  async resolveOrQueueSeekerPdf(
+    profile: {
+      id: string;
+      full_name: string;
+      seeker_type: string;
+      city?: string | null;
+      skills?: string[] | null;
+      updated_at?: string | null;
+    },
+    resume?: ResumePayload,
+  ): Promise<{ downloadUrl: string | null; cached: boolean }> {
     if (!this.supabase) {
       throw new ServiceUnavailableException('Storage service not configured');
     }
-    const storagePath = `resumes/${profile.id}.pdf`;
+    const { storagePath } = resume
+      ? this.buildResumeCacheKey(profile.id, resume)
+      : { storagePath: `resumes/${profile.id}.pdf` };
+
     const { data, error } = await this.supabase.storage
       .from('private')
       .createSignedUrl(storagePath, 300, { download: 'JobsClick-resume.pdf' })
@@ -246,11 +567,13 @@ export class ProfilesService {
     try {
       await this.queueService.publishPdfJob({
         seekerId: profile.id,
-        fullName: profile.full_name,
+        fullName: resume?.fullName || profile.full_name,
         seekerType: profile.seeker_type,
-        city: profile.city || '',
-        skills: profile.skills || [],
-        updatedAt: (profile.updated_at ? Date.parse(profile.updated_at) : NaN) || Date.now(),
+        city: resume?.city || profile.city || '',
+        skills: resume?.skills || profile.skills || [],
+        updatedAt: resume?.updatedAt || (profile.updated_at ? Date.parse(profile.updated_at) : NaN) || Date.now(),
+        storagePath,
+        resume: resume ? (resume as unknown as Record<string, unknown>) : undefined,
       });
     } catch {
       throw new ServiceUnavailableException('Resume generation service unavailable');
