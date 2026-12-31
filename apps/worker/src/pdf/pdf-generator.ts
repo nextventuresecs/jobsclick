@@ -1,10 +1,15 @@
 import { Font, renderToBuffer } from '@react-pdf/renderer';
 import path from 'path';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ResumePayload } from '@indian-job-portal/validation';
 import {
+  PDF_FONT_DEVANAGARI,
   ProfilePdfTemplate,
   EducationEntry,
   ExperienceEntry,
+  resumePayloadToPdfProps,
 } from './templates/ProfilePdfTemplate.js';
+import { getJobsClickLogoDataUri, loadSeekerPhotoDataUri } from './pdf-assets.js';
 
 export interface SeekerPdfData {
   seekerId: string;
@@ -17,6 +22,9 @@ export interface SeekerPdfData {
   education?: EducationEntry[];
   experience?: ExperienceEntry[];
   verificationUrl?: string;
+  storagePath?: string;
+  resume?: ResumePayload;
+  photoDataUri?: string;
   updatedAt: number;
 }
 
@@ -26,19 +34,27 @@ export function ensureDevanagariFontsRegistered(): void {
   if (fontsRegistered) return;
   try {
     const fontPkg = path.dirname(require.resolve('@fontsource/noto-sans-devanagari/package.json'));
-    const regularFontPath = path.join(fontPkg, 'files', 'noto-sans-devanagari-devanagari-400-normal.woff');
-    const boldFontPath = path.join(fontPkg, 'files', 'noto-sans-devanagari-devanagari-700-normal.woff');
+    const devaRegular = path.join(
+      fontPkg,
+      'files',
+      'noto-sans-devanagari-devanagari-400-normal.woff',
+    );
+    const devaBold = path.join(
+      fontPkg,
+      'files',
+      'noto-sans-devanagari-devanagari-700-normal.woff',
+    );
 
     Font.register({
-      family: 'Noto Sans Devanagari',
+      family: PDF_FONT_DEVANAGARI,
       fonts: [
-        { src: regularFontPath, fontWeight: 400 },
-        { src: boldFontPath, fontWeight: 700 },
+        { src: devaRegular, fontWeight: 400 },
+        { src: devaBold, fontWeight: 700 },
       ],
     });
     fontsRegistered = true;
   } catch (err) {
-    console.warn('[PdfGeneratorService] Warning: Could not register local Noto Sans Devanagari font:', err);
+    console.warn('[PdfGeneratorService] Warning: Could not register local Noto Sans Devanagari fonts:', err);
   }
 }
 
@@ -95,7 +111,10 @@ export class PdfGeneratorService {
   private cache = new Map<string, { buffer: Buffer; cachedAt: number }>();
   private readonly semaphore: Semaphore;
 
-  constructor(maxConcurrency = 10) {
+  constructor(
+    maxConcurrency = 10,
+    private readonly supabase?: SupabaseClient | null,
+  ) {
     this.semaphore = new Semaphore(maxConcurrency);
     ensureDevanagariFontsRegistered();
   }
@@ -108,11 +127,14 @@ export class PdfGeneratorService {
     return this.semaphore.waiting;
   }
 
-  async generateSeekerPdf(data: SeekerPdfData): Promise<{ buffer: Buffer; fromCache: boolean; generationTimeMs: number }> {
+  async generateSeekerPdf(
+    data: SeekerPdfData,
+    storageOverride?: SupabaseClient | null,
+  ): Promise<{ buffer: Buffer; fromCache: boolean; generationTimeMs: number }> {
     const startTime = Date.now();
+    const cacheKey = data.storagePath || data.seekerId;
 
-    // 1. Cache check: return instant cached buffer if available & fresher than updatedAt
-    const cached = this.cache.get(data.seekerId);
+    const cached = this.cache.get(cacheKey);
     if (cached && cached.cachedAt >= data.updatedAt) {
       return {
         buffer: cached.buffer,
@@ -121,30 +143,43 @@ export class PdfGeneratorService {
       };
     }
 
-    // 2. Strict FIFO Semaphore acquire (STF-09: bounded concurrency)
     const release = await this.semaphore.acquire();
 
     try {
       ensureDevanagariFontsRegistered();
 
-      // Render vector React-PDF document
-      const docElement = ProfilePdfTemplate({
-        seekerId: data.seekerId,
-        fullName: data.fullName,
-        seekerType: data.seekerType,
-        city: data.city,
-        state: data.state,
-        skills: data.skills || [],
-        summary: data.summary,
-        education: data.education,
-        experience: data.experience,
-        verificationUrl: data.verificationUrl,
-      });
+      const logoDataUri = await getJobsClickLogoDataUri();
+      const photoDataUri =
+        data.photoDataUri ??
+        (data.resume?.photoUrl
+          ? await loadSeekerPhotoDataUri(data.resume.photoUrl, storageOverride ?? this.supabase)
+          : undefined);
 
+      const props = data.resume
+        ? resumePayloadToPdfProps(data.resume, { logoDataUri, photoDataUri })
+        : {
+            brand: 'JobsClick' as const,
+            locale: 'en' as const,
+            logoDataUri,
+            photoDataUri,
+            fullName: data.fullName,
+            city: data.city,
+            state: data.state,
+            skills: data.skills || [],
+            summary: data.summary,
+            education: data.education,
+            experience: data.experience,
+            isVerified: false,
+            template: 'classic' as const,
+            accent: 'terracotta' as const,
+            showWatermark: true,
+            showFooterBranding: true,
+          };
+
+      const docElement = ProfilePdfTemplate(props);
       const buffer = await renderToBuffer(docElement);
 
-      // Save to cache
-      this.cache.set(data.seekerId, {
+      this.cache.set(cacheKey, {
         buffer,
         cachedAt: Date.now(),
       });
@@ -159,16 +194,21 @@ export class PdfGeneratorService {
     }
   }
 
-  clearCache(seekerId?: string): void {
-    if (seekerId) {
-      this.cache.delete(seekerId);
+  clearCache(cacheKey?: string): void {
+    if (cacheKey) {
+      this.cache.delete(cacheKey);
+      for (const key of this.cache.keys()) {
+        if (key.startsWith(`resumes/${cacheKey}-`)) {
+          this.cache.delete(key);
+        }
+      }
     } else {
       this.cache.clear();
     }
   }
 
-  getCached(seekerId: string): Buffer | null {
-    const item = this.cache.get(seekerId);
+  getCached(cacheKey: string): Buffer | null {
+    const item = this.cache.get(cacheKey);
     return item ? item.buffer : null;
   }
 }

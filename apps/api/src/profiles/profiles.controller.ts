@@ -26,6 +26,7 @@ import { ProfilesService } from './profiles.service.js';
 import { InstitutionCmsService } from './institution-cms.service.js';
 import {
   jobSeekerProfileSchema,
+  resumeSelectionQuerySchema,
   seekerMediaKindSchema,
   profileVisibilityUpdateSchema,
   createFeaturedProjectSchema,
@@ -87,11 +88,70 @@ export class ProfilesController {
     return this.profilesService.updateSeekerProfileMe(user.id, validated);
   }
 
+  // JS-03 / Hard Invariant #8a: Allow-listed owner-only Digital CV data (preview & PDF source of truth)
+  @Roles('job_seeker', 'admin')
+  @Get('seeker/me/resume')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  async getSeekerResumeMe(
+    @CurrentUser() user: AuthUser,
+    @Query() query: Record<string, unknown>,
+  ) {
+    const selection = resumeSelectionQuerySchema.parse(query ?? {});
+    return this.profilesService.getSeekerResumeMe(user.id, selection);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Get('seeker/me/resume/entitlement')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  async getSeekerResumeEntitlementMe(@CurrentUser() user: AuthUser) {
+    return this.profilesService.getResumeEntitlementMe(user.id);
+  }
+
+  @Roles('job_seeker', 'admin')
+  @Throttle({ default: { limit: 10, ttl: 3600000 } })
+  @Post('seeker/me/resume/checkout')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  async createSeekerResumeCheckoutMe(
+    @CurrentUser() user: AuthUser,
+    @Req() req?: FastifyRequest,
+  ) {
+    const rawKey = req?.headers?.['idempotency-key'];
+    const idempotencyKey = typeof rawKey === 'string' ? rawKey : undefined;
+    return this.profilesService.createResumeProCheckoutMe(user.id, idempotencyKey);
+  }
+
+  // Same-origin PDF stream for pop-up-free iframe printing
+  @Roles('job_seeker', 'admin')
+  @Get('seeker/me/pdf/file')
+  async getSeekerPdfFileMe(
+    @CurrentUser() user: AuthUser,
+    @Query() query: Record<string, unknown>,
+    @Res() reply: FastifyReply,
+  ) {
+    const selection = resumeSelectionQuerySchema.parse(query ?? {});
+    const result = await this.profilesService.getSeekerPdfStream(user.id, selection);
+    reply.header('Cache-Control', 'no-store');
+    if (result.pending || !result.buffer) {
+      reply.code(202).header('Retry-After', '2').send({ status: 'pending' });
+      return;
+    }
+    reply
+      .code(200)
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', 'inline; filename="JobsClick-resume.pdf"')
+      .send(result.buffer);
+  }
+
   // JS-03 / Hard Invariant #8a: Authenticated digital CV vector PDF download
   @Roles('job_seeker', 'admin')
   @Get('seeker/me/pdf')
-  async getSeekerPdfMe(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) reply?: FastifyReply) {
-    const result = await this.profilesService.getSeekerPdfDownload(user.id);
+  async getSeekerPdfMe(
+    @CurrentUser() user: AuthUser,
+    @Query() query?: Record<string, unknown>,
+    @Res({ passthrough: true }) reply?: FastifyReply,
+  ) {
+    const selection = resumeSelectionQuerySchema.parse(query ?? {});
+    const result = await this.profilesService.getSeekerPdfDownload(user.id, selection);
     reply?.header('Cache-Control', 'no-store');
     if (!result.downloadUrl) reply?.code(202).header('Retry-After', '2');
     return result;

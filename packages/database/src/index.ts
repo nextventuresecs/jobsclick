@@ -292,6 +292,16 @@ export interface Database {
         created_at: string;
         updated_at?: string;
       }>;
+      resume_entitlements: TableDefinition<{
+        id: string;
+        user_id: string;
+        payment_id: string;
+        tier: 'pro';
+        status: 'active' | 'revoked';
+        granted_at: string;
+        revoked_at: string | null;
+        updated_at: string;
+      }>;
       institution_inquiries: TableDefinition<{
         id: string;
         institution_id: string;

@@ -317,6 +317,8 @@ export class QueueService implements OnModuleDestroy {
     city: string;
     skills: string[];
     updatedAt?: number;
+    storagePath?: string;
+    resume?: Record<string, unknown>;
     _traceContext?: { sentryTrace?: string; baggage?: string; traceId?: string };
   }) {
     const jobData = this.enrichJobData(data);
@@ -324,10 +326,13 @@ export class QueueService implements OnModuleDestroy {
       this.incrementMockWaiting(QUEUE_NAMES.PDF_GENERATOR);
       return { id: randomUUID(), name: 'generate-pdf', data: jobData } as unknown as Job;
     }
+    const dedupId = data.storagePath
+      ? `resume-${data.storagePath.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+      : `resume-${data.seekerId}`;
     return this.enqueue(this.pdfGeneratorQueue, 'generate-pdf', jobData, {
       ...DEFAULT_JOB_OPTIONS,
-      // All requests for a seeker write the same private object. BullMQ releases this key at terminal state.
-      deduplication: { id: `resume-${data.seekerId}` },
+      // All requests for the same seeker+selection write the same private object. BullMQ releases this key at terminal state.
+      deduplication: { id: dedupId },
     });
   }
 

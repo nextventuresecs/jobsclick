@@ -1,10 +1,19 @@
 import * as Sentry from '@sentry/nextjs';
-import type {
-  AvailabilityStatus,
-  ProfileVisibility,
-  ProfileVisibilityUpdateInput,
-  PublicSectionsConfig,
-  SeekerMediaKind,
+import {
+  RESUME_MAX_PROJECTS,
+  resumeEntitlementSchema,
+  resumePayloadSchema,
+  type AvailabilityStatus,
+  type ProfileVisibility,
+  type ProfileVisibilityUpdateInput,
+  type PublicSectionsConfig,
+  type ResumeAccent,
+  type ResumeEntitlement,
+  type ResumeLocale,
+  type ResumePayload,
+  type ResumeSectionKey,
+  type ResumeTemplate,
+  type SeekerMediaKind,
 } from '@indian-job-portal/validation';
 import type { SeekerProfileData, ApplicationData } from '../../../data/sampleWorkspaces';
 
@@ -198,17 +207,131 @@ export async function saveSeekerProfile(
   }
 }
 
-export async function requestSeekerPdfUrl(): Promise<string> {
-  for (let attempt = 0; attempt < 16; attempt++) {
-    const response = await fetch('/api/profiles/seeker/me/pdf', { cache: 'no-store' });
+export interface ResumeRequestOptions {
+  sections?: ResumeSectionKey[];
+  projectIds?: string[];
+  includePhone?: boolean;
+  includeEmail?: boolean;
+  includeContact?: boolean;
+  lang?: ResumeLocale;
+  template?: ResumeTemplate;
+  accent?: ResumeAccent;
+}
+
+export function buildResumeQueryString(options?: ResumeRequestOptions): string {
+  const params = new URLSearchParams();
+  if (options?.sections && options.sections.length > 0) {
+    params.set('sections', options.sections.join(','));
+  }
+  if (options?.projectIds && options.projectIds.length > 0) {
+    params.set('projectIds', options.projectIds.slice(0, RESUME_MAX_PROJECTS).join(','));
+  }
+  if (options?.includePhone === true) {
+    params.set('includePhone', 'true');
+  }
+  if (options?.includeEmail === true) {
+    params.set('includeEmail', 'true');
+  }
+  if (options?.includeContact === true && options.includePhone === undefined && options.includeEmail === undefined) {
+    params.set('includeContact', 'true');
+  }
+  if (options?.lang === 'hi' || options?.lang === 'en') {
+    params.set('lang', options.lang);
+  }
+  if (options?.template) {
+    params.set('template', options.template);
+  }
+  if (options?.accent) {
+    params.set('accent', options.accent);
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export async function fetchSeekerResumeApi(
+  options?: ResumeRequestOptions,
+): Promise<ResumePayload> {
+  const response = await fetch(`/api/profiles/seeker/me/resume${buildResumeQueryString(options)}`, {
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('RESUME_UNAVAILABLE');
+  const raw = await response.json();
+  return resumePayloadSchema.parse(raw);
+}
+
+export async function fetchResumeEntitlementApi(): Promise<ResumeEntitlement> {
+  const response = await fetch('/api/profiles/seeker/me/resume/entitlement', {
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('ENTITLEMENT_UNAVAILABLE');
+  return resumeEntitlementSchema.parse(await response.json());
+}
+
+export interface ResumeProCheckoutResponse {
+  orderId: string;
+  amountPaise: number;
+  currency: 'INR';
+  keyId: string;
+  reused: boolean;
+}
+
+export async function createResumeProCheckoutApi(
+  idempotencyKey?: string,
+): Promise<ResumeProCheckoutResponse> {
+  const headers: Record<string, string> = {};
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  const response = await fetch('/api/profiles/seeker/me/resume/checkout', {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+  });
+  if (!response.ok) {
+    const err = (await response.json().catch(() => ({}))) as { code?: string };
+    throw new Error(err.code || 'CHECKOUT_FAILED');
+  }
+  return response.json();
+}
+
+export async function requestSeekerPdfUrl(options?: ResumeRequestOptions): Promise<string> {
+  const qs = buildResumeQueryString(options);
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const response = await fetch(`/api/profiles/seeker/me/pdf${qs}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
     if (response.status === 202) {
-      if (attempt < 15) await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (attempt < 14) await new Promise((resolve) => setTimeout(resolve, 2000));
       continue;
     }
-    if (!response.ok) throw new Error('RESUME_UNAVAILABLE');
+    if (!response.ok) {
+      const err = (await response.json().catch(() => ({}))) as { code?: string };
+      throw new Error(err.code || 'RESUME_UNAVAILABLE');
+    }
     const result: { downloadUrl?: string } = await response.json();
     if (!result.downloadUrl) throw new Error('RESUME_UNAVAILABLE');
     return result.downloadUrl;
+  }
+  throw new Error('RESUME_PENDING');
+}
+
+export async function fetchSeekerPdfBlobApi(options?: ResumeRequestOptions): Promise<Blob> {
+  const qs = buildResumeQueryString(options);
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const response = await fetch(`/api/profiles/seeker/me/pdf/file${qs}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (response.status === 202) {
+      if (attempt < 14) await new Promise((resolve) => setTimeout(resolve, 2000));
+      continue;
+    }
+    if (!response.ok) {
+      const err = (await response.json().catch(() => ({}))) as { code?: string };
+      throw new Error(err.code || 'RESUME_UNAVAILABLE');
+    }
+    return response.blob();
   }
   throw new Error('RESUME_PENDING');
 }
@@ -279,13 +402,98 @@ export async function updateSeekerVisibilityApi(
   }
 }
 
-export async function downloadSeekerPdfApi(candidateName?: string): Promise<void> {
-  const targetUrl = await requestSeekerPdfUrl();
+export async function downloadSeekerPdfApi(
+  candidateName?: string,
+  options?: ResumeRequestOptions,
+): Promise<void> {
+  const targetUrl = await requestSeekerPdfUrl(options);
   const anchor = document.createElement('a');
   anchor.href = targetUrl;
   const name = (candidateName || '').trim().replace(/[^a-zA-Z0-9]/g, '-');
-  anchor.download = `${name}-Resume.pdf`;
+  anchor.download = `${name || 'JobsClick'}-Resume.pdf`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
+}
+
+function isMobilePrintEnvironment(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+/**
+ * Pop-up-free PDF printing:
+ * - Desktop: same-origin PDF blob -> hidden iframe -> contentWindow.print()
+ * - Mobile fallback: direct download of the exact server-generated PDF file
+ */
+export async function openSeekerPdfForPrintApi(
+  options?: ResumeRequestOptions,
+  candidateName?: string,
+): Promise<'printed' | 'downloaded'> {
+  const blob = await fetchSeekerPdfBlobApi(options);
+  const blobUrl = URL.createObjectURL(blob);
+
+  if (isMobilePrintEnvironment()) {
+    const anchor = document.createElement('a');
+    anchor.href = blobUrl;
+    const safeName = (candidateName || '').trim().replace(/[^a-zA-Z0-9]/g, '-');
+    anchor.download = `${safeName || 'JobsClick'}-Resume.pdf`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    return 'downloaded';
+  }
+
+  return new Promise<'printed' | 'downloaded'>((resolve) => {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.src = blobUrl;
+    iframe.setAttribute('aria-hidden', 'true');
+
+    let settled = false;
+    const cleanup = () => {
+      setTimeout(() => {
+        iframe.remove();
+        URL.revokeObjectURL(blobUrl);
+      }, 60000);
+    };
+
+    const fallbackDownload = () => {
+      if (settled) return;
+      settled = true;
+      const anchor = document.createElement('a');
+      anchor.href = blobUrl;
+      const safeName = (candidateName || '').trim().replace(/[^a-zA-Z0-9]/g, '-');
+      anchor.download = `${safeName || 'JobsClick'}-Resume.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      cleanup();
+      resolve('downloaded');
+    };
+
+    const timer = setTimeout(fallbackDownload, 8000);
+
+    iframe.onload = () => {
+      clearTimeout(timer);
+      if (settled) return;
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        settled = true;
+        cleanup();
+        resolve('printed');
+      } catch {
+        fallbackDownload();
+      }
+    };
+
+    document.body.appendChild(iframe);
+  });
 }
